@@ -515,21 +515,49 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
     })
   );
 
+  // Client-half self-check landline: the browser has no console I can read, so
+  // the client posts what it managed to register and the host keeps the last one.
+  let clientReport: Record<string, unknown> | null = null;
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/poe/api/client-report',
+      handler: async (req: IncomingMessage, res: ServerResponse) => {
+        if (req.method === 'POST') {
+          try {
+            const parsed = JSON.parse(await readBody(req)) as Record<string, unknown>;
+            clientReport = parsed;
+            writeJson(res, 200, { ok: true });
+          } catch (error) {
+            writeJson(res, 400, {
+              ok: false,
+              error: error instanceof Error ? error.message : String(error)
+            });
+          }
+          return;
+        }
+        writeJson(res, 200, { ok: true, report: clientReport });
+      }
+    })
+  );
+
   ctx.effect(() =>
     ctx.webServer.register({
       kind: 'exact',
       path: '/poe/api/client',
-      handler: (_req: IncomingMessage, res: ServerResponse) => {
+      handler: (req: IncomingMessage, res: ServerResponse) => {
         // Diagnostic: is this bundle's client half actually in the composed
         // browser graph? `clientModules` is the host-side registry the web shell
         // boots from, so a resolvable path means the module ships to the page.
-        const report: Record<string, unknown> = { ok: true, package: '@local/poe-copilot-dsh' };
+        const query = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams;
+        const probeId = query.get('id') ?? '@local/poe-copilot-dsh';
+        const report: Record<string, unknown> = { ok: true, package: probeId };
         try {
           const modules = typeof ctx.get === 'function' ? ctx.get('clientModules') : undefined;
           report.registry = typeof modules;
-          const clientPath = modules?.clientPath?.('@local/poe-copilot-dsh');
+          const clientPath = modules?.clientPath?.(probeId);
           report.clientPath = clientPath ?? null;
-          if (clientPath) {
+          if (clientPath && probeId === '@local/poe-copilot-dsh') {
             const body = fs.readFileSync(clientPath, 'utf8');
             report.bundle = {
               bytes: body.length,
@@ -541,8 +569,17 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
           const graph = modules?.graph?.();
           if (graph && typeof graph === 'object') {
             report.graphKeys = Object.keys(graph);
+            const entries = (graph as { entries?: unknown }).entries;
+            if (Array.isArray(entries)) {
+              report.entryIds = entries
+                .map((entry: any) => entry?.id ?? entry?.name ?? null)
+                .filter((id: unknown) => typeof id === 'string');
+            } else if (entries && typeof entries === 'object') {
+              report.entryIds = Object.keys(entries as Record<string, unknown>);
+            }
             const serialized = JSON.stringify(graph);
             report.graphHasPoE = serialized.includes('poe-copilot-dsh');
+            report.graphHasBetterSidebar = serialized.includes('better-sidebar');
           }
         } catch (error) {
           report.error = error instanceof Error ? error.message : String(error);

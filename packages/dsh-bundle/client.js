@@ -23,6 +23,19 @@ window.__ModuleLoader__.load({
     /** Frame element of the mounted panel, used to find its Session owner. */
     let frame = null;
 
+    /** Client-side self-check, readable from the Host at GET /poe/api/client-report. */
+    function report(payload) {
+      try {
+        void fetch('/poe/api/client-report', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ...payload, at: new Date().toISOString(), href: window.location.pathname })
+        });
+      } catch {
+        // Reporting must never break the sidebar.
+      }
+    }
+
     function sidebarSessionId() {
       let element = frame;
       while (element) {
@@ -73,25 +86,56 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'sidebarRightTabs'],
       apply(ctx) {
-        ctx.effect(() =>
-          ctx.sidebarRightTabs.register({
-            id: TAB_ID,
-            kind: TAB_KIND,
-            title: () => 'PoE Copilot',
-            keepMounted: true,
-            guide: [
-              {
-                id: 'poe-copilot',
-                title: 'PoE Copilot',
-                description: 'PoE1/PoE2 构筑诊断、待办、仓库布局、估价与 PoB 实算'
-              }
-            ]
-          })
-        );
+        const registry = ctx.get?.('sidebarRightTabs');
+        const slots = ctx.get?.('slots');
+        report({
+          phase: 'apply-start',
+          hasSidebarRightTabs: Boolean(registry),
+          hasRegister: typeof registry?.register === 'function',
+          hasSlots: Boolean(slots)
+        });
 
-        ctx.slots.inject('sidebar.right.pane.tab', () =>
-          ctx.slots.register({ name: 'sidebar.right.pane.tab', key: TAB_ID }, CopilotPage)
-        );
+        try {
+          ctx.effect(() =>
+            ctx.sidebarRightTabs.register({
+              id: TAB_ID,
+              kind: TAB_KIND,
+              title: () => 'PoE Copilot',
+              keepMounted: true,
+              // `SidebarRightGuideEntry` is `{ id, order, title: () => string,
+              // description?: () => string, icon? }`. Both thunks and a numeric
+              // order are required: GuideBody calls `entry.title()`, and a
+              // missing order leaves the sort undefined. A plain string here
+              // throws during render and blanks the whole guide pane.
+              guide: [
+                {
+                  id: 'poe-copilot',
+                  order: 100,
+                  title: () => 'PoE Copilot',
+                  description: () => 'PoE1/PoE2 构筑诊断、待办、仓库布局、估价与 PoB 实算'
+                }
+              ]
+            })
+          );
+          report({ phase: 'tab-registered', tabId: TAB_ID, kind: TAB_KIND });
+        } catch (error) {
+          report({
+            phase: 'tab-register-failed',
+            error: error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+          });
+        }
+
+        try {
+          ctx.slots.inject('sidebar.right.pane.tab', () =>
+            ctx.slots.register({ name: 'sidebar.right.pane.tab', key: TAB_ID }, CopilotPage)
+          );
+          report({ phase: 'slot-registered', key: TAB_ID });
+        } catch (error) {
+          report({
+            phase: 'slot-register-failed',
+            error: error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+          });
+        }
 
         ctx.effect(() => {
           const onMessage = (event) => {
