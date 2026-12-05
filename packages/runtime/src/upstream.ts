@@ -905,6 +905,26 @@ export class UpstreamMcpHub {
     return this.callRaw<PobCalcSnapshotSummary>(this.pobCalc, 'pob_load_build', args, 45000);
   }
 
+  /** Raw get-passive-skills payload (hashes_ex + jewel_data) for PoE1. */
+  async getRawPassives(snapshot?: string): Promise<{
+    snapshotId: string | null;
+    path: string | null;
+    json: string;
+    hashesEx: number[];
+    jewelSocketCount: number;
+  }> {
+    const args: Record<string, unknown> = {};
+    if (snapshot) args.snapshot = snapshot;
+    const raw = await this.callRaw<Record<string, unknown>>(this.character, 'passives_raw', args, 20000);
+    return {
+      snapshotId: typeof raw.snapshotId === 'string' ? raw.snapshotId : null,
+      path: typeof raw.path === 'string' ? raw.path : null,
+      json: typeof raw.json === 'string' ? raw.json : '',
+      hashesEx: Array.isArray(raw.hashesEx) ? (raw.hashesEx as unknown[]).map(Number) : [],
+      jewelSocketCount: typeof raw.jewelSocketCount === 'number' ? raw.jewelSocketCount : 0
+    };
+  }
+
   /**
    * Ask PoB to rebuild the socketed cluster-jewel subgraphs and return the
    * dynamic node ids it assigns (`65536 + per-instance hash`).
@@ -912,22 +932,35 @@ export class UpstreamMcpHub {
    * A hand-built XML cannot express those ids, so an export that only lists
    * normal tree nodes silently loses every cluster notable; PoB computes them
    * itself once the cluster jewels are socketed.
+   *
+   * Pass `passivesJson` to run PoB's own ImportPassiveTreeAndJewels first — the
+   * only code path that maps the API's relative cluster ids to those dynamic
+   * node ids, which is what makes a from-scratch derivation possible.
    */
   async derivePobClusterNodes(opts: {
     game: GameId;
     xmlPath?: string;
     xmlText?: string;
     hashesEx?: number[];
+    passivesJson?: string;
+    className?: string;
+    league?: string;
+    level?: number;
   }): Promise<{
     subgraphSockets: Array<{ socketId: number; nodes: Array<{ id: number; name?: string; alloc?: boolean }> }>;
     nodeIds: number[];
     allocatedIds: number[];
+    importInfo?: { ok: boolean; error?: string | null; className?: string } | null;
     deriveMs: number;
   }> {
     const args: Record<string, unknown> = { game: opts.game };
     if (opts.xmlPath) args.xmlPath = opts.xmlPath;
     if (opts.xmlText) args.xmlText = opts.xmlText;
     if (opts.hashesEx && opts.hashesEx.length > 0) args.hashesEx = opts.hashesEx;
+    if (opts.passivesJson) args.passivesJson = opts.passivesJson;
+    if (opts.className) args.className = opts.className;
+    if (opts.league) args.league = opts.league;
+    if (opts.level != null) args.level = opts.level;
     return this.callRaw(this.pobCalc, 'pob_derive_cluster_nodes', args, 60000);
   }
 

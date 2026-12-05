@@ -682,11 +682,12 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
   registrar.registerTool(
     'sync_cluster_nodes',
     {
-      title: '核对星团被动节点 id（PoB 生成 vs 侧表缓存）',
+      title: '自动推导星团被动节点 id（走 PoB 自己的角色导入）并写回侧表',
       description:
-        '星团珠宝的被动节点在 PoB 里是动态 id（65536 + 每实例 hash），手拼的 XML 表达不了。此工具让 pob-calc-mcp 用 PoB 的 ' +
-        'BuildClusterJewelGraphs 重建星团子图，列出 PoB 生成/已分配的节点 id，并与侧表 extraTreeNodes 对齐（陈旧 id 会在这里暴露）。' +
-        '注意：PoB 只会重建 XML 里已经列出的节点，因此它不能从零推导——换星团后用 pob_capture_cluster_nodes 从 PoB 保存的文件捕获。',
+        '星团珠宝的被动节点在 PoB 里是动态 id（65536 + 每实例 hash），手拼的 XML 表达不了，导出的构建会静默丢掉所有星团点。' +
+        '此工具：导出当前快照 XML → 取原始 passives 载荷（hashes_ex + jewel_data）→ 让 pob-calc-mcp 在无头 PoB 里跑 ' +
+        'ImportPassiveTreeAndJewels 重建星团子图 → 读出 PoB 分配的动态 id 写进侧表 extraTreeNodes → 重新导出，使 XML 带上星团节点。' +
+        '换星团珠宝/插槽后跑一次即可，不需要手工抄 id。',
       inputSchema: {
         game: gameEnum,
         snapshot: z.string().optional(),
@@ -708,35 +709,49 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         if (!xmlPath) {
           throw new Error(`未能从 poe-character-mcp 导出快照 ${snap.snapshotId} 的 PoB XML`);
         }
-        const derived = await runtime.upstream.derivePobClusterNodes({ game, xmlPath });
+        const raw = await runtime.upstream.getRawPassives(snap.snapshotId);
+        if (!raw.json) {
+          throw new Error('拿不到原始 passives 载荷（passives_raw 返回空）');
+        }
+        const derived = await runtime.upstream.derivePobClusterNodes({
+          game,
+          xmlPath,
+          passivesJson: raw.json,
+          className: snap.character.className,
+          league: snap.character.league ?? 'Standard',
+          level: snap.character.level
+        });
         const ids = [...derived.allocatedIds].sort((a, b) => a - b);
-        const before = await runtime.upstream.getCharacterSupplement(game, characterName, snap.snapshotId);
-        const previous = before?.extraTreeNodes ?? [];
         if (ids.length === 0) {
           return okResult(
             [
-              `XML 里没有已分配的星团节点（${xmlPath}）。`,
-              'PoB 的节点 id 是「65536 + 每实例 hash」，只有在 XML 已经列出该节点时它才会被重建；',
-              '空 XML 推不出来。请用 pob_capture_cluster_nodes（读 PoB 保存的文件）捕获一次。'
+              `没有推导出星团节点（${characterName} @ ${snap.snapshotId}）`,
+              `PoB 导入结果：${JSON.stringify(derived.importInfo ?? null)}`,
+              `已插星团 socket：${(derived.subgraphSockets ?? []).map((s) => `${s.socketId}[${s.nodes.length}]`).join(', ') || '无'}`,
+              '如果号上确实有星团珠宝，把这段贴给我；否则说明当前没有可分配的星团被动。'
             ].join('\n'),
             { xmlPath, derived }
           );
         }
+        const before = await runtime.upstream.getCharacterSupplement(game, characterName, snap.snapshotId);
+        const previous = before?.extraTreeNodes ?? [];
         const saved = await runtime.upstream.saveCharacterSupplement({
           game,
           characterName,
           snapshot: snap.snapshotId,
           extraTreeNodes: ids
         });
+        const reExport = await runtime.upstream.exportCharacterPobXml(snap.snapshotId);
         const changed = JSON.stringify([...previous].sort((a, b) => a - b)) !== JSON.stringify(ids);
         const summary = [
-          `[星团节点核对] ${characterName} @ ${snap.snapshotId}`,
-          `XML 里已分配的星团节点：${ids.join(', ')}（PoB 为已插星团生成 ${derived.nodeIds.length} 个）`,
-          changed ? `侧表已同步（原 ${previous.length} 个 → ${ids.length} 个）` : '侧表与 XML 一致',
-          saved.ok ? `已写入 ${saved.file}` : `写入失败：${saved.error}`,
-          '注意：这是「核对现有分配」，不是从零推导；换星团后请用 pob_capture_cluster_nodes 从 PoB 保存的文件捕获。'
+          `[星团节点已自动推导] ${characterName} @ ${snap.snapshotId}`,
+          `分配节点 id：${ids.join(', ')}（PoB 生成 ${derived.nodeIds.length} 个，导入 ${derived.importInfo?.ok ? 'OK' : '失败'}）`,
+          changed ? `侧表已更新（原 ${previous.length} 个 → ${ids.length} 个）` : '侧表无变化',
+          saved.ok ? `侧表文件：${saved.file}` : `侧表写入失败：${saved.error}`,
+          reExport.ok ? `已重新导出：${reExport.path}` : `重新导出失败：${reExport.publishedTo ?? '?'}`,
+          '下次 pob_export / sync_pob_calc 会自动带上这些节点。'
         ].join('\n');
-        return okResult(summary, { xmlPath, ids, derived, saved });
+        return okResult(summary, { xmlPath, ids, derived, saved, reExport });
       } catch (error) {
         return errResult(error);
       }
