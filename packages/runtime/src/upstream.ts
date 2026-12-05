@@ -791,6 +791,9 @@ export class UpstreamMcpHub {
       const configInputs = (
         raw.configInputs && typeof raw.configInputs === 'object' ? raw.configInputs : {}
       ) as Record<string, boolean | number | string>;
+      const extraTreeNodes = Array.isArray(raw.extraTreeNodes)
+        ? (raw.extraTreeNodes as unknown[]).map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)
+        : [];
 
       return {
         key: `${game}:${characterName.trim()}`,
@@ -798,6 +801,7 @@ export class UpstreamMcpHub {
         characterName: String(raw.characterName ?? characterName),
         customMods,
         configInputs,
+        extraTreeNodes,
         entities: { spectres, animateGuardian, graftOrMerc },
         updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString()
       };
@@ -812,6 +816,7 @@ export class UpstreamMcpHub {
     snapshot?: string;
     customMods?: string[];
     configInputs?: Record<string, boolean | number | string>;
+    extraTreeNodes?: number[];
     entities?: {
       spectres?: Array<string | PobSpectreEntry>;
       animateGuardian?: Array<string | PobAgGearEntry>;
@@ -830,6 +835,9 @@ export class UpstreamMcpHub {
       }
       if (input.configInputs !== undefined) {
         args.configInputs = input.configInputs;
+      }
+      if (input.extraTreeNodes !== undefined) {
+        args.extraTreeNodes = input.extraTreeNodes;
       }
       if (input.entities !== undefined) {
         const spectres = (input.entities.spectres ?? [])
@@ -895,6 +903,32 @@ export class UpstreamMcpHub {
     if (opts.forceReload != null) args.forceReload = opts.forceReload;
     // Cold PoB1/PoB2 LuaJIT boot takes ~5-10s; subsequent cached calls take <25ms
     return this.callRaw<PobCalcSnapshotSummary>(this.pobCalc, 'pob_load_build', args, 45000);
+  }
+
+  /**
+   * Ask PoB to rebuild the socketed cluster-jewel subgraphs and return the
+   * dynamic node ids it assigns (`65536 + per-instance hash`).
+   *
+   * A hand-built XML cannot express those ids, so an export that only lists
+   * normal tree nodes silently loses every cluster notable; PoB computes them
+   * itself once the cluster jewels are socketed.
+   */
+  async derivePobClusterNodes(opts: {
+    game: GameId;
+    xmlPath?: string;
+    xmlText?: string;
+    hashesEx?: number[];
+  }): Promise<{
+    subgraphSockets: Array<{ socketId: number; nodes: Array<{ id: number; name?: string; alloc?: boolean }> }>;
+    nodeIds: number[];
+    allocatedIds: number[];
+    deriveMs: number;
+  }> {
+    const args: Record<string, unknown> = { game: opts.game };
+    if (opts.xmlPath) args.xmlPath = opts.xmlPath;
+    if (opts.xmlText) args.xmlText = opts.xmlText;
+    if (opts.hashesEx && opts.hashesEx.length > 0) args.hashesEx = opts.hashesEx;
+    return this.callRaw(this.pobCalc, 'pob_derive_cluster_nodes', args, 60000);
   }
 
   async diffPobItem(opts: {

@@ -680,6 +680,70 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
   );
 
   registrar.registerTool(
+    'sync_cluster_nodes',
+    {
+      title: '核对星团被动节点 id（PoB 生成 vs 侧表缓存）',
+      description:
+        '星团珠宝的被动节点在 PoB 里是动态 id（65536 + 每实例 hash），手拼的 XML 表达不了。此工具让 pob-calc-mcp 用 PoB 的 ' +
+        'BuildClusterJewelGraphs 重建星团子图，列出 PoB 生成/已分配的节点 id，并与侧表 extraTreeNodes 对齐（陈旧 id 会在这里暴露）。' +
+        '注意：PoB 只会重建 XML 里已经列出的节点，因此它不能从零推导——换星团后用 pob_capture_cluster_nodes 从 PoB 保存的文件捕获。',
+      inputSchema: {
+        game: gameEnum,
+        snapshot: z.string().optional(),
+        characterName: z.string().optional()
+      }
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        if (game !== 'poe1') {
+          throw new Error('PoE2 暂未支持星团节点推导');
+        }
+        const snap = await runtime.upstream.getCharacterSnapshot(game, args.snapshot);
+        const characterName = args.characterName ?? snap.character.name;
+        const xmlPath = await runtime.resolveSnapshotPobXml(game, snap.snapshotId, true, {
+          characterName,
+          snapshotGeneratedAt: snap.generatedAt
+        });
+        if (!xmlPath) {
+          throw new Error(`未能从 poe-character-mcp 导出快照 ${snap.snapshotId} 的 PoB XML`);
+        }
+        const derived = await runtime.upstream.derivePobClusterNodes({ game, xmlPath });
+        const ids = [...derived.allocatedIds].sort((a, b) => a - b);
+        const before = await runtime.upstream.getCharacterSupplement(game, characterName, snap.snapshotId);
+        const previous = before?.extraTreeNodes ?? [];
+        if (ids.length === 0) {
+          return okResult(
+            [
+              `XML 里没有已分配的星团节点（${xmlPath}）。`,
+              'PoB 的节点 id 是「65536 + 每实例 hash」，只有在 XML 已经列出该节点时它才会被重建；',
+              '空 XML 推不出来。请用 pob_capture_cluster_nodes（读 PoB 保存的文件）捕获一次。'
+            ].join('\n'),
+            { xmlPath, derived }
+          );
+        }
+        const saved = await runtime.upstream.saveCharacterSupplement({
+          game,
+          characterName,
+          snapshot: snap.snapshotId,
+          extraTreeNodes: ids
+        });
+        const changed = JSON.stringify([...previous].sort((a, b) => a - b)) !== JSON.stringify(ids);
+        const summary = [
+          `[星团节点核对] ${characterName} @ ${snap.snapshotId}`,
+          `XML 里已分配的星团节点：${ids.join(', ')}（PoB 为已插星团生成 ${derived.nodeIds.length} 个）`,
+          changed ? `侧表已同步（原 ${previous.length} 个 → ${ids.length} 个）` : '侧表与 XML 一致',
+          saved.ok ? `已写入 ${saved.file}` : `写入失败：${saved.error}`,
+          '注意：这是「核对现有分配」，不是从零推导；换星团后请用 pob_capture_cluster_nodes 从 PoB 保存的文件捕获。'
+        ].join('\n');
+        return okResult(summary, { xmlPath, ids, derived, saved });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
     'manage_pob_supplements',
     {
       title: 'Read or save local PoB combat supplements (spectres, AG, custom mods)',

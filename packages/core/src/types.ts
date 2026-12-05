@@ -819,6 +819,9 @@ export interface PobCharacterSupplement {
   characterName: string;
   customMods: string[];
   configInputs: Record<string, boolean | number | string>;
+  /** Node ids allocated in <Spec nodes> on export (cluster-jewel passives carry
+   *  dynamic PoB ids that the CN API cannot express). */
+  extraTreeNodes?: number[];
   entities: {
     spectres?: PobSpectreEntry[];
     animateGuardian?: PobAgGearEntry[];
