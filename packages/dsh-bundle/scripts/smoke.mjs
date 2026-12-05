@@ -1,14 +1,22 @@
 // Smoke test for the DSH bundle host half: mount the routes on a throwaway
-// http server and exercise them the way the panel would.
+// http server and exercise them the way the panel would, plus the native
+// agent tool registrations.
 import http from 'node:http';
 import { apply } from '../lib/host.js';
 
 const routes = new Map();
+const nativeTools = new Map();
 const ctx = {
   webServer: {
     register(route) {
       routes.set(route.path, route.handler);
       return () => routes.delete(route.path);
+    }
+  },
+  tools: {
+    register(definition) {
+      nativeTools.set(definition.name, definition);
+      return () => nativeTools.delete(definition.name);
     }
   },
   effect(fn) {
@@ -37,46 +45,48 @@ const server = http.createServer(async (req, res) => {
 
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
-console.log('base', base);
-console.log('routes', [...routes.keys()]);
 
 const toolsRes = await fetch(`${base}/poe/api/tools`);
 const tools = await toolsRes.json();
-console.log('tools status', toolsRes.status, 'count', tools.count);
+console.log('tools', toolsRes.status, 'count', tools.count, 'native', tools.native.length);
 
 const appRes = await fetch(`${base}/poe/app`);
 const appHtml = await appRes.text();
+console.log('app', appRes.status, 'booted', appHtml.includes('__POE_COPILOT_HOST__="dsh"'));
+
+const info = await (await fetch(`${base}/poe/api/info`)).json();
+console.log('info build', info.build, 'dataDir', info.dataDir);
+
+console.log('native tools:', [...nativeTools.keys()].join(', '));
+const diagnose = nativeTools.get('poe_diagnose_build');
 console.log(
-  'app status',
-  appRes.status,
-  'bytes',
-  appHtml.length,
-  'booted',
-  appHtml.includes('__POE_COPILOT_HOST__="dsh"')
+  'diagnose params:',
+  JSON.stringify(diagnose?.parameters?.properties ? Object.keys(diagnose.parameters.properties) : null)
 );
+console.log('diagnose output schema:', JSON.stringify(diagnose?.output?.schema)?.slice(0, 120));
+const meta = nativeTools.get('poe_copilot');
+console.log('meta description bytes:', meta?.description?.length);
 
-const call = async (name, args = {}) => {
-  const res = await fetch(`${base}/poe/api/call`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name, args })
-  });
-  const json = await res.json();
-  return { status: res.status, json };
-};
+// Execute a native tool exactly as the registry would.
+const todoResult = await nativeTools.get('poe_manage_todo').execute({ action: 'list', game: 'poe1' }, {});
+console.log('poe_manage_todo:', todoResult.text.slice(0, 120).replace(/\n/g, ' | '));
+console.log('  render:', JSON.stringify(todoResult.text).slice(0, 60));
 
-const goals = await call('list_goals', {});
-console.log('list_goals', goals.status, JSON.stringify(goals.json.structuredContent?.goals?.map((g) => g.id)));
+const goalsResult = await nativeTools.get('poe_list_goals').execute({}, {});
+console.log('poe_list_goals:', goalsResult.text.split('\n')[0]);
 
-const bad = await call('nope');
-console.log('unknown tool', bad.status, bad.json.structuredContent?.error?.code);
+const metaResult = await nativeTools
+  .get('poe_copilot')
+  .execute({ tool: 'upstream_status', args: {} }, {});
+console.log('poe_copilot(upstream_status):', metaResult.text.slice(0, 80).replace(/\n/g, ' '));
 
-const state = await call('app_load_state', { game: 'poe1' });
-console.log(
-  'app_load_state',
-  state.status,
-  state.json.isError ? `ERROR ${JSON.stringify(state.json.structuredContent?.error)}` : `${state.json.structuredContent?.snapshot?.character?.name} Lv${state.json.structuredContent?.snapshot?.character?.level} gaps red=${state.json.structuredContent?.report?.summary?.red}`
-);
+// A failing tool must throw, not return.
+try {
+  await nativeTools.get('poe_copilot').execute({ tool: 'nope', args: {} }, {});
+  console.log('unknown meta tool: DID NOT THROW (bug)');
+} catch (error) {
+  console.log('unknown meta tool throws:', String(error.message).slice(0, 60));
+}
 
 server.close();
 process.exit(0);

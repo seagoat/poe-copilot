@@ -1,6 +1,7 @@
 // The single tool table. Every host (MCP stdio server, DSH HTTP bridge,
 // tests) implements ToolRegistrar and receives exactly these tools.
 import { z } from 'zod';
+import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
   BuildGoalSpecSchema,
   defaultSortByFromGoalStrategy,
@@ -37,6 +38,24 @@ export interface ToolRegistrar {
     },
     handler: (args: any) => Promise<unknown> | unknown
   ): unknown;
+}
+
+/**
+ * JSON Schema for a tool's arguments, converted from the same zod raw shape the
+ * MCP transport consumes — hosts that do not speak zod (the DSH tool registry)
+ * therefore describe exactly the same parameters.
+ */
+export function toolInputJsonSchema(definition: {
+  inputSchema?: Record<string, unknown>;
+}): Record<string, unknown> {
+  const shape = definition.inputSchema;
+  if (!shape || Object.keys(shape).length === 0) {
+    return { type: 'object', properties: {}, additionalProperties: false };
+  }
+  return zodToJsonSchema(z.object(shape as z.ZodRawShape), {
+    $refStrategy: 'none',
+    target: 'jsonSchema7'
+  }) as Record<string, unknown>;
 }
 
 const gameEnum = z.enum(['poe1', 'poe2']).optional().describe('Game: poe1 (default) or poe2');

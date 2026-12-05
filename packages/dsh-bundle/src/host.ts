@@ -1,22 +1,29 @@
 /**
  * DSH host half of the PoE Copilot bundle.
  *
- * Serves two things from the DSH web server:
+ * Three things, all on the shared runtime:
+ *
  *   GET  /poe/app        the copilot UI (same single-file build the Antigravity
  *                        MCP App ships, booted in `dsh` transport mode)
  *   POST /poe/api/call   { name, args } → the shared tool table's result
  *   GET  /poe/api/tools  tool inventory, for debugging
+ *   GET  /poe/api/info   native agent tools + resolved config, for debugging
  *
- * The tool table comes from `@poe-copilot/runtime`, so the panel and the agent
- * exercise exactly the same code as the Antigravity MCP server does.
+ * plus a curated slice of the same tool table registered as native DSH agent
+ * tools, so the conversation can drive PoB math, benchmarks and diagnostics
+ * without going through MCP.
  */
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ServerConfig } from '@poe-copilot/runtime';
-import { CopilotRuntime, defineCopilotTools } from '@poe-copilot/runtime';
+import {
+  CopilotRuntime,
+  defineCopilotTools,
+  toolInputJsonSchema,
+  type ServerConfig
+} from '@poe-copilot/runtime';
 
 export const name = 'poe-copilot-dsh';
-export const inject = ['webServer'];
+export const inject = ['webServer', 'tools'];
 
 const REPO_ROOT = 'E:/worksrc/poe-copilot';
 
@@ -35,6 +42,24 @@ export interface BundleConfig {
   /** Minimum spacing between CN trade requests, in ms. */
   tradeMinIntervalMs?: number;
 }
+
+/**
+ * Tools the conversation drives directly. `app_*` tools stay panel-internal;
+ * everything else is reachable through the `poe_copilot` meta-tool.
+ */
+const NATIVE_TOOLS: ReadonlyArray<readonly [modelName: string, tableName: string]> = [
+  ['poe_diagnose_build', 'diagnose_build'],
+  ['poe_manage_todo', 'manage_todo'],
+  ['poe_list_goals', 'list_goals'],
+  ['poe_save_goal', 'save_goal'],
+  ['poe_pob_diff_item', 'pob_diff_item'],
+  ['poe_pob_simulate_mod', 'pob_simulate_mod'],
+  ['poe_benchmark_list', 'app_benchmark_list'],
+  ['poe_benchmark_diff', 'benchmark_diff'],
+  ['poe_wealth', 'get_wealth'],
+  ['poe_my_market', 'my_market'],
+  ['poe_meta_overview', 'meta_overview']
+];
 
 function resolveConfig(config: BundleConfig): ServerConfig {
   const dataDir = config.dataDir ?? `${REPO_ROOT}/.data`;
@@ -55,6 +80,16 @@ function resolveConfig(config: BundleConfig): ServerConfig {
     tradeMinIntervalMs: config.tradeMinIntervalMs ?? 1800,
     upstreamTimeoutMs: 120000
   };
+}
+
+interface TableEntry {
+  definition: {
+    title?: string;
+    description?: string;
+    inputSchema?: Record<string, unknown>;
+    _meta?: Record<string, unknown>;
+  };
+  handler: (args: any) => Promise<any>;
 }
 
 function writeJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -85,7 +120,7 @@ function readBody(req: IncomingMessage, limitBytes = 4 * 1024 * 1024): Promise<s
   });
 }
 
-/** Same-origin check: the panel is the only thing that should reach this API. */
+/** Same-origin check: the panel is the only browser caller that should reach this API. */
 function originAllowed(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
   if (!origin) return true; // non-browser callers and same-origin form posts
@@ -106,21 +141,135 @@ function renderAppHtml(html: string): string {
   return `${html.slice(0, head)}${BOOT_SCRIPT}${html.slice(head)}`;
 }
 
+/** The MCP-shaped result's model-facing text. */
+function textOf(result: any): string {
+  const content = result?.content;
+  if (Array.isArray(content)) {
+    const line = content.find(
+      (part: any) => part?.type === 'text' && typeof part.text === 'string'
+    );
+    if (line) return line.text as string;
+  }
+  return JSON.stringify(result?.structuredContent ?? result ?? null, null, 2);
+}
+
+function structuredOf(result: any): Record<string, unknown> | undefined {
+  const structured = result?.structuredContent;
+  return structured && typeof structured === 'object' ? structured : undefined;
+}
+
 export function apply(ctx: any, config: BundleConfig = {}): void {
   const cfg = resolveConfig(config);
   const runtime = new CopilotRuntime(cfg);
 
-  const handlers = new Map<string, (args: any) => Promise<any>>();
+  const table = new Map<string, TableEntry>();
   defineCopilotTools(
     {
-      registerTool(toolName: string, _definition: unknown, handler: any) {
-        handlers.set(toolName, handler);
+      registerTool(toolName: string, definition: any, handler: any) {
+        table.set(toolName, { definition, handler });
         return undefined;
       }
     },
     runtime
   );
 
+  const runTool = async (toolName: string, args: Record<string, unknown>): Promise<any> => {
+    const entry = table.get(toolName);
+    if (!entry) throw new Error(`[poe-copilot] 未知工具：${toolName}`);
+    const result = await entry.handler(args);
+    if (result?.isError) throw new Error(textOf(result));
+    return result;
+  };
+
+  // ── Native DSH tools ───────────────────────────────────────────────────────
+  if (typeof ctx.tools?.register === 'function') {
+    for (const [modelName, tableName] of NATIVE_TOOLS) {
+      const entry = table.get(tableName);
+      if (!entry) continue;
+      ctx.effect(() =>
+        ctx.tools.register({
+          name: modelName,
+          description: `[PoE Copilot] ${entry.definition.description ?? tableName}`,
+          parameters: toolInputJsonSchema(entry.definition),
+          output: {
+            schema: {
+              type: 'object',
+              properties: {
+                text: { type: 'string' },
+                data: { type: 'object', additionalProperties: true }
+              },
+              required: ['text'],
+              additionalProperties: false
+            },
+            render: (_args: unknown, value: any) => [{ type: 'text', text: String(value?.text ?? '') }]
+          },
+          async execute(args: Record<string, unknown>, exec: any) {
+            exec?.signal?.throwIfAborted?.();
+            const result = await runTool(tableName, args ?? {});
+            const data = structuredOf(result);
+            return data ? { text: textOf(result), data } : { text: textOf(result) };
+          }
+        })
+      );
+    }
+
+    // Long tail: any table tool by name. app_* tools stay panel-internal.
+    const catalog = [...table.entries()]
+      .filter(([toolName]) => !toolName.startsWith('app_'))
+      .map(([toolName, entry]) => {
+        const first = (entry.definition.description ?? '').split('\n')[0] ?? '';
+        return `- ${toolName}: ${first.slice(0, 130)}`;
+      })
+      .join('\n');
+
+    ctx.effect(() =>
+      ctx.tools.register({
+        name: 'poe_copilot',
+        description:
+          '运行 PoE Copilot 工具表中的任意一条（诊断、目标、待办、估价、仓库、PoB 实算、行情）。' +
+          '把工具名放在 tool，参数对象放在 args。可用工具：\n' +
+          catalog,
+        parameters: {
+          type: 'object',
+          properties: {
+            tool: { type: 'string', description: '工具名，取自描述里的清单' },
+            args: {
+              type: 'object',
+              additionalProperties: true,
+              description: '该工具的参数对象；省略即 {}'
+            }
+          },
+          required: ['tool'],
+          additionalProperties: false
+        },
+        output: {
+          schema: {
+            type: 'object',
+            properties: {
+              text: { type: 'string' },
+              data: { type: 'object', additionalProperties: true }
+            },
+            required: ['text'],
+            additionalProperties: false
+          },
+          render: (_args: unknown, value: any) => [{ type: 'text', text: String(value?.text ?? '') }]
+        },
+        async execute(args: Record<string, unknown>, exec: any) {
+          exec?.signal?.throwIfAborted?.();
+          const toolName = String((args as any)?.tool ?? '');
+          const toolArgs =
+            (args as any)?.args && typeof (args as any).args === 'object'
+              ? ((args as any).args as Record<string, unknown>)
+              : {};
+          const result = await runTool(toolName, toolArgs);
+          const data = structuredOf(result);
+          return data ? { text: textOf(result), data } : { text: textOf(result) };
+        }
+      })
+    );
+  }
+
+  // ── HTTP routes ────────────────────────────────────────────────────────────
   let cachedHtml: { mtimeMs: number; body: string } | null = null;
   const appHtml = (): string => {
     const stat = fs.statSync(cfg.uiHtmlPath);
@@ -157,7 +306,37 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
       kind: 'exact',
       path: '/poe/api/tools',
       handler: (_req: IncomingMessage, res: ServerResponse) => {
-        writeJson(res, 200, { ok: true, count: handlers.size, tools: [...handlers.keys()] });
+        writeJson(res, 200, {
+          ok: true,
+          count: table.size,
+          tools: [...table.keys()],
+          native: NATIVE_TOOLS.map(([modelName]) => modelName)
+        });
+      }
+    })
+  );
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/poe/api/info',
+      handler: (_req: IncomingMessage, res: ServerResponse) => {
+        writeJson(res, 200, {
+          ok: true,
+          build: 'native-tools-1',
+          dataDir: cfg.dataDir,
+          userGoalsDir: cfg.userGoalsDir,
+          uiHtmlPath: cfg.uiHtmlPath,
+          toolCount: table.size,
+          nativeTools: NATIVE_TOOLS.map(([modelName, tableName]) => ({ modelName, tableName })),
+          upstream: {
+            character: cfg.characterMcpEntry,
+            trade: cfg.tradeMcpEntry,
+            appraisal: cfg.appraisalMcpEntry,
+            pobCalc: cfg.pobCalcMcpEntry,
+            ninja: cfg.ninjaMcpEntry
+          }
+        });
       }
     })
   );
@@ -181,16 +360,16 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
           });
           return;
         }
-        let name: string;
-        let args: Record<string, unknown>;
+        let toolName: string;
+        let toolArgs: Record<string, unknown>;
         try {
           const parsed = JSON.parse(await readBody(req)) as {
             name?: unknown;
             args?: unknown;
           };
           if (typeof parsed.name !== 'string') throw new Error('name is required');
-          name = parsed.name;
-          args = (parsed.args && typeof parsed.args === 'object' ? parsed.args : {}) as Record<
+          toolName = parsed.name;
+          toolArgs = (parsed.args && typeof parsed.args === 'object' ? parsed.args : {}) as Record<
             string,
             unknown
           >;
@@ -199,24 +378,27 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
             isError: true,
             structuredContent: {
               ok: false,
-              error: { code: 'BAD_REQUEST', message: error instanceof Error ? error.message : String(error) }
+              error: {
+                code: 'BAD_REQUEST',
+                message: error instanceof Error ? error.message : String(error)
+              }
             }
           });
           return;
         }
-        const handler = handlers.get(name);
-        if (!handler) {
+        const entry = table.get(toolName);
+        if (!entry) {
           writeJson(res, 404, {
             isError: true,
             structuredContent: {
               ok: false,
-              error: { code: 'UNKNOWN_TOOL', message: `no such tool: ${name}` }
+              error: { code: 'UNKNOWN_TOOL', message: `no such tool: ${toolName}` }
             }
           });
           return;
         }
         try {
-          const result = await handler(args);
+          const result = await entry.handler(toolArgs);
           writeJson(res, 200, result ?? { ok: true });
         } catch (error) {
           writeJson(res, 500, {

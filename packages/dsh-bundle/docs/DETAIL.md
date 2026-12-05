@@ -25,10 +25,21 @@ native **DSH right-sidebar tab**. One shared runtime, two harnesses.
 | Panel UI | the shared single-file React build, served at `GET /poe/app` |
 | Panel → runtime | `POST /poe/api/call` with `{ name, args }` |
 | Sidebar tab | `client.js` registers tab kind `poe-copilot` on `sidebarRightTabs` |
-| Agent side | the Antigravity MCP server (`packages/server`) uses the same runtime |
+| Agent side (DSH) | `poe_diagnose_build`, `poe_manage_todo`, `poe_pob_diff_item`, `poe_benchmark_*`, `poe_wealth`, … registered through `ctx.tools` |
+| Agent side (Antigravity) | the MCP server (`packages/server`) uses the same runtime |
 
-Because the tool table is shared, the panel and the agent never disagree about what a
-tool means — and a fix in `defineCopilotTools` lands in both harnesses at once.
+Because the tool table is shared, the panel, the DSH agent and the Antigravity agent never
+disagree about what a tool means — a fix in `defineCopilotTools` lands in all three.
+
+## Native agent tools
+
+Eleven tools are registered directly with the DSH tool registry (JSON Schema converted from
+the very same zod shapes the MCP transport uses), plus one `poe_copilot` meta-tool that runs
+any other table tool by name — so the long tail costs one schema instead of forty.
+`app_*` tools stay panel-internal.
+
+Tools that need a long-running upstream call (`refresh_snapshot`, `pob_*`) still work through
+the meta-tool; nothing blocks the agent's turn on a socket.
 
 ## Shared state
 

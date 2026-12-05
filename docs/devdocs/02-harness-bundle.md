@@ -75,7 +75,16 @@ pnpm build:dsh                      # UI 单文件 + host 单文件
 - 面板 → 对话：把面板里的提示/缺口注入聊天输入框（DSH 侧对应 `ctx.uiSession.inputActions.insertQuote`），
   等价于 Antigravity 的 `sendMessage` / `updateModelContext`。
 - 对话 → 面板：工具调用完成后通知 iframe 刷新（现在靠用户手动刷新）。
-- 原生 agent 工具：把 `diagnose_build` 等十几条通过 `ctx.tools` 直接注册给 DSH agent，
-  省掉 MCP 那一跳（目前 DSH 走 `poe_character`/`poe_trade`/`poe_appraisal` 三个直挂 MCP，
-  copilot 的 PoB 实算与 benchmark 只能从面板或 Antigravity 侧用）。
 - `TodoStore` lockfile。
+
+## 已补：原生 agent 工具（P4-1）
+
+`ctx.tools.register` 了 11 条一等的 PoE 工具 + 1 条 `poe_copilot` 元工具（按名调用工具表里任意一条，
+`app_*` 除外）。参数 schema 由 `toolInputJsonSchema()` 从**同一份 zod raw shape** 转成 JSON Schema，
+所以 DSH agent 与 MCP 客户端看到的参数定义逐字一致，不会漂移。
+
+之所以不全量注册 54 条：DSH 每一步请求都带工具 schema，54 条约等于把上下文预算再花一遍；
+11 条覆盖诊断、待办、目标、PoB 实算、benchmark、身家、摊位、meta，长尾走元工具。
+
+热重载：改完 `lib/host.js` 后 `plugin_manager set_plugin include:poe-copilot enabled:false → true`
+即可重载该行（不必重启 dsh 进程）。
