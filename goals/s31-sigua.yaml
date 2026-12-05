@@ -1,0 +1,259 @@
+id: s31-praw-sigua
+game: poe1
+title: S31 毒系远程幻化武器（叁翼丝瓜）
+characterName: 叁翼丝瓜
+league: S31赛季
+archetype: 死灵师 · 毒系远程幻化武器（Foulborn 血誓 / 血魔法 / 5 灵体 + 柳条人）
+referenceBuild: D:\PoeCharm\PathOfBuildingCommunity-Portable\Builds\s31召唤远程幻化武器\sleepycat.xml
+
+strategy:
+  budgetTier: 中后期大件推进期（单件 2D~15D，优先稳防与低成本补齐）
+  contentTarget: T16.5 / T17 稳刷与高容错 Boss 战
+  craftPreference: hybrid
+  survivalVsDps: survival-first
+  notes:
+    - 优先低成本补满冰/电/混沌抗，再按顺序推进大件
+    - 82 物等召集法杖与 1/20 石魔坚持自制/迷宫自洗，不溢价买成品
+    - 换装或拔宝石前务必先卸「装甲奉献」，保住 5 灵体
+
+resistTargets:
+  fire:
+    cap: 77
+    verifiedCurrent: 78
+    verifiedSnapshotId: "20261203-001919"
+    baselineOffset: 10
+    recommendedFix: 火抗已满（78%/77%，溢出 +12%），保持现状。
+  cold:
+    cap: 77
+    verifiedCurrent: 74
+    verifiedSnapshotId: "20261203-001919"
+    baselineOffset: 16
+    recommendedFix: 给 68 物等骨环「灾病 指套」打满 20% 棱光催化剂（+16% 双抗放大到 +19%，补齐 -3% 缺口并把召唤元素抗拉到 +40%）。
+    tradeHint:
+      label: 查棱光催化剂市集价
+      game: poe1
+      term: 棱光催化剂
+      status: securable
+      limit: 8
+  lightning:
+    cap: 77
+    verifiedCurrent: 73
+    verifiedSnapshotId: "20261203-001919"
+    baselineOffset: 16
+    recommendedFix: 骨环打满 20% 棱光催化剂可先补 +3% 到 76%，再从任意件或珠宝补 1% 电抗。
+    tradeHint:
+      label: 查棱光催化剂市集价
+      game: poe1
+      term: 棱光催化剂
+      status: securable
+      limit: 8
+  chaos:
+    cap: 75
+    verifiedCurrent: 68
+    verifiedSnapshotId: "20261203-001919"
+    baselineOffset: -36
+    recommendedFix: 把鞋子「魔像 踪迹」红王基底从 +6% 混沌抗洗到 +13%~16%，补满最后 7% 到 75%。
+    tradeHint:
+      label: 查高阶古灵余烬行情
+      game: poe1
+      term: 炽热余烬
+      status: securable
+      limit: 8
+
+slotChecks:
+  - id: ring2-catalyst
+    slot: Ring2
+    itemMatch: 骨环
+    title: 68 物等骨环「灾病 指套」需打满 20% 棱光催化剂
+    severity: red
+    numericModRegex: "\\+(\\d+)%\\s*冰霜与闪电抗性"
+    minValue: 19
+    suggestedAction: 市集买棱光催化剂给骨环打满 20% 品质，将工艺 +16% 冰霜与闪电抗性放大至 +19%（注意：戒指工艺台本身上限就是 2 阶 13-16%，别白找 3 阶）。
+    tradeHint:
+      label: 搜棱光催化剂
+      game: poe1
+      term: 棱光催化剂
+      status: securable
+      limit: 8
+  - id: gloves-eldritch
+    slot: Gloves
+    itemMatch: 瓦尔护手
+    title: 新「瓦尔护手」缺少红蓝王基底词缀
+    severity: red
+    requireModRegex: "召唤生物的伤害|法术伤害压制率"
+    minMatches: 2
+    suggestedAction: 红王追「召唤生物的伤害提高 %」，蓝王追「+% 法术伤害压制率」（当前手套 6 显性词缀已满，纯补红蓝王双基底）。
+  - id: boots-chaos-implicit
+    slot: Boots
+    itemMatch: 巨灵胫甲
+    title: 鞋子红王混沌抗基底偏低（需洗到 >= 13%）
+    severity: red
+    numericModRegex: "^\\+(\\d+)%\\s*混沌抗性$"
+    numericMatchMode: first
+    minValue: 13
+    suggestedAction: 用红王余烬把鞋子基底从当前 +6% 混沌抗洗到 +13%~16%（注意区分基底与显性 +21% 混沌抗，补足后混沌抗即满 75%）。
+  - id: helm-despair-implicit
+    slot: Helm
+    itemMatch: 全罩战盔
+    title: 头盔红王基底进阶（移速 → 绝望诅咒效果）
+    severity: yellow
+    forbidModRegex: "召唤生物的移动速度加快"
+    suggestedAction: 余烬充裕后将头盔红王基底「召唤生物的移动速度加快」洗为「绝望的诅咒效果提高 %」。
+
+gemTargets:
+  - nameMatch: 释出
+    isSupport: true
+    minLevel: 20
+    minQuality: 20
+    note: 辅助石可 20级 + 1棱镜卖 NPC 换 1/20
+  - nameMatch: 虚空操纵
+    isSupport: true
+    minLevel: 20
+    minQuality: 20
+    note: 辅助石可卖 NPC + 1棱镜换 1/20
+  - nameMatch: 猛毒
+    isSupport: true
+    minLevel: 20
+    minQuality: 20
+    note: 20/16 直接补 4 颗棱镜即可
+  - nameMatch: 装甲奉献
+    isSupport: false
+    minLevel: 20
+    minQuality: 20
+    note: 主动石禁卖店！直接砸棱镜或迷宫圣泉
+  - nameMatch: 绝望
+    isSupport: false
+    minLevel: 20
+    minQuality: 20
+    note: 主动石禁卖店！直接砸棱镜或迷宫圣泉
+
+flaskRules:
+  checkUtilityOverlap: true
+  requireAutoUseEnchant: true
+  requireBleedImmunityOnLifeFlask: true
+
+upgradeRoadmap:
+  - id: upgrade-garb
+    order: 1
+    title: 无常法袍（幻化守卫衣）
+    slot: AnimateGuardian
+    estimatedCost: 5~6D
+    priority: P0
+    craftOrBuy: buy
+    rationale: 免减速/冰缓/时空锁链 + 附近敌人无法暴击；3.30 幻化守卫死亡不掉装，性价比第一大件。
+    tradeHint:
+      label: 搜无常法袍在售
+      game: poe1
+      name: 无常法袍
+      rarity: unique
+      status: securable
+      limit: 10
+  - id: upgrade-stone-golem
+    order: 2
+    title: 卫护之召唤巨石魔像
+    slot: Gem
+    estimatedCost: 自洗（市集约 3D+）
+    priority: P1
+    craftOrBuy: farm
+    rationale: 仓库[宝石](136,0) 已有 1/20 普通巨石魔像，跑终极迷宫圣泉 2 选 1 概率 50% 自洗最省钱。
+    tradeHint:
+      label: 查卫护之召唤巨石魔像行情
+      game: poe1
+      term: 卫护之召唤巨石魔像
+      status: securable
+      limit: 8
+  - id: upgrade-wand
+    order: 3
+    title: +1 召唤 + +1 法术 召集法杖
+    slot: Weapon
+    estimatedCost: 自制（成品 14~15D+）
+    priority: P1
+    craftOrBuy: craft
+    rationale: 仓库[3](11,6) 已有 82 物等底子，四化石（腐蚀 + 金属 + 锯齿 + 震颤）自制。
+    tradeHint:
+      label: 查 +1/+1 召集法杖成品参考价
+      game: poe1
+      type: 召集法杖
+      rarity: rare
+      status: securable
+      ilvl:
+        min: 82
+      limit: 10
+  - id: upgrade-endgame-pack
+    order: 4
+    title: 暴君王冠 / 王者之刃 / 完美森林猛虎 / 魔侍凋零 8 天赋大星团
+    slot: Endgame
+    estimatedCost: 9D~24D / 件
+    priority: P2
+    craftOrBuy: buy
+    rationale: 终局输出与生存天花板；完美森林猛虎最后替换冷血酋长。
+    tradeHint:
+      label: 查暴君王冠行情
+      game: poe1
+      name: 暴君王冠
+      rarity: unique
+      status: securable
+      limit: 8
+
+reservedStash:
+  - location: 仓库[3](11,6)
+    item: 82 物等召集法杖
+    purpose: +1/+1 四化石自制底子，切勿误卖
+  - location: 仓库[4](10,11)
+    item: T1 18-24 点伤苍白之凝深渊珠宝
+    purpose: 毒几率溢出后直接替换白板 3-5 点伤深渊珠
+  - location: 仓库[宝石](136,0)
+    item: 1/20 召唤巨石魔像
+    purpose: 留跑终极迷宫圣泉洗「卫护之召唤巨石魔像」
+  - location: 仓库[宝石](130,0)
+    item: 20/16 未腐化 远程之幻化武器
+    purpose: 补满品质后神庙双瓦冲 21/20
+
+mechanicsNotes:
+  - 工艺台双抗上限：戒指工艺台上限为 2 阶 13-16%，放大到 19-20% 靠 20% 棱光催化剂。
+  - 3.23+ 主动技能石已移除「20级 + 1 棱镜 → 1/20」卖店配方，仅辅助石有效。
+  - 3.25+ 护甲片/弹珠/催化剂对非传奇按物等算品质，不区分白/蓝/黄稀有度。
+  - 庄园生命重铸消耗 75 紫色（狂野）命能。
+  - 灵体保命铁律：换装备/拔宝石前先卸「装甲奉献」；最贵灵体最后招。
+
+initialTodos:
+  - id: sigua-ring2-catalyst
+    title: 给 68 物等骨环「灾病 指套」打满 20% 棱光催化剂
+    detail: 将工艺 +16% 冰霜与闪电抗性放大到 +19%、召唤元素抗 +34% → +40%，补齐冰抗(-3%) / 电抗(-4%)。
+    priority: P0
+    category: 抗性/催化剂
+    gapCode: SLOT_RING2-CATALYST
+  - id: sigua-gloves-eldritch
+    title: 新「瓦尔护手」补红蓝王基底
+    detail: 红王追「召唤生物的伤害提高 %」，蓝王追「+% 法术伤害压制率」。
+    priority: P0
+    category: 基底洗练
+    gapCode: SLOT_GLOVES-ELDRITCH
+  - id: sigua-boots-chaos
+    title: 鞋子红王混沌抗洗高（+6% → +13%~16%）
+    detail: 补满最后 7% 混沌抗到 75%。
+    priority: P0
+    category: 抗性/基底
+    gapCode: RES_CHAOS_DEFICIT
+  - id: sigua-gem-quality
+    title: 补齐辅助石与主动石品质
+    detail: 释出/虚空操纵/副手召唤伤害卖 NPC + 1 棱镜换 1/20；猛毒补 4 棱镜；装甲奉献/绝望砸棱镜或跑迷宫圣泉。
+    priority: P1
+    category: 宝石品质
+    gapCode: GEM_SUPPORT_QUALITY
+  - id: sigua-helm-implicit
+    title: 头盔红王基底进阶为绝望诅咒效果
+    detail: 余烬充裕后将「召唤物移速」洗成「绝望的诅咒效果提高 %」。
+    priority: P2
+    category: 基底洗练
+    gapCode: SLOT_HELM-DESPAIR-IMPLICIT
+  - id: sigua-abyss-jewel
+    title: 替换 3-5 点伤白板深渊珠宝
+    detail: 换高点伤带毒苍白之凝，或毒几率溢出后换仓库[4](10,11) 的 T1 18-24 点伤神珠。
+    priority: P1
+    category: 珠宝升级
+  - id: sigua-garb
+    title: 购入无常法袍（5~6D）给幻化守卫
+    detail: 下一件核心中后期大件，提供免减速与周围敌人无法暴击。
+    priority: P1
+    category: 大件推进

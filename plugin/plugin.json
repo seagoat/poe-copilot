@@ -1,0 +1,12 @@
+{
+  "name": "poe-copilot",
+  "displayName": "PoE Build Copilot",
+  "version": "0.1.0",
+  "description": "PoE1 + PoE2 build optimization copilot: live character snapshots, local PoB real DPS/EHP/resist calculation, hard-rule gap diagnostics, 1:1 stash layout & item appraisal, and rate-limited trade lookup.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 PoE Copilot 侧边栏，诊断当前 PoE1 角色的抗性、生存与装备缺口",
+    "切到 PoE2 查看当前角色的最新快照、天赋与技能插槽诊断",
+    "帮我扫描仓库高价值物品并估价，再结合 PoB 实算评估下一件升级装备"
+  ]
+}

@@ -1,0 +1,169 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { BuildGoalSpec, DiagnosticReport, GameId, TodoItem } from './types.js';
+
+interface PersistedTodosFile {
+  version: 1;
+  updatedAt: string;
+  items: TodoItem[];
+}
+
+export class TodoStore {
+  private readonly filePath: string;
+
+  constructor(dataDir: string) {
+    this.filePath = path.join(dataDir, 'todos.json');
+  }
+
+  private readAll(): TodoItem[] {
+    if (!fs.existsSync(this.filePath)) return [];
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as PersistedTodosFile;
+      return Array.isArray(parsed.items) ? parsed.items : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private writeAll(items: TodoItem[]): void {
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    const payload: PersistedTodosFile = {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      items
+    };
+    const tmp = `${this.filePath}.tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), 'utf8');
+    fs.renameSync(tmp, this.filePath);
+  }
+
+  ensureSeeded(goal: BuildGoalSpec, snapshotId: string, source = 'goal-seed'): TodoItem[] {
+    const all = this.readAll();
+    const existingForGoal = all.filter((t) => t.game === goal.game && t.goalId === goal.id);
+    if (existingForGoal.length > 0) {
+      return existingForGoal;
+    }
+    const now = new Date().toISOString();
+    const seeded: TodoItem[] = goal.initialTodos.map((item) => ({
+      id: item.id,
+      game: goal.game,
+      goalId: goal.id,
+      title: item.title,
+      detail: item.detail,
+      status: 'open',
+      priority: item.priority,
+      category: item.category,
+      gapCode: item.gapCode,
+      boundSnapshotId: snapshotId,
+      verifiedSnapshotId: null,
+      autoStatus: item.gapCode ? 'gap_still_open' : 'manual',
+      source,
+      createdAt: now,
+      updatedAt: now
+    }));
+    if (seeded.length > 0) {
+      this.writeAll([...all, ...seeded]);
+    }
+    return seeded;
+  }
+
+  list(game: GameId, goalId?: string): TodoItem[] {
+    const all = this.readAll();
+    return all.filter((t) => t.game === game && (!goalId || t.goalId === goalId));
+  }
+
+  toggle(id: string, status?: 'open' | 'done', snapshotId?: string): TodoItem | null {
+    const all = this.readAll();
+    const idx = all.findIndex((t) => t.id === id);
+    if (idx === -1) return null;
+    const current = all[idx];
+    const nextStatus = status ?? (current.status === 'done' ? 'open' : 'done');
+    const updated: TodoItem = {
+      ...current,
+      status: nextStatus,
+      verifiedSnapshotId: nextStatus === 'done' && snapshotId ? snapshotId : current.verifiedSnapshotId,
+      updatedAt: new Date().toISOString()
+    };
+    all[idx] = updated;
+    this.writeAll(all);
+    return updated;
+  }
+
+  add(input: {
+    game: GameId;
+    goalId: string;
+    title: string;
+    detail?: string;
+    priority?: 'P0' | 'P1' | 'P2';
+    category?: string;
+    gapCode?: string;
+    boundSnapshotId: string;
+    source?: string;
+  }): TodoItem {
+    const all = this.readAll();
+    const now = new Date().toISOString();
+    const item: TodoItem = {
+      id: `todo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      game: input.game,
+      goalId: input.goalId,
+      title: input.title.trim(),
+      detail: (input.detail ?? '').trim(),
+      status: 'open',
+      priority: input.priority ?? 'P1',
+      category: input.category ?? 'custom',
+      gapCode: input.gapCode,
+      boundSnapshotId: input.boundSnapshotId,
+      verifiedSnapshotId: null,
+      autoStatus: input.gapCode ? 'gap_still_open' : 'manual',
+      source: input.source ?? 'poe-copilot',
+      createdAt: now,
+      updatedAt: now
+    };
+    all.push(item);
+    this.writeAll(all);
+    return item;
+  }
+
+  remove(id: string): boolean {
+    const all = this.readAll();
+    const next = all.filter((t) => t.id !== id);
+    if (next.length === all.length) return false;
+    this.writeAll(next);
+    return true;
+  }
+
+  /**
+   * Re-verifies all TODO items for a goal against a fresh DiagnosticReport.
+   * Items linked to a gapCode whose gap is now green or absent are marked `gap_resolved`.
+   */
+  reverifyAgainstReport(report: DiagnosticReport, autoCloseResolved = false): TodoItem[] {
+    const all = this.readAll();
+    const openGapCodes = new Set(report.gaps.filter((g) => g.severity !== 'green').map((g) => g.code));
+    const now = new Date().toISOString();
+    let changed = false;
+
+    const next = all.map((item) => {
+      if (item.game !== report.game || item.goalId !== report.goalId) return item;
+      if (!item.gapCode) return item;
+      const stillOpen = openGapCodes.has(item.gapCode);
+      const nextAuto: TodoItem['autoStatus'] = stillOpen ? 'gap_still_open' : 'gap_resolved';
+      const nextStatus = !stillOpen && autoCloseResolved ? 'done' : item.status;
+      if (item.autoStatus !== nextAuto || item.status !== nextStatus || item.verifiedSnapshotId !== report.snapshotId) {
+        changed = true;
+        return {
+          ...item,
+          autoStatus: nextAuto,
+          status: nextStatus,
+          verifiedSnapshotId: !stillOpen ? report.snapshotId : item.verifiedSnapshotId,
+          updatedAt: now
+        };
+      }
+      return item;
+    });
+
+    if (changed) {
+      this.writeAll(next);
+    }
+    return next.filter((t) => t.game === report.game && t.goalId === report.goalId);
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "poe-copilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PoE1 + PoE2 Build Copilot: game-agnostic diagnostic core, hybrid MCP orchestrator, and Antigravity side-pane MCP App",
+  "scripts": {
+    "build": "pnpm --filter @poe-copilot/core build && pnpm --filter @poe-copilot/ui build && pnpm --filter @poe-copilot/server build",
+    "build:core": "pnpm --filter @poe-copilot/core build",
+    "build:ui": "pnpm --filter @poe-copilot/ui build",
+    "build:server": "pnpm --filter @poe-copilot/server build",
+    "test": "pnpm --filter @poe-copilot/core test && pnpm --filter @poe-copilot/server test",
+    "selftest": "node packages/server/dist/index.js --selftest",
+    "smoke": "node packages/server/dist/smoke.js",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

@@ -1,0 +1,1227 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import {
+  cleanPoeMarkup,
+  extractMcpPayload,
+  normalizeAppraisalResult,
+  normalizeCharacterSnapshot,
+  normalizeTradeSearchResult,
+  type AppraisalCandidate,
+  type AppraisalResult,
+  type BenchmarkDiffReport,
+  type BenchmarkSummary,
+  type BenchmarkTier,
+  type CharacterSnapshot,
+  type DiscoveredBuildGuide,
+  type GameId,
+  type MyMarketPayload,
+  type NinjaLeagueMetaOverview,
+  type PobAgGearEntry,
+  type PobCalcSnapshotSummary,
+  type PobCharacterSupplement,
+  type PobItemDiffResult,
+  type PobModSimulateResult,
+  type PobSpectreEntry,
+  type PobTreeScanResult,
+  type PobTreeScanSortBy,
+  type PobVisceraEntry,
+  type PobVisceraSlot,
+  type StashLayoutItem,
+  type StashLayoutPayload,
+  type StashTabGrid,
+  type StashTabMeta,
+  type TradeCacheMode,
+  type TradeQueryHint,
+  type TradeSearchResult,
+  type UpstreamErrorDetail,
+  type UpstreamHealthSummary,
+  type WealthSummary
+} from '@poe-copilot/core';
+import type { ServerConfig } from './config.js';
+import { SerialMarketQueue } from './rate-limit.js';
+
+export class UpstreamToolError extends Error {
+  readonly detail: UpstreamErrorDetail;
+
+  constructor(detail: UpstreamErrorDetail) {
+    super(`[${detail.code}] ${detail.message}`);
+    this.name = 'UpstreamToolError';
+    this.detail = detail;
+  }
+}
+
+interface ManagedUpstream {
+  name: string;
+  entryPath: string;
+  client: Client | null;
+  transport: StdioClientTransport | null;
+  connecting: Promise<Client> | null;
+}
+
+function buildChildEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (typeof v === 'string') env[k] = v;
+  }
+  return env;
+}
+
+export class UpstreamMcpHub {
+  private readonly cfg: ServerConfig;
+  readonly marketQueue: SerialMarketQueue;
+  private readonly character: ManagedUpstream;
+  private readonly trade: ManagedUpstream;
+  private readonly appraisal: ManagedUpstream;
+  private readonly pobCalc: ManagedUpstream;
+  private readonly ninja: ManagedUpstream;
+  private readonly exportedXmlBySnapshot = new Map<string, string>();
+
+  constructor(cfg: ServerConfig) {
+    this.cfg = cfg;
+    this.marketQueue = new SerialMarketQueue(cfg.tradeMinIntervalMs);
+    this.character = {
+      name: 'poe-character-mcp',
+      entryPath: cfg.characterMcpEntry,
+      client: null,
+      transport: null,
+      connecting: null
+    };
+    this.trade = {
+      name: 'poe-trade-mcp',
+      entryPath: cfg.tradeMcpEntry,
+      client: null,
+      transport: null,
+      connecting: null
+    };
+    this.appraisal = {
+      name: 'poe-appraisal-mcp',
+      entryPath: cfg.appraisalMcpEntry,
+      client: null,
+      transport: null,
+      connecting: null
+    };
+    this.pobCalc = {
+      name: 'pob-calc-mcp',
+      entryPath: cfg.pobCalcMcpEntry,
+      client: null,
+      transport: null,
+      connecting: null
+    };
+    this.ninja = {
+      name: 'poe-ninja-mcp',
+      entryPath: cfg.ninjaMcpEntry,
+      client: null,
+      transport: null,
+      connecting: null
+    };
+  }
+
+  private async ensureConnected(slot: ManagedUpstream): Promise<Client> {
+    if (slot.client) return slot.client;
+    if (slot.connecting) return slot.connecting;
+
+    slot.connecting = (async () => {
+      if (!fs.existsSync(slot.entryPath)) {
+        throw new UpstreamToolError({
+          code: 'UPSTREAM_UNAVAILABLE',
+          message: `Upstream entry script not found: ${slot.entryPath}`,
+          retryable: false
+        });
+      }
+
+      const transport = new StdioClientTransport({
+        command: this.cfg.nodeExecutable,
+        args: ['--no-warnings', slot.entryPath],
+        cwd: path.dirname(slot.entryPath),
+        env: buildChildEnv(),
+        stderr: 'pipe'
+      });
+
+      const client = new Client(
+        { name: 'poe-copilot-orchestrator', version: '0.1.0' },
+        { capabilities: {} }
+      );
+
+      transport.onclose = () => {
+        if (slot.transport === transport) {
+          slot.client = null;
+          slot.transport = null;
+        }
+      };
+
+      await client.connect(transport);
+      slot.client = client;
+      slot.transport = transport;
+      return client;
+    })();
+
+    try {
+      return await slot.connecting;
+    } finally {
+      slot.connecting = null;
+    }
+  }
+
+  private async callRaw<T = Record<string, unknown>>(
+    slot: ManagedUpstream,
+    toolName: string,
+    args: Record<string, unknown> = {},
+    timeoutMs?: number
+  ): Promise<T> {
+    const client = await this.ensureConnected(slot);
+    const rawResult = await client.callTool(
+      { name: toolName, arguments: args },
+      undefined,
+      { timeout: timeoutMs ?? this.cfg.upstreamTimeoutMs }
+    );
+    const extracted = extractMcpPayload<T>(rawResult as Parameters<typeof extractMcpPayload>[0]);
+    if (!extracted.ok || extracted.data === undefined) {
+      const err = extracted.error ?? {
+        code: 'UPSTREAM_ERROR',
+        message: `${slot.name}.${toolName} failed`,
+        retryable: false
+      };
+      if (err.code === 'RATE_LIMITED') {
+        this.marketQueue.recordCooldown(err.retryAfterMs ?? 5000, err.message);
+      }
+      throw new UpstreamToolError(err);
+    }
+    return extracted.data;
+  }
+
+  async getCharacterSnapshot(game: GameId, snapshot?: string): Promise<CharacterSnapshot> {
+    const charArgs: Record<string, unknown> = { game, includeItems: true };
+    if (snapshot) charArgs.snapshot = snapshot;
+
+    const rawChar = await this.callRaw<Record<string, unknown>>(this.character, 'character', charArgs);
+
+    let passivesExtra: Record<string, unknown> | null = null;
+    if (game === 'poe1') {
+      try {
+        const pArgs: Record<string, unknown> = { game: 'poe1', resolveNames: false };
+        if (snapshot) pArgs.snapshot = snapshot;
+        passivesExtra = await this.callRaw<Record<string, unknown>>(this.character, 'passives', pArgs);
+      } catch {
+        passivesExtra = null;
+      }
+    }
+
+    return normalizeCharacterSnapshot(rawChar, game, passivesExtra);
+  }
+
+  async getStashLayout(opts: {
+    game?: GameId;
+    snapshot?: string;
+    tab?: string | number;
+    includeEmpty?: boolean;
+  } = {}): Promise<StashLayoutPayload> {
+    const game: GameId = opts.game ?? 'poe1';
+
+    if (game === 'poe2') {
+      const snap = await this.getCharacterSnapshot('poe2', opts.snapshot);
+      const equipment: StashLayoutItem[] = snap.equipment.map((it) => ({
+        itemKey: it.itemKey,
+        locationKind: 'equipment',
+        slot: it.slot,
+        tabIndex: null,
+        tabName: null,
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+        icon: it.icon,
+        rarity: it.rarity,
+        name: it.name,
+        typeLine: it.typeLine,
+        ilvl: it.ilvl,
+        corrupted: it.corrupted,
+        links: it.links,
+        sockets: it.sockets,
+        stackSize: 1,
+        modsText: it.modsText,
+        locationText: `装备栏位 ${it.slot ?? '?'}`
+      }));
+      return {
+        game: 'poe2',
+        snapshotId: snap.snapshotId,
+        generatedAt: snap.generatedAt,
+        tabsMeta: [],
+        activeTab: null,
+        inventory: { rows: 5, cols: 12, gold: null, items: [] },
+        equipment,
+        annotations: {},
+        counts: {
+          tabs: 0,
+          stashItems: 0,
+          inventoryItems: 0,
+          equipment: equipment.length,
+          annotated: { high_price: 0, useful: 0, useless: 0 }
+        },
+        warnings: ['PoE2 无公开仓库/背包 API，当前 1:1 视图仅展示已穿戴人物装备。']
+      };
+    }
+
+    // 1. Fetch lightweight tab index list
+    const tabsArgs: Record<string, unknown> = { game: 'poe1' };
+    if (opts.snapshot) tabsArgs.snapshot = opts.snapshot;
+    let rawTabsResp = await this.callRaw<Record<string, unknown>>(this.character, 'stash_tabs', tabsArgs, 20000);
+    let rawTabs = Array.isArray(rawTabsResp.tabs) ? (rawTabsResp.tabs as Array<Record<string, unknown>>) : [];
+    const primarySnapshotId = String(rawTabsResp.snapshotId ?? opts.snapshot ?? 'unknown');
+    let stashSourceSnapshot: string | undefined = opts.snapshot;
+    const extraWarnings: string[] = [];
+
+    // If the active snapshot was captured with -NoStash (0 stash tabs), fall back to the most recent
+    // snapshot that DOES contain stash tabs so the 1:1 stash grid never goes mysteriously blank!
+    if (rawTabs.length === 0 && !opts.snapshot) {
+      try {
+        const listResp = await this.callRaw<Record<string, unknown>>(
+          this.character,
+          'snapshots_list',
+          { game: 'poe1', limit: 15 },
+          15000
+        );
+        const snaps = Array.isArray(listResp.snapshots)
+          ? (listResp.snapshots as Array<Record<string, unknown>>)
+          : [];
+        const withStash = snaps.find((s) => {
+          const id = typeof s.snapshotId === 'string' ? s.snapshotId : '';
+          const counts = (s.counts && typeof s.counts === 'object' ? s.counts : {}) as Record<string, unknown>;
+          return (
+            id &&
+            id !== primarySnapshotId &&
+            s.ok !== false &&
+            (Number(counts.stashTabs) > 0 || Number(counts.stashItems) > 0)
+          );
+        });
+        if (withStash && typeof withStash.snapshotId === 'string') {
+          const fallbackResp = await this.callRaw<Record<string, unknown>>(
+            this.character,
+            'stash_tabs',
+            { game: 'poe1', snapshot: withStash.snapshotId },
+            20000
+          );
+          const fallbackTabs = Array.isArray(fallbackResp.tabs)
+            ? (fallbackResp.tabs as Array<Record<string, unknown>>)
+            : [];
+          if (fallbackTabs.length > 0) {
+            rawTabsResp = fallbackResp;
+            rawTabs = fallbackTabs;
+            stashSourceSnapshot = withStash.snapshotId;
+            extraWarnings.push(
+              `最新快照 ${primarySnapshotId} 为跳过仓库的快速快照；仓库页已自动回退展示最近含仓快照 ${withStash.snapshotId}（点「抓新快照」可拉取最新全量仓库）。`
+            );
+          }
+        }
+      } catch {
+        // keep empty gracefully
+      }
+    }
+
+    const tabsMeta: StashTabMeta[] = rawTabs.map((t) => {
+      const type = t.type != null ? String(t.type) : null;
+      const quad = Boolean(t.quad) || /quad/i.test(type ?? '');
+      const isGrid = !type || /^(?:normal|premium|quad)stash$/i.test(type);
+      const rawColour = typeof t.colour === 'string' ? t.colour : null;
+      const colourHex = rawColour
+        ? rawColour.startsWith('#')
+          ? rawColour
+          : /^[0-9a-f]{6}$/i.test(rawColour)
+            ? `#${rawColour}`
+            : null
+        : null;
+      return {
+        index: Number(t.index) || 0,
+        name: t.name != null ? String(t.name) : null,
+        type,
+        colourHex,
+        quad,
+        rows: quad ? 24 : 12,
+        cols: quad ? 24 : 12,
+        layoutType: isGrid ? 'grid' : 'special',
+        itemCount: Number(t.itemCount) || 0
+      };
+    });
+
+    // Pick requested tab, or default to first non-empty grid tab, or first non-empty tab
+    let selectedTabQuery: string | number | undefined = opts.tab;
+    if (selectedTabQuery == null || selectedTabQuery === '') {
+      const preferred =
+        tabsMeta.find((t) => t.layoutType === 'grid' && t.itemCount > 0) ??
+        tabsMeta.find((t) => t.itemCount > 0) ??
+        tabsMeta[0];
+      if (preferred) selectedTabQuery = preferred.index;
+    }
+
+    const mapArgs: Record<string, unknown> = {
+      game: 'poe1',
+      includeEmpty: opts.includeEmpty ?? true
+    };
+    if (stashSourceSnapshot) mapArgs.snapshot = stashSourceSnapshot;
+    if (selectedTabQuery != null) mapArgs.tab = selectedTabQuery;
+
+    const rawMap = await this.callRaw<Record<string, unknown>>(this.character, 'stash_map', mapArgs, 30000);
+
+    const normalizeGridItem = (
+      raw: Record<string, unknown>,
+      kind: 'stash' | 'inventory' | 'equipment'
+    ): StashLayoutItem => ({
+      itemKey: String(raw.itemKey ?? ''),
+      locationKind: kind,
+      slot: raw.slot != null ? String(raw.slot) : null,
+      tabIndex: raw.tabIndex != null ? Number(raw.tabIndex) : null,
+      tabName: raw.tabName != null ? String(raw.tabName) : null,
+      x: Number(raw.x) || 0,
+      y: Number(raw.y) || 0,
+      w: Math.max(1, Number(raw.w) || 1),
+      h: Math.max(1, Number(raw.h) || 1),
+      icon: typeof raw.icon === 'string' && raw.icon ? raw.icon : null,
+      rarity: String(raw.rarity ?? 'normal').toLowerCase(),
+      name: String(raw.name ?? ''),
+      typeLine: String(raw.typeLine ?? ''),
+      ilvl: raw.ilvl != null ? Number(raw.ilvl) : null,
+      corrupted: Boolean(raw.corrupted),
+      links: raw.links != null ? Number(raw.links) : null,
+      sockets: raw.sockets != null ? String(raw.sockets) : null,
+      stackSize: Math.max(1, Number(raw.stackSize) || 1),
+      modsText: Array.isArray(raw.modsText) ? raw.modsText.map((m) => cleanPoeMarkup(String(m))) : [],
+      locationText: String(raw.locationText ?? '')
+    });
+
+    const mapTabs = Array.isArray(rawMap.tabs) ? (rawMap.tabs as Array<Record<string, unknown>>) : [];
+    const firstTab = mapTabs[0];
+    let activeTab: StashTabGrid | null = null;
+    if (firstTab) {
+      const boundsObj = (firstTab.bounds && typeof firstTab.bounds === 'object'
+        ? firstTab.bounds
+        : {}) as Record<string, unknown>;
+      const layoutType = firstTab.layoutType === 'special' ? 'special' : 'grid';
+      const quad = Boolean(firstTab.quad);
+      const rows = Number(firstTab.rows) || (quad ? 24 : 12);
+      const cols = Number(firstTab.cols) || (quad ? 24 : 12);
+      const items = Array.isArray(firstTab.items)
+        ? (firstTab.items as Array<Record<string, unknown>>).map((it) => normalizeGridItem(it, 'stash'))
+        : [];
+      activeTab = {
+        index: Number(firstTab.index) || 0,
+        name: firstTab.name != null ? String(firstTab.name) : null,
+        type: firstTab.type != null ? String(firstTab.type) : null,
+        colourHex: typeof firstTab.colourHex === 'string' ? firstTab.colourHex : null,
+        quad,
+        rows,
+        cols,
+        layoutType,
+        bounds: {
+          rows: Number(boundsObj.rows) || rows,
+          cols: Number(boundsObj.cols) || cols
+        },
+        itemCount: items.length,
+        items
+      };
+    }
+
+    const rawInv = (rawMap.inventory && typeof rawMap.inventory === 'object'
+      ? rawMap.inventory
+      : {}) as Record<string, unknown>;
+    const invItems = Array.isArray(rawInv.items)
+      ? (rawInv.items as Array<Record<string, unknown>>).map((it) => normalizeGridItem(it, 'inventory'))
+      : [];
+
+    const eqItems = Array.isArray(rawMap.equipment)
+      ? (rawMap.equipment as Array<Record<string, unknown>>).map((it) => normalizeGridItem(it, 'equipment'))
+      : [];
+
+    const countsObj = (rawMap.counts && typeof rawMap.counts === 'object'
+      ? rawMap.counts
+      : {}) as Record<string, unknown>;
+
+    return {
+      game: 'poe1',
+      snapshotId: String(rawMap.snapshotId ?? rawTabsResp.snapshotId ?? 'unknown'),
+      generatedAt: rawMap.generatedAt != null ? String(rawMap.generatedAt) : null,
+      tabsMeta,
+      activeTab,
+      inventory: {
+        rows: Number(rawInv.rows) || 5,
+        cols: Number(rawInv.cols) || 12,
+        gold: rawInv.gold != null ? Number(rawInv.gold) : null,
+        items: invItems
+      },
+      equipment: eqItems,
+      annotations: {},
+      counts: {
+        tabs: Number(countsObj.tabs ?? tabsMeta.length) || tabsMeta.length,
+        stashItems: Number(countsObj.stashItems ?? rawTabsResp.stashItems) || 0,
+        inventoryItems: invItems.length,
+        equipment: eqItems.length,
+        annotated: { high_price: 0, useful: 0, useless: 0 }
+      },
+      warnings: [...extraWarnings, ...(Array.isArray(rawMap.warnings) ? rawMap.warnings.map(String) : [])]
+    };
+  }
+
+  async fetchNewSnapshot(game: GameId, noStash = false): Promise<Record<string, unknown>> {
+    const args: Record<string, unknown> = { game };
+    if (game === 'poe1' && noStash) args.noStash = true;
+    // PoE1 full fetch with stash can take 40-90s; allow up to 180s
+    return this.callRaw<Record<string, unknown>>(this.character, 'fetch_snapshot', args, 180000);
+  }
+
+  async importBrowserBundle(bundlePath: string): Promise<Record<string, unknown>> {
+    // Bookmarklet-based PoE1 acquisition path (no POESESSID required, PoBZh-style browser export JSON)
+    return this.callRaw<Record<string, unknown>>(
+      this.character,
+      'import_bundle',
+      { path: bundlePath },
+      120000
+    );
+  }
+
+  async searchTrade(
+    params: Omit<TradeQueryHint, 'label'> & {
+      game?: GameId;
+      league?: string;
+      includeMods?: boolean;
+      cacheMode?: TradeCacheMode;
+      maxAgeSec?: number;
+    }
+  ): Promise<TradeSearchResult> {
+    const game: GameId = params.game ?? 'poe1';
+    const upstreamArgs: Record<string, unknown> = {
+      game,
+      // Tencent CN trade quirk: 'online' silently returns 0; default to 'securable'
+      status: params.status ?? 'securable',
+      limit: Math.min(Math.max(params.limit ?? 10, 1), 20),
+      includeMods: params.includeMods ?? true
+    };
+    if (params.league) upstreamArgs.league = params.league;
+    if (params.name) upstreamArgs.name = params.name;
+    if (params.type) upstreamArgs.type = params.type;
+    if (params.term) upstreamArgs.term = params.term;
+    if (params.category) upstreamArgs.category = params.category;
+    if (params.rarity) upstreamArgs.rarity = params.rarity;
+    if (params.stats && params.stats.length > 0) upstreamArgs.stats = params.stats;
+    if (params.price) upstreamArgs.price = params.price;
+    if (params.ilvl) upstreamArgs.ilvl = params.ilvl;
+    if (typeof params.corrupted === 'boolean') upstreamArgs.corrupted = params.corrupted;
+    if (typeof params.links === 'number') upstreamArgs.links = params.links;
+    if (params.cacheMode) upstreamArgs.cacheMode = params.cacheMode;
+    if (typeof params.maxAgeSec === 'number') upstreamArgs.maxAgeSec = params.maxAgeSec;
+
+    // Cache-only lookups don't hit CN trade API, but still keep search calls cleanly serialized
+    const raw = await this.marketQueue.run(
+      () => this.callRaw<Record<string, unknown>>(this.trade, 'search', upstreamArgs, 45000),
+      1
+    );
+    return normalizeTradeSearchResult(raw, game, this.marketQueue.getSnapshot());
+  }
+
+  async getWealthSummary(game: GameId = 'poe1', snapshot?: string): Promise<WealthSummary | null> {
+    if (game !== 'poe1') return null;
+    try {
+      const args: Record<string, unknown> = { game };
+      if (snapshot) args.snapshot = snapshot;
+      const raw = await this.callRaw<Record<string, unknown>>(this.character, 'wealth', args, 15000);
+      if (!raw || raw.error || !raw.liquidUnbound) return null;
+      return raw as unknown as WealthSummary;
+    } catch {
+      return null;
+    }
+  }
+
+  async getMyMarket(params: {
+    game?: GameId;
+    league?: string;
+    accountName?: string | null;
+    mode?: 'both' | 'listings' | 'history';
+    limit?: number;
+    stagnantHours?: number;
+    sinceTimestamp?: string | null;
+    cacheMode?: TradeCacheMode;
+    maxAgeSec?: number;
+  }): Promise<MyMarketPayload> {
+    const game: GameId = params.game ?? 'poe1';
+    const args: Record<string, unknown> = {
+      game,
+      mode: params.mode ?? 'both',
+      limit: Math.min(Math.max(params.limit ?? 20, 1), 40)
+    };
+    if (params.league) args.league = params.league;
+    if (params.accountName) args.accountName = params.accountName;
+    if (typeof params.stagnantHours === 'number') args.stagnantHours = params.stagnantHours;
+    if (params.sinceTimestamp) args.sinceTimestamp = params.sinceTimestamp;
+    if (params.cacheMode) args.cacheMode = params.cacheMode;
+    if (typeof params.maxAgeSec === 'number') args.maxAgeSec = params.maxAgeSec;
+
+    const raw = await this.marketQueue.run(
+      () => this.callRaw<Record<string, unknown>>(this.trade, 'my_market', args, 60000),
+      1
+    );
+    return raw as unknown as MyMarketPayload;
+  }
+
+  async listAppraisableItems(params: {
+    game?: GameId;
+    scope?: 'equipment' | 'stash' | 'all';
+    base?: string;
+    snapshot?: string;
+    limit?: number;
+  }): Promise<{ game: GameId; snapshotId: string | null; scope: string; count: number; items: AppraisalCandidate[] }> {
+    const game: GameId = params.game ?? 'poe1';
+    if (game === 'poe2') {
+      throw new UpstreamToolError({
+        code: 'UNSUPPORTED_BY_GAME',
+        message: '物品估价 MCP (poe_appraisal) 当前仅支持 PoE1，PoE2 估价在后续规划中；PoE2 查价请直接使用市集搜索。',
+        retryable: false
+      });
+    }
+    const args: Record<string, unknown> = {
+      scope: params.scope ?? 'equipment',
+      limit: Math.min(Math.max(params.limit ?? 30, 1), 100)
+    };
+    if (params.base) args.base = params.base;
+    if (params.snapshot) args.snapshot = params.snapshot;
+    // list_items is purely local snapshot read — does not consume market rate limit
+    const raw = await this.callRaw<Record<string, unknown>>(this.appraisal, 'list_items', args, 20000);
+    const items = Array.isArray(raw.items) ? (raw.items as AppraisalCandidate[]) : [];
+    return {
+      game,
+      snapshotId: typeof raw.snapshotId === 'string' ? raw.snapshotId : null,
+      scope: typeof raw.scope === 'string' ? raw.scope : (params.scope ?? 'equipment'),
+      count: Number(raw.count ?? items.length) || items.length,
+      items
+    };
+  }
+
+  async appraiseItem(params: {
+    game?: GameId;
+    itemKey?: string;
+    slot?: string;
+    name?: string;
+    snapshot?: string;
+    league?: string;
+    selection?: 'lift' | 'probe';
+    mode?: 'and' | 'overlap';
+    depth?: number;
+    poolSize?: number;
+    sampleSize?: number;
+    refresh?: boolean;
+  }): Promise<AppraisalResult> {
+    const game: GameId = params.game ?? 'poe1';
+    if (game === 'poe2') {
+      throw new UpstreamToolError({
+        code: 'UNSUPPORTED_BY_GAME',
+        message: '物品估价 MCP (poe_appraisal) 当前仅支持 PoE1，PoE2 估价后续追加；PoE2 请先用市集搜索查价。',
+        retryable: false
+      });
+    }
+    if (!params.itemKey && !params.slot && !params.name) {
+      throw new UpstreamToolError({
+        code: 'NOT_FOUND',
+        message: '估价需要提供 itemKey、slot 或 name 之一。',
+        retryable: false
+      });
+    }
+    const args: Record<string, unknown> = {
+      // Default to 'lift' + poolSize 80 for faster cold-base pooling; 6h cache makes repeat checks fast
+      selection: params.selection ?? 'lift',
+      poolSize: params.poolSize ?? 80
+    };
+    if (params.itemKey) args.itemKey = params.itemKey;
+    if (params.slot) args.slot = params.slot;
+    if (params.name) args.name = params.name;
+    if (params.snapshot) args.snapshot = params.snapshot;
+    if (params.league) args.league = params.league;
+    if (params.mode) args.mode = params.mode;
+    if (params.depth != null) args.depth = params.depth;
+    if (params.sampleSize != null) args.sampleSize = params.sampleSize;
+    if (params.refresh != null) args.refresh = params.refresh;
+
+    // Appraisal hits poe.game.qq.com trade API when building/refreshing base pools —
+    // MUST share the single-flight SerialMarketQueue with poe-trade-mcp!
+    // Allow up to 240s so cold base pool + deep probe never prematurely aborts.
+    const raw = await this.marketQueue.run(
+      () => this.callRaw<Record<string, unknown>>(this.appraisal, 'appraise', args, 240000),
+      2
+    );
+    return normalizeAppraisalResult(raw, this.marketQueue.getSnapshot(), game);
+  }
+
+  async findExportedPobXml(
+    snapshotId: string,
+    opts?: { characterName?: string | null; snapshotGeneratedAt?: string | null }
+  ): Promise<string | null> {
+    const cached = this.exportedXmlBySnapshot.get(snapshotId);
+    if (cached && fs.existsSync(cached)) return cached;
+
+    try {
+      const st = await this.callRaw<Record<string, unknown>>(this.character, 'status', {}, 15000);
+      const pob = st.pob as { files?: Array<{ name?: string; file?: string; mtimeMs?: number }> } | undefined;
+      if (pob && Array.isArray(pob.files)) {
+        // 1. Exact snapshotId match in filename (preferred, C-03 convention)
+        const exactMatches = pob.files
+          .filter((f) => typeof f.name === 'string' && f.name.includes(snapshotId) && typeof f.file === 'string')
+          .sort((a, b) => (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0));
+        if (exactMatches[0]?.file) {
+          this.exportedXmlBySnapshot.set(snapshotId, exactMatches[0].file);
+          return exactMatches[0].file;
+        }
+
+        // 2. Character-named XML (<characterName>.xml) ONLY when mtime >= snapshot generatedAt
+        //    (strict freshness guard: never substitute an older export for a newer snapshot!)
+        const snapMs = opts?.snapshotGeneratedAt ? Date.parse(opts.snapshotGeneratedAt) : NaN;
+        const charName = opts?.characterName?.trim();
+        if (charName && Number.isFinite(snapMs)) {
+          const expected = `${charName}.xml`.toLowerCase();
+          const freshCharMatch = pob.files.find(
+            (f) =>
+              typeof f.name === 'string' &&
+              f.name.toLowerCase() === expected &&
+              typeof f.file === 'string' &&
+              typeof f.mtimeMs === 'number' &&
+              f.mtimeMs >= snapMs - 5000
+          );
+          if (freshCharMatch?.file) {
+            this.exportedXmlBySnapshot.set(snapshotId, freshCharMatch.file);
+            return freshCharMatch.file;
+          }
+        }
+      }
+    } catch {
+      // ignore lookup failures
+    }
+    return null;
+  }
+
+  async exportCharacterPobXml(snapshotId?: string): Promise<{
+    ok: boolean;
+    path: string | null;
+    translatedPct: number | null;
+    publishedTo: string | null;
+    warnings: string[];
+  }> {
+    const args: Record<string, unknown> = { format: 'xml', open: false };
+    if (snapshotId) args.snapshot = snapshotId;
+    const raw = await this.callRaw<Record<string, unknown>>(this.character, 'pob_export', args, 120000);
+    const outPath = typeof raw.path === 'string' && raw.path ? raw.path : null;
+    if (outPath && snapshotId) {
+      this.exportedXmlBySnapshot.set(snapshotId, outPath);
+    }
+    return {
+      ok: Boolean(raw.ok) && Boolean(outPath),
+      path: outPath,
+      translatedPct: typeof raw.translatedPct === 'number' ? raw.translatedPct : null,
+      publishedTo: typeof raw.publishedTo === 'string' ? raw.publishedTo : null,
+      warnings: Array.isArray(raw.warnings) ? raw.warnings.map(String) : []
+    };
+  }
+
+  async getCharacterSupplement(
+    game: GameId,
+    characterName: string,
+    snapshot?: string
+  ): Promise<PobCharacterSupplement | null> {
+    try {
+      const args: Record<string, unknown> = { game, characterName };
+      if (snapshot) args.snapshot = snapshot;
+      const raw = await this.callRaw<Record<string, unknown>>(this.character, 'character_supplement_get', args, 15000);
+      if (raw.empty) return null;
+      const entitiesRaw = (raw.entities && typeof raw.entities === 'object' ? raw.entities : {}) as Record<string, unknown>;
+      const spectres: PobSpectreEntry[] = Array.isArray(entitiesRaw.spectres)
+        ? (entitiesRaw.spectres as Array<string | { id?: string; name?: string | null }>)
+            .map((s) =>
+              typeof s === 'string'
+                ? { id: s.trim(), name: null }
+                : { id: String(s.id ?? '').trim(), name: typeof s.name === 'string' ? s.name : null }
+            )
+            .filter((s) => Boolean(s.id))
+        : [];
+      const animateGuardian: PobAgGearEntry[] = Array.isArray(entitiesRaw.animateGuardian)
+        ? (entitiesRaw.animateGuardian as Array<{ slot?: string | null; name?: string | null; itemText?: string | null }>)
+            .map((a) => ({
+              slot: typeof a.slot === 'string' && a.slot.trim() ? a.slot.trim() : 'Body Armour',
+              name: typeof a.name === 'string' ? a.name.trim() : null,
+              itemText: typeof a.itemText === 'string' ? a.itemText.trim() : null
+            }))
+            .filter((a) => Boolean(a.name || a.itemText))
+        : [];
+      const graftOrMerc: Array<string | PobVisceraEntry> = [];
+      const validSlots = new Set<PobVisceraSlot>(['Head', 'Torso', 'Upper Limb', 'Lower Limb']);
+      if (Array.isArray(entitiesRaw.grafts)) {
+        for (const g of entitiesRaw.grafts) {
+          if (typeof g === 'string') {
+            if (g.trim()) graftOrMerc.push(g.trim());
+          } else if (g && typeof g === 'object') {
+            const obj = g as {
+              slot?: unknown;
+              name?: unknown;
+              ilvl?: unknown;
+              modSummary?: unknown;
+              rawText?: unknown;
+            };
+            if (typeof obj.slot === 'string' && validSlots.has(obj.slot as PobVisceraSlot)) {
+              graftOrMerc.push({
+                slot: obj.slot as PobVisceraSlot,
+                name: typeof obj.name === 'string' ? obj.name.trim() : '自定义脏器',
+                ...(typeof obj.ilvl === 'number' ? { ilvl: obj.ilvl } : {}),
+                ...(typeof obj.modSummary === 'string' && obj.modSummary.trim()
+                  ? { modSummary: obj.modSummary.trim() }
+                  : {}),
+                ...(typeof obj.rawText === 'string' && obj.rawText.trim()
+                  ? { rawText: obj.rawText.trim() }
+                  : {})
+              });
+            } else {
+              graftOrMerc.push(JSON.stringify(g));
+            }
+          }
+        }
+      }
+      if (entitiesRaw.mercenary) {
+        graftOrMerc.push(
+          typeof entitiesRaw.mercenary === 'string' ? entitiesRaw.mercenary : JSON.stringify(entitiesRaw.mercenary)
+        );
+      }
+      const customModsText = typeof raw.customMods === 'string' ? raw.customMods : '';
+      const customMods = customModsText
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const configInputs = (
+        raw.configInputs && typeof raw.configInputs === 'object' ? raw.configInputs : {}
+      ) as Record<string, boolean | number | string>;
+
+      return {
+        key: `${game}:${characterName.trim()}`,
+        game,
+        characterName: String(raw.characterName ?? characterName),
+        customMods,
+        configInputs,
+        entities: { spectres, animateGuardian, graftOrMerc },
+        updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString()
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async saveCharacterSupplement(input: {
+    game: GameId;
+    characterName: string;
+    snapshot?: string;
+    customMods?: string[];
+    configInputs?: Record<string, boolean | number | string>;
+    entities?: {
+      spectres?: Array<string | PobSpectreEntry>;
+      animateGuardian?: Array<string | PobAgGearEntry>;
+      graftOrMerc?: Array<string | PobVisceraEntry>;
+      pantheon?: string;
+    };
+  }): Promise<{ ok: boolean; file: string | null; error: string | null }> {
+    try {
+      const args: Record<string, unknown> = {
+        game: input.game,
+        characterName: input.characterName
+      };
+      if (input.snapshot) args.snapshot = input.snapshot;
+      if (input.customMods !== undefined) {
+        args.customMods = input.customMods.join('\n');
+      }
+      if (input.configInputs !== undefined) {
+        args.configInputs = input.configInputs;
+      }
+      if (input.entities !== undefined) {
+        const spectres = (input.entities.spectres ?? [])
+          .map((entry) => {
+            if (typeof entry === 'string') {
+              const m = entry.match(/^(\S+)\s*\((.+)\)$/);
+              return m ? { id: m[1], name: m[2] } : { id: entry.trim() };
+            }
+            return { id: entry.id.trim(), ...(entry.name ? { name: entry.name } : {}) };
+          })
+          .filter((e) => Boolean(e.id));
+        const animateGuardian = (input.entities.animateGuardian ?? [])
+          .map((entry) => {
+            if (typeof entry === 'string') {
+              const idx = entry.indexOf(':');
+              return idx > 0
+                ? { slot: entry.slice(0, idx).trim(), name: entry.slice(idx + 1).trim() }
+                : { slot: 'Body Armour', name: entry.trim() };
+            }
+            return {
+              slot: entry.slot,
+              ...(entry.name ? { name: entry.name } : {}),
+              ...(entry.itemText ? { itemText: entry.itemText } : {})
+            };
+          })
+          .filter((e) => Boolean(e.name || e.itemText));
+        args.entities = {
+          spectres,
+          animateGuardian,
+          grafts: input.entities.graftOrMerc ?? []
+        };
+      }
+      const res = await this.callRaw<Record<string, unknown>>(this.character, 'character_supplement_set', args, 15000);
+      return {
+        ok: true,
+        file: typeof res.file === 'string' ? res.file : null,
+        error: null
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        file: null,
+        error: err instanceof Error ? err.message : String(err)
+      };
+    }
+  }
+
+  async loadPobBuild(opts: {
+    game: GameId;
+    xmlPath?: string;
+    xmlText?: string;
+    name?: string;
+    configInputs?: Record<string, boolean | number | string>;
+    customMods?: string[];
+    forceReload?: boolean;
+  }): Promise<PobCalcSnapshotSummary> {
+    const args: Record<string, unknown> = { game: opts.game };
+    if (opts.xmlPath) args.xmlPath = opts.xmlPath;
+    if (opts.xmlText) args.xmlText = opts.xmlText;
+    if (opts.name) args.name = opts.name;
+    if (opts.configInputs && Object.keys(opts.configInputs).length > 0) args.configInputs = opts.configInputs;
+    if (opts.customMods && opts.customMods.length > 0) args.customMods = opts.customMods;
+    if (opts.forceReload != null) args.forceReload = opts.forceReload;
+    // Cold PoB1/PoB2 LuaJIT boot takes ~5-10s; subsequent cached calls take <25ms
+    return this.callRaw<PobCalcSnapshotSummary>(this.pobCalc, 'pob_load_build', args, 45000);
+  }
+
+  async diffPobItem(opts: {
+    game: GameId;
+    xmlPath?: string;
+    xmlText?: string;
+    slotName?: string;
+    itemText: string;
+  }): Promise<PobItemDiffResult> {
+    const args: Record<string, unknown> = {
+      game: opts.game,
+      itemText: opts.itemText
+    };
+    if (opts.xmlPath) args.xmlPath = opts.xmlPath;
+    if (opts.xmlText) args.xmlText = opts.xmlText;
+    if (opts.slotName) args.slotName = opts.slotName;
+    return this.callRaw<PobItemDiffResult>(this.pobCalc, 'pob_diff_item', args, 45000);
+  }
+
+  async simulatePobMod(opts: {
+    game: GameId;
+    xmlPath?: string;
+    xmlText?: string;
+    slotName: string;
+    addMods?: string[];
+    replaceMods?: Array<{ match: string; with: string }>;
+    quality?: number;
+  }): Promise<PobModSimulateResult> {
+    const args: Record<string, unknown> = {
+      game: opts.game,
+      slotName: opts.slotName
+    };
+    if (opts.xmlPath) args.xmlPath = opts.xmlPath;
+    if (opts.xmlText) args.xmlText = opts.xmlText;
+    if (opts.addMods) args.addMods = opts.addMods;
+    if (opts.replaceMods) args.replaceMods = opts.replaceMods;
+    if (opts.quality != null) args.quality = opts.quality;
+    return this.callRaw<PobModSimulateResult>(this.pobCalc, 'pob_simulate_mod', args, 45000);
+  }
+
+  async scanPobTree(opts: {
+    game: GameId;
+    xmlPath?: string;
+    xmlText?: string;
+    configInputs?: Record<string, boolean | number | string>;
+    customMods?: string[];
+    maxDist?: number;
+    sortBy?: PobTreeScanSortBy;
+    topK?: number;
+    includeSmall?: boolean;
+    includeLowValueAllocated?: boolean;
+  }): Promise<PobTreeScanResult> {
+    const args: Record<string, unknown> = {
+      game: opts.game,
+      maxDist: opts.maxDist ?? 4,
+      sortBy: opts.sortBy ?? 'balanced',
+      topK: opts.topK ?? 12,
+      includeSmall: Boolean(opts.includeSmall),
+      includeLowValueAllocated: opts.includeLowValueAllocated !== false
+    };
+    if (opts.xmlPath) args.xmlPath = opts.xmlPath;
+    if (opts.xmlText) args.xmlText = opts.xmlText;
+    if (opts.configInputs && Object.keys(opts.configInputs).length > 0) args.configInputs = opts.configInputs;
+    if (opts.customMods && opts.customMods.length > 0) args.customMods = opts.customMods;
+    return this.callRaw<PobTreeScanResult>(this.pobCalc, 'pob_scan_tree', args, 60000);
+  }
+
+  async getHealthSummary(): Promise<UpstreamHealthSummary> {
+    const summary: UpstreamHealthSummary = {
+      characterMcp: { connected: false, poe1Latest: null, poe2Latest: null, error: null },
+      tradeMcp: {
+        connected: false,
+        poe1League: null,
+        poe2League: null,
+        sessionPresent: null,
+        rateLimit: this.marketQueue.getSnapshot(),
+        error: null
+      },
+      appraisalMcp: {
+        connected: false,
+        poe1Only: true,
+        snapshotId: null,
+        league: null,
+        itemCount: null,
+        error: null
+      },
+      pobCalcMcp: {
+        connected: false,
+        poe1Available: false,
+        poe2Available: false,
+        poe1Loaded: null,
+        poe2Loaded: null,
+        error: null
+      },
+      ninjaMcp: {
+        connected: false,
+        poe1League: null,
+        poe2League: null,
+        benchmarkCount: 0,
+        error: null
+      }
+    };
+
+    try {
+      const st = await this.callRaw<Record<string, unknown>>(this.character, 'status', {}, 15000);
+      const latest = st.latest as Record<string, unknown> | null | undefined;
+      const poe2 = st.poe2 as Record<string, unknown> | null | undefined;
+      const poe2Latest = poe2?.latest as Record<string, unknown> | null | undefined;
+      summary.characterMcp = {
+        connected: true,
+        poe1Latest: typeof latest?.snapshotId === 'string' ? latest.snapshotId : null,
+        poe2Latest: typeof poe2Latest?.snapshotId === 'string' ? poe2Latest.snapshotId : null,
+        error: null
+      };
+    } catch (err) {
+      summary.characterMcp.error = err instanceof Error ? err.message : String(err);
+    }
+
+    try {
+      const st1 = await this.callRaw<Record<string, unknown>>(
+        this.trade,
+        'status',
+        { game: 'poe1', action: 'show' },
+        15000
+      );
+      let poe2League: string | null = null;
+      try {
+        const st2 = await this.callRaw<Record<string, unknown>>(
+          this.trade,
+          'status',
+          { game: 'poe2', action: 'show' },
+          15000
+        );
+        poe2League = typeof st2.league === 'string' ? st2.league : null;
+      } catch {
+        poe2League = null;
+      }
+      const sess = st1.session as Record<string, unknown> | undefined;
+      summary.tradeMcp = {
+        connected: true,
+        poe1League: typeof st1.league === 'string' ? st1.league : null,
+        poe2League,
+        sessionPresent: typeof sess?.present === 'boolean' ? sess.present : null,
+        rateLimit: this.marketQueue.getSnapshot(),
+        error: null
+      };
+    } catch (err) {
+      summary.tradeMcp.error = err instanceof Error ? err.message : String(err);
+    }
+
+    try {
+      const stA = await this.callRaw<Record<string, unknown>>(this.appraisal, 'status', {}, 15000);
+      summary.appraisalMcp = {
+        connected: true,
+        poe1Only: true,
+        snapshotId: typeof stA.snapshotId === 'string' ? stA.snapshotId : null,
+        league: typeof stA.league === 'string' ? stA.league : null,
+        itemCount: typeof stA.items === 'number' ? stA.items : null,
+        error: null
+      };
+    } catch (err) {
+      summary.appraisalMcp.error = err instanceof Error ? err.message : String(err);
+    }
+
+    try {
+      const stP = await this.callRaw<Record<string, unknown>>(this.pobCalc, 'pob_status', {}, 15000);
+      const poe1 = stP.poe1 as Record<string, unknown> | undefined;
+      const poe2 = stP.poe2 as Record<string, unknown> | undefined;
+      summary.pobCalcMcp = {
+        connected: true,
+        poe1Available: Boolean(poe1?.available),
+        poe2Available: Boolean(poe2?.available),
+        poe1Loaded: typeof poe1?.loadedBuild === 'string' ? poe1.loadedBuild : null,
+        poe2Loaded: typeof poe2?.loadedBuild === 'string' ? poe2.loadedBuild : null,
+        error: null
+      };
+    } catch (err) {
+      if (summary.pobCalcMcp) {
+        summary.pobCalcMcp.error = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    try {
+      const stN = await this.callRaw<Record<string, unknown>>(this.ninja, 'ninja_status', {}, 15000);
+      const n1 = stN.poe1 as Record<string, unknown> | undefined;
+      const n2 = stN.poe2 as Record<string, unknown> | undefined;
+      summary.ninjaMcp = {
+        connected: true,
+        poe1League: typeof n1?.primaryLeague === 'string' ? n1.primaryLeague : null,
+        poe2League: typeof n2?.primaryLeague === 'string' ? n2.primaryLeague : null,
+        benchmarkCount: typeof stN.benchmarkCount === 'number' ? stN.benchmarkCount : 0,
+        error: null
+      };
+    } catch (err) {
+      if (summary.ninjaMcp) {
+        summary.ninjaMcp.error = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    return summary;
+  }
+
+  async getNinjaMetaOverview(opts: {
+    game: GameId;
+    league?: string;
+    ascendancy?: string;
+    includeHardcoreAndSsf?: boolean;
+    forceRefresh?: boolean;
+  }): Promise<NinjaLeagueMetaOverview[]> {
+    const res = await this.callRaw<{ overviews?: NinjaLeagueMetaOverview[] }>(
+      this.ninja,
+      'ninja_meta_overview',
+      {
+        game: opts.game,
+        ...(opts.league ? { league: opts.league } : {}),
+        ...(opts.ascendancy ? { ascendancy: opts.ascendancy } : {}),
+        includeHardcoreAndSsf: opts.includeHardcoreAndSsf ?? true,
+        ...(opts.forceRefresh ? { forceRefresh: true } : {})
+      },
+      20000
+    );
+    return res.overviews ?? [];
+  }
+
+  async listBenchmarks(game?: GameId): Promise<BenchmarkSummary[]> {
+    const res = await this.callRaw<{ benchmarks?: BenchmarkSummary[] }>(
+      this.ninja,
+      'benchmark_list',
+      game ? { game } : {},
+      15000
+    );
+    return res.benchmarks ?? [];
+  }
+
+  async importBenchmark(opts: {
+    game: GameId;
+    xmlPath?: string;
+    pobbInUrl?: string;
+    pobCode?: string;
+    browserBundleJson?: string;
+    title?: string;
+    tags?: string[];
+    notes?: string;
+  }): Promise<BenchmarkSummary[]> {
+    const res = await this.callRaw<{ imported?: BenchmarkSummary[] }>(
+      this.ninja,
+      'benchmark_import',
+      opts as unknown as Record<string, unknown>,
+      30000
+    );
+    return res.imported ?? [];
+  }
+
+  async diffBenchmark(opts: {
+    game: GameId;
+    playerXmlPath: string;
+    benchmarkId: string;
+    itemSetId?: string;
+    skillSetId?: string;
+    treeSpecIndex?: number;
+    tier?: BenchmarkTier;
+    excludeMageblood?: boolean;
+  }): Promise<BenchmarkDiffReport> {
+    const res = await this.callRaw<{ diff: BenchmarkDiffReport }>(
+      this.ninja,
+      'benchmark_diff',
+      opts as unknown as Record<string, unknown>,
+      30000
+    );
+    return res.diff;
+  }
+
+  async discoverBenchmarks(opts: {
+    game: GameId;
+    ascendancy?: string;
+    skillQuery?: string;
+    onlyWithPobbIn?: boolean;
+    limit?: number;
+    autoImportTop?: number;
+    forceRefresh?: boolean;
+  }): Promise<{
+    url: string;
+    fromCache: boolean;
+    fetchedAt: string;
+    guides: DiscoveredBuildGuide[];
+    imported: BenchmarkSummary[];
+    importErrors: Array<{ url: string; error: string }>;
+  }> {
+    return this.callRaw(
+      this.ninja,
+      'benchmark_discover',
+      opts as unknown as Record<string, unknown>,
+      45000
+    );
+  }
+
+  async refreshBenchmarks(opts: {
+    game?: GameId;
+    benchmarkId?: string;
+  }): Promise<{
+    checked: number;
+    updated: Array<{ id: string; title: string; oldHash: string | null; newHash: string | null }>;
+    unchanged: Array<{ id: string; title: string }>;
+    failed: Array<{ id: string; title: string; error: string }>;
+  }> {
+    return this.callRaw(
+      this.ninja,
+      'benchmark_refresh',
+      opts as unknown as Record<string, unknown>,
+      45000
+    );
+  }
+
+  async closeAll(): Promise<void> {
+    for (const slot of [this.character, this.trade, this.appraisal, this.pobCalc, this.ninja]) {
+      try {
+        if (slot.client) await slot.client.close();
+      } catch {
+        // ignore
+      }
+      try {
+        if (slot.transport) await slot.transport.close();
+      } catch {
+        // ignore
+      }
+      slot.client = null;
+      slot.transport = null;
+    }
+  }
+}

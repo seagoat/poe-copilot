@@ -1,0 +1,71 @@
+# 需求管理文档 (01-requirements.md) — PoE Build Copilot
+
+> 依据架构蓝图 `ClaudeCode/poe/project/poe-copilot-architecture.md` 与 `ClaudeCode/poe/TODO.md` 维护。
+> 宿主机：`Brian-thinkbook (192.168.12.103)` | 仓库：`E:\worksrc\poe-copilot`
+
+## 当前阶段进度
+
+- **Phase 1（骨架 + Antigravity 侧边栏闭环）**：✅ 已完成（2026-12-03；额外融合 `poe_appraisal` 共享串行限流接入）
+- **Phase 2（独立仓 `pob-calc-mcp` LuaJIT 量化差分 + 接入 `poe-copilot`）**：✅ 已完成（2026-12-04；独立仓 `E:\worksrc\pob-calc-mcp` + 实时 PoB1/PoB2 实算面板与改词/换装模拟器 + 异步快照抓取 + 全量 env 透传修复 + Phase 2.5 天赋自动扫描 + 角色补充侧表结构化）
+- **Phase 3（权威 BD 参考系 `poe-ninja-mcp` + PoE2 全闭环 & 多角色模板化）**：🚧 进行中（2026-12-05 已落地独立仓 `E:\worksrc\poe-ninja-mcp` + 第 5 路上游接入与侧边栏「参考系」Tab；剩余 PoE2 `pob_export`/市集估价待上游齐备）
+
+---
+
+## 功能点与验收清单
+
+### F-001：游戏无关数据模型与双读上游适配器（`packages/core`）
+- **US-001**：作为 PoE1 / PoE2 双修玩家，我希望顶层编排、缺口诊断与 UI 不绑定单一游戏或上游输出格式，能在 PoE1 国服与 PoE2（WeGame）之间无缝切换。
+- **AC-001.1**：`CharacterSnapshot` 统一建模 PoE1（`equipment`/`gems`/`passives`）与 PoE2（`equipment`/`skills`/`jewels`/`talents`/`profile`），并清洗 PoE2 `[Tag|文本]` 标记。
+- **AC-001.2**：`extractMcpPayload()` 遵循 ADR-04 双读兼容（优先 `structuredContent`，缺失回退 `JSON.parse(content[0].text)`），错误体映射为标准错误码（`AUTH_EXPIRED` / `RATE_LIMITED` / `UNSUPPORTED_BY_GAME`）。
+- **AC-001.3**：单元测试覆盖 PoE1 与 PoE2 真实快照结构归一化。
+
+### F-002：Build Goal Spec 与硬规则缺口诊断引擎（`packages/core`）
+- **US-002**：作为正在调号的玩家，我希望用结构化 `build-goal.yaml` 表达目标与策略，并自动按红/黄/绿灯诊断抗性、宝石品质、药水词缀重叠、基底与大件路线。
+- **AC-002.1**：提供 `zod` 校验的 `BuildGoalSpec` Schema，并内置 S31 `sigua`（`叁翼丝瓜`）与 PoE2 `黄瓜不` 样板 YAML。
+- **AC-002.2**：硬规则引擎对 `sigua` 真实快照（`20261203-001919`）能准确检出冰/电/混沌抗缺口（基于快照与基线）、红蓝王基底/混沌抗洗练缺口、宝石品质补齐项、药水零重叠绿灯及仓库保留底子提示。
+- **AC-002.3**：明确区分「快照直接观测」与「待 Phase 2 `pob-calc-mcp` 精确验证」指标，绝不拍脑袋造假 DPS。
+
+### F-003：混合汇总型 MCP Server 与市集串行限流（`packages/server`）
+- **US-003**：作为使用 Antigravity 的玩家，我希望侧边栏的刷新、勾选待办、查市集走确定性 0-token 后端调用，而复杂策略讨论交给对话 Agent。
+- **AC-003.1**：内置 MCP Client 通过 stdio 懒连接 `poe-character-mcp` 与 `poe-trade-mcp`，暴露 `open_copilot`、`diagnose_build`、`refresh_snapshot`、`list_goals`、`save_goal`、`manage_todo`、`search_trade`、`upstream_status` 及 app-only 刷新/待办工具。
+- **AC-003.2**：`poe-trade-mcp` 调用严格单飞串行排队并执行冷却间隔保护（遵守国服 `3 req/5s` 限流），国服默认 `status: "securable"` 而非失效的 `online`。
+- **AC-003.3**：`open_copilot` 支持空参数 `{}` 启动，声明 `ui://poe-copilot/app.html`（MIME `text/html;profile=mcp-app`）与 `com.google.antigravity/ui` `aux_pane` + `global` 入口。
+
+### F-004：Antigravity 侧边栏 MCP App SPA 与插件打包（`packages/ui` + `plugin/`）
+- **US-004**：作为玩家，我希望一边在聊天框讨论调号方案，一边在右侧边栏实时查看缺口红绿灯、勾选待办、一键把缺口发回对话或挂入上下文，并可一键切到 PoE2。
+- **AC-004.1**：前端使用 `@modelcontextprotocol/ext-apps` 打包为单文件 HTML（`vite-plugin-singlefile`），适配宿主明暗主题与 CSS 变量，无 `localStorage` 依赖。
+- **AC-004.2**：根据 `app.getHostCapabilities()` 自动启停 `sendMessage` 与 `updateModelContext` 按钮（`global` 视图下优雅隐藏）。
+- **AC-004.3**：生成 Antigravity 插件包（`plugin.json` / `mcp_config.json` / `assets/logo.svg` / `skills/` / `rules/`）并提供 Windows `.ps1` 与 Unix `.sh` 跨平台脚本，通过 PoE1 + PoE2 实机冒烟验证。
+- **AC-004.4（增量扩展）**：集成 `poe-character-mcp` `stash_map` 1:1 真实格位（12×12 / 24×24 / 特殊仓 / 12×5 背包 / 1:1 人物纸娃娃），叠加防撞色四角符号（右上角 `$` 洋红高价 / `★` 翠绿有用 / `✕` 斜线暗化无效 / `?` 冰蓝未评估；底部通栏估价条；左上角备注标）、状态热力图与画笔快标；估价与快照抓取均改为后端异步任务 + 轮询，根治 40001 超时；修复 `StdioClientTransport` 透传完整 `process.env`。
+
+### F-005：接入独立 `pob-calc-mcp` 真实计算引擎（Phase 2）
+- **US-005**：作为正在调号的玩家，我希望诊断页直接展示本地 PoB 源码真实计算的抗性、DPS、EHP、MaxHit，并能在侧边栏里直接做毫秒级改词/换装模拟（`ΔDPS / ΔEHP / ΔMaxHit / Δ抗性`）。
+- **AC-005.1**：`UpstreamMcpHub` 懒连接独立仓 `E:\worksrc\pob-calc-mcp`（第 4 路上游 MCP），Goal YAML 支持 `pobXmlPath` 自动载入实算指标。
+- **AC-005.2**：`diagnoseBuild` 在 `pobCalc` 可用时以 `source: 'pob_calc'` 输出抗性与 PoB 指标卡片，暴露 `pob_diff_item` / `pob_simulate_mod` 及 0-token UI 模拟实验室。
+
+### F-006：天赋优化自动扫描闭环与官方简中展示（Phase 2.5）
+- **US-006**：作为每次升级或微调天赋的玩家，我希望系统自动检测角色等级或天赋树变更，调用 PoB 引擎扫描当前路线附近的高性价比天赋与已点低效末梢节点，并在对话与侧边栏中统一使用国服官方简体中文译名呈现收益对比。
+- **AC-006.1**：`poe-copilot` 透传 `pob_scan_tree`（模型工具）与 `app_pob_scan_tree`（侧边栏 0-token 工具），支持按构筑偏好（`survival` / `dps` / `balanced`）与步数上限（默认 1~4 点）扫描。
+- **AC-006.2**：维护本地角色天赋指纹缓存（`level` + `passivesHash` + `xmlPath`），当 `refresh_snapshot` / `sync_pob_calc` / `open_copilot` 检测到角色升级或天赋树变更时自动触发扫描并缓存，附带变更触发原因（`level_up` / `tree_changed` / `initial`）。
+- **AC-006.3**：侧边栏 `PobWorkbench` 展示「天赋路线优化建议」面板（含官方简中译名、路径点数、单点与总计 `ΔDPS / ΔEHP / Δ物承伤 / Δ血量 / Δ抗性`、可退低效末梢点及一键发回对话按钮），并同步更新 `poe-copilot` 技能文档固化为标准流程。
+
+### F-007：角色缺失实体结构化管理（灵体 / 幻化守卫 / S31 柳条人 4 槽位）✅ 已完成
+- **US-007**：作为召唤/赛季机制玩家，我希望把云端 API 无法返回的灵体、幻化守卫装备与 S31 柳条人 4 部位脏器（含实际 Roll 值与原文）结构化持久存入 `poe-character-mcp` 侧表，并在侧边栏中统一用国服官方简体中文名称搜索、粘贴与保存。
+- **AC-007.1**：`pob-catalog.ts` 对齐国服市集 `corpse`（38 组 114 个完美/普通/残次灵柩）+ `PoeCharm Monsters.csv`（共 290 个中文灵体含别称/光环关键词检索）、11 件幻化守卫国服官译预设（`幽魂之息 / 共鸣之面 / 恶风足迹 / 毁灭的逼近 / 坟场之链 / 变形者外衣 / 欺诈獠牙` 等）以及 164 种 S31 脏器（`viscera`）名称补全。
+- **AC-007.2**：`PobWorkbench` 提供统一风格的 ① 灵体选择器、② 幻化守卫 6 槽位、③ 柳条人 4 部位槽位（`头部 / 躯干 / 上肢 / 下肢`，支持粘贴游戏 `Ctrl+C` 中文原文自动提取名称/物等/Roll 词缀并一键转入 PoB 英文词缀）、④ PoB 自定义战斗词缀，以及顶部常驻保存与未保存状态提示。
+
+### F-008：权威 BD 参考系与四维结构化对比（独立仓 `poe-ninja-mcp` + `poe-copilot` 接入）✅ 核心已落地（2026-12-05）
+- **US-008**：作为正在调号或评估流派天花板的玩家，我希望系统自动按当前角色「升华 + 主技能 + 近似阶段」从 `poe.ninja`（支持 PoE1 / PoE2）拉取权威 BD 群体共识与代表样本，对比装备、技能连法、天赋珠宝与同口径 PoB 攻防指标，自动输出可执行优化方向，而非只靠手写静态 Goal YAML。
+- **AC-008.1（独立仓解耦）**：新建独立 MCP 仓 `E:\worksrc\poe-ninja-mcp`（第 5 路上游 MCP，供 `poe-copilot`、DSH 与其他客户端复用），内置磁盘 TTL 缓存（6–12h）与礼貌限流，绝不把 `poe.ninja` 外网解析逻辑塞进 `poe-copilot` 核心。
+- **AC-008.2（三档分层对照组与反纸面造假）**：按当前角色指纹自动切出 ① **务实中配组**（同主技能 + 排除魔血/猎首 + 过滤高 EHP/HC/SSF，服务 10~30D 预算落地）、② **同技能顶配组**（终局毕业路线）、③ **同升华热门变种组**（横向优缺点评估）；严禁直接照搬 `poe.ninja` 纸面 DPS 榜一（尤其是召唤/毒伤失真场景）。
+- **AC-008.3（四维结构化 Diff）**：输出 ① 装备共识 Diff（槽位 Top N 暗金/底材/词缀覆盖率）、② 技能 6L 与光环/诅咒组合 Diff、③ 天赋大点/专精/星团/珠宝覆盖率 Diff（联动 `pob_scan_tree` 官方简中名）、④ 代表样本 PoB 导入本地 `pob-calc-mcp` 同口径攻防对比。
+- **AC-008.4（国服行情联动与中文化）**：所有英文物品/技能/天赋名经本地词典映射为国服官译，推荐的缺口件一键透传至 `poe-trade-mcp` 查国服真实价格（绝不把国际服通货价当国服价）。
+- **AC-008.5（侧边栏交互）**：`poe-copilot` 新增「参考系对比」卡片/视图，展示三档对照摘要、高共识缺失项与代表样本 Diff，并支持一键生成 Goal 草案或加入待办。
+
+
+### F-009：市集价格磁盘缓存、流动身家统计、个人市集摊位与主参考路线决策（C-12 / C-13 / C-14）
+- **US-009**：作为玩家，我希望市集查价统一由 `poe-trade-mcp` 做可配置时效的磁盘缓存与新鲜度标注、自动统计仓库中可交易非绑定通货（排除账号绑定通货）、查看我的市集活跃摊位与快照后可能尚未取回的成交收益，并在参考系中横向对比多大佬方案后锁定一条主参考路线。
+- **AC-009.1（C-12 价格缓存与新鲜度）**：`poe-trade-mcp` `search` 支持 `cacheMode`（`prefer_cache` / `live` / `cache_only`）与 `maxAgeSec`（默认 6h，可配置），落盘至 `cache/price-history/` 并保留 30 天滚动历史样本；返回体统一附带 `freshness` 元数据并在 Copilot UI 展示新鲜度徽章。
+- **AC-009.2（C-13 流动身家）**：`poe-character-mcp` 新增 `wealth` 工具，零网络开销读取本地含仓快照（`-NoStash` 快照自动回溯最近含仓快照），严格按 `lockedToAccount` 拆分可交易非绑定通货与账号绑定通货；`poe-copilot` 顶部栏与诊断摘要实时展示。
+- **AC-009.3（C-14 个人市集与成交追踪）**：`poe-trade-mcp` 新增 `my_market` 工具（聚合账号活跃摊位挂单与 `/api/trade/history/{league}` 官方成交记录，落盘缓存 15 分钟），标出滞销（≥48h）挂单与最新仓库快照之后新增成交（可能待取回收益），并支持一键发对话审计摊位定价。
+- **AC-009.4（主参考路线锁定与多路线对比）**：`poe-copilot` 参考系 Tab 支持多大佬方案卡片横向对比、一键让 Copilot 结合短板与身家协助选路，并通过 `PinnedBenchmarkStore` 持久化锁定主参考路线并同步注入诊断上下文。

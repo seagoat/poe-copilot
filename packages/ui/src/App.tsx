@@ -1,0 +1,1886 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  App,
+  applyDocumentTheme,
+  applyHostStyleVariables,
+  type McpUiHostCapabilities
+} from '@modelcontextprotocol/ext-apps';
+import type {
+  AppraisalCandidate,
+  AppraisalResult,
+  CopilotDashboardState,
+  DiagnosticGap,
+  GameId,
+  ItemAnnotation,
+  ItemEvalStatus,
+  MyMarketPayload,
+  PinnedBenchmark,
+  PobAgGearEntry,
+  PobSpectreEntry,
+  PobVisceraEntry,
+  StashLayoutPayload,
+  TodoItem,
+  TradeCacheMode,
+  TradeQueryHint,
+  TradeSearchResult
+} from '@poe-copilot/core';
+import { formatShortPrice } from './formatPrice';
+import { BenchmarkView } from './BenchmarkView';
+import { LayoutView } from './LayoutView';
+import { PobWorkbench } from './PobWorkbench';
+
+type TabKey = 'diagnostics' | 'layout' | 'todos' | 'gear' | 'trade' | 'benchmark';
+
+function extractStructured<T>(result: { structuredContent?: unknown; content?: Array<{ type?: string; text?: string }>; isError?: boolean } | null | undefined): { ok: boolean; data?: T; errorText?: string } {
+  if (!result) return { ok: false, errorText: '空响应' };
+  const text = Array.isArray(result.content)
+    ? result.content.find((c) => c?.type === 'text' && typeof c.text === 'string')?.text ?? ''
+    : '';
+  if (result.isError) {
+    return { ok: false, errorText: text || '工具调用失败' };
+  }
+  if (result.structuredContent && typeof result.structuredContent === 'object') {
+    return { ok: true, data: result.structuredContent as T };
+  }
+  if (text) {
+    try {
+      return { ok: true, data: JSON.parse(text) as T };
+    } catch {
+      return { ok: false, errorText: text };
+    }
+  }
+  return { ok: false, errorText: '未收到结构化数据' };
+}
+
+function isDashboardState(val: unknown): val is CopilotDashboardState {
+  return Boolean(
+    val &&
+      typeof val === 'object' &&
+      'snapshot' in val &&
+      'report' in val &&
+      'activeGoal' in val
+  );
+}
+
+export function AppView() {
+  const appRef = useRef<App | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [caps, setCaps] = useState<McpUiHostCapabilities | null>(null);
+  const [state, setState] = useState<CopilotDashboardState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busyLabel, setBusyLabel] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabKey>('diagnostics');
+  const [contextAttached, setContextAttached] = useState<string | null>(null);
+
+  // TODO quick add
+  const [newTodoTitle, setNewTodoTitle] = useState('');
+  const [newTodoDetail, setNewTodoDetail] = useState('');
+  const [newTodoPriority, setNewTodoPriority] = useState<'P0' | 'P1' | 'P2'>('P1');
+
+  // Gear / Appraisal / 1:1 Layout state
+  const [gearSubTab, setGearSubTab] = useState<'equipped' | 'stash' | 'roadmap'>('equipped');
+  const [stashCandidates, setStashCandidates] = useState<AppraisalCandidate[]>([]);
+  const [appraisals, setAppraisals] = useState<Record<string, AppraisalResult>>({});
+  const [appraisingKey, setAppraisingKey] = useState<string | null>(null);
+  const [appraisingSeconds, setAppraisingSeconds] = useState(0);
+  const [stashLayout, setStashLayout] = useState<StashLayoutPayload | null>(null);
+  const [layoutLoading, setLayoutLoading] = useState(false);
+  const [activeStashTab, setActiveStashTab] = useState<number | undefined>(undefined);
+  const [annotations, setAnnotations] = useState<Record<string, ItemAnnotation>>({});
+
+  // Trade state
+  const [tradeTerm, setTradeTerm] = useState('');
+  const [tradeName, setTradeName] = useState('');
+  const [tradeType, setTradeType] = useState('');
+  const [tradeMaxPrice, setTradeMaxPrice] = useState('');
+  const [tradeCurrency, setTradeCurrency] = useState('divine');
+  const [tradeCachePreset, setTradeCachePreset] = useState<'cache_6h' | 'cache_24h' | 'live' | 'cache_only'>('cache_6h');
+  const [tradeResult, setTradeResult] = useState<TradeSearchResult | null>(null);
+  const [tradeBusy, setTradeBusy] = useState(false);
+
+  // Personal market stall & completed sales (C-14)
+  const [myMarket, setMyMarket] = useState<MyMarketPayload | null>(null);
+  const [myMarketBusy, setMyMarketBusy] = useState(false);
+  const [myMarketSubTab, setMyMarketSubTab] = useState<'listings' | 'sales'>('listings');
+
+  // PoB export job flag (simulator & structured supplement UI live in PobWorkbench)
+  const [pobExportBusy, setPobExportBusy] = useState(false);
+
+  const canMessage = Boolean(caps?.message);
+  const canUpdateContext = Boolean(caps?.updateModelContext);
+  const canCallServer = Boolean(caps?.serverTools);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => {
+      setToastMsg((prev) => (prev === msg ? null : prev));
+    }, 3500);
+  }, []);
+
+  const callServer = useCallback(
+    async <T,>(name: string, args: Record<string, unknown> = {}): Promise<T> => {
+      const app = appRef.current;
+      if (!app) throw new Error('MCP App 尚未连接宿主');
+      const raw = await app.callServerTool({ name, arguments: args });
+      const parsed = extractStructured<T>(raw as Parameters<typeof extractStructured>[0]);
+      if (!parsed.ok || parsed.data === undefined) {
+        throw new Error(parsed.errorText || `调用 ${name} 失败`);
+      }
+      return parsed.data;
+    },
+    []
+  );
+
+  const loadState = useCallback(
+    async (opts: { game?: GameId; goalId?: string; snapshot?: string } = {}) => {
+      setErrorMsg(null);
+      setBusyLabel(`加载 ${opts.game ? opts.game.toUpperCase() : ''} 数据中...`);
+      try {
+        const next = await callServer<CopilotDashboardState>('app_load_state', opts);
+        setState(next);
+        setAnnotations(next.annotations ?? {});
+        setStashLayout(null);
+        setActiveStashTab(undefined);
+        setTradeResult(null);
+        setMyMarket(null);
+        setStashCandidates([]);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLoading(false);
+        setBusyLabel(null);
+      }
+    },
+    [callServer]
+  );
+
+  useEffect(() => {
+    const app = new App({ name: 'PoE Copilot', version: '0.1.0' }, {});
+    appRef.current = app;
+
+    // Register ALL handlers BEFORE app.connect() so no host notification is missed
+    app.ontoolinput = () => {
+      setLoading(true);
+    };
+
+    app.ontoolresult = (result) => {
+      const parsed = extractStructured<Record<string, unknown>>(
+        result as Parameters<typeof extractStructured>[0]
+      );
+      if (parsed.ok && parsed.data) {
+        if (isDashboardState(parsed.data)) {
+          setState(parsed.data);
+          setAnnotations(parsed.data.annotations ?? {});
+          setErrorMsg(null);
+        } else if (parsed.data.dashboard && isDashboardState(parsed.data.dashboard)) {
+          setState(parsed.data.dashboard);
+          setAnnotations(parsed.data.dashboard.annotations ?? {});
+          setErrorMsg(null);
+        }
+      } else if (parsed.errorText) {
+        setErrorMsg(parsed.errorText);
+      }
+      setLoading(false);
+    };
+
+    app.ontoolcancelled = () => {
+      setLoading(false);
+      setBusyLabel(null);
+    };
+
+    app.onhostcontextchanged = (ctx) => {
+      if (ctx.theme) applyDocumentTheme(ctx.theme);
+      if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+    };
+
+    (async () => {
+      try {
+        await app.connect();
+        setConnected(true);
+        const hostCaps = app.getHostCapabilities() ?? null;
+        setCaps(hostCaps);
+        const ctx = app.getHostContext();
+        if (ctx?.theme) applyDocumentTheme(ctx.theme);
+        if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+      } catch (err) {
+        setErrorMsg(`无法连接 Antigravity 宿主：${err instanceof Error ? err.message : String(err)}`);
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  // Fallback load if connected on a surface without initial ontoolresult
+  useEffect(() => {
+    if (!connected || state || !canCallServer) return;
+    const timer = setTimeout(() => {
+      if (!state) {
+        void loadState({ game: 'poe1' });
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [connected, state, canCallServer, loadState]);
+
+  const sendChatPrompt = useCallback(
+    async (text: string) => {
+      const app = appRef.current;
+      if (!app || !canMessage) return;
+      try {
+        await app.sendMessage({
+          role: 'user',
+          content: [{ type: 'text', text }]
+        });
+        showToast('已发送至对话');
+      } catch (err) {
+        setErrorMsg(`发送对话失败：${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [canMessage, showToast]
+  );
+
+  const attachContext = useCallback(
+    async (label: string, text: string) => {
+      const app = appRef.current;
+      if (!app || !canUpdateContext) return;
+      try {
+        await app.updateModelContext({
+          content: [{ type: 'text', text }]
+        });
+        setContextAttached(label);
+        showToast(`已挂入上下文：${label}`);
+      } catch (err) {
+        setErrorMsg(`挂入上下文失败：${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [canUpdateContext, showToast]
+  );
+
+  const clearContext = useCallback(async () => {
+    const app = appRef.current;
+    if (!app || !canUpdateContext) return;
+    await app.updateModelContext({ content: [] });
+    setContextAttached(null);
+    showToast('已清空挂起上下文');
+  }, [canUpdateContext, showToast]);
+
+  const handleToggleTodo = async (todo: TodoItem) => {
+    if (!state) return;
+    const nextStatus = todo.status === 'done' ? 'open' : 'done';
+    setState({
+      ...state,
+      todos: state.todos.map((t) => (t.id === todo.id ? { ...t, status: nextStatus } : t))
+    });
+    try {
+      const res = await callServer<{ todo: TodoItem }>('app_toggle_todo', {
+        id: todo.id,
+        status: nextStatus,
+        snapshotId: state.snapshot.snapshotId
+      });
+      setState((prev) =>
+        prev
+          ? { ...prev, todos: prev.todos.map((t) => (t.id === todo.id ? res.todo : t)) }
+          : prev
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+      void loadState({ game: state.game, goalId: state.activeGoal.id });
+    }
+  };
+
+  const handleAddTodo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!state || !newTodoTitle.trim()) return;
+    try {
+      const res = await callServer<{ todo: TodoItem }>('app_add_todo', {
+        game: state.game,
+        goalId: state.activeGoal.id,
+        title: newTodoTitle.trim(),
+        detail: newTodoDetail.trim(),
+        priority: newTodoPriority,
+        boundSnapshotId: state.snapshot.snapshotId
+      });
+      setState({ ...state, todos: [...state.todos, res.todo] });
+      setNewTodoTitle('');
+      setNewTodoDetail('');
+      showToast('已添加待办');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleDeleteTodo = async (id: string) => {
+    if (!state) return;
+    try {
+      await callServer('app_delete_todo', { id });
+      setState({ ...state, todos: state.todos.filter((t) => t.id !== id) });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const runTradeSearch = useCallback(
+    async (hint: Partial<TradeQueryHint>) => {
+      if (!state) return;
+      // Sync search bar inputs so the user can see & refine the query right away
+      setTradeTerm(hint.term ?? '');
+      setTradeName(hint.name ?? '');
+      setTradeType(hint.type ?? '');
+      setTab('trade');
+      setTradeBusy(true);
+      setErrorMsg(null);
+      try {
+        const targetGame = hint.game ?? state.game;
+        const contextLeague =
+          targetGame === state.game ? state.context?.league ?? state.snapshot.character.league ?? undefined : undefined;
+        const cacheMode: TradeCacheMode =
+          tradeCachePreset === 'live'
+            ? 'live'
+            : tradeCachePreset === 'cache_only'
+              ? 'cache_only'
+              : 'prefer_cache';
+        const maxAgeSec =
+          tradeCachePreset === 'live'
+            ? 0
+            : tradeCachePreset === 'cache_24h'
+              ? 86400
+              : 21600;
+        const res = await callServer<TradeSearchResult>('app_search_trade', {
+          game: targetGame,
+          league: contextLeague,
+          name: hint.name,
+          type: hint.type,
+          term: hint.term,
+          category: hint.category,
+          rarity: hint.rarity,
+          status: hint.status ?? 'securable',
+          stats: hint.stats,
+          price: hint.price,
+          ilvl: hint.ilvl,
+          corrupted: hint.corrupted,
+          links: hint.links,
+          limit: hint.limit ?? 10,
+          cacheMode,
+          maxAgeSec
+        });
+        setTradeResult(res);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      } finally {
+        setTradeBusy(false);
+      }
+    },
+    [callServer, state, tradeCachePreset]
+  );
+
+  const loadMyMarket = useCallback(
+    async (forceLive = false) => {
+      if (!state) return;
+      setMyMarketBusy(true);
+      setErrorMsg(null);
+      try {
+        const res = await callServer<{ myMarket: MyMarketPayload }>('app_my_market', {
+          game: state.game,
+          league: state.context?.league ?? state.snapshot.character.league ?? undefined,
+          accountName: state.context?.accountName ?? state.snapshot.accountName ?? undefined,
+          mode: 'both',
+          limit: 25,
+          stagnantHours: 48,
+          cacheMode: forceLive ? 'live' : 'prefer_cache',
+          maxAgeSec: forceLive ? 0 : 900
+        });
+        setMyMarket(res.myMarket);
+        showToast(
+          res.myMarket.freshness?.source === 'cache'
+            ? `已读取本地缓存的个人市集（${Math.max(1, Math.round((res.myMarket.freshness.ageSec || 0) / 60))} 分钟前）`
+            : '已实时同步个人市集摊位与成交记录'
+        );
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      } finally {
+        setMyMarketBusy(false);
+      }
+    },
+    [callServer, showToast, state]
+  );
+
+  const handleManualTradeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tradeTerm.trim() && !tradeName.trim() && !tradeType.trim()) return;
+    const maxNum = Number(tradeMaxPrice);
+    void runTradeSearch({
+      term: tradeTerm.trim() || undefined,
+      name: tradeName.trim() || undefined,
+      type: tradeType.trim() || undefined,
+      price: Number.isFinite(maxNum) && maxNum > 0 ? { max: maxNum, currency: tradeCurrency } : undefined
+    });
+  };
+
+  const loadStashLayout = useCallback(
+    async (game: GameId, tabIndex?: number) => {
+      setLayoutLoading(true);
+      setErrorMsg(null);
+      try {
+        const args: Record<string, unknown> = { game };
+        if (tabIndex !== undefined) args.tab = tabIndex;
+        const res = await callServer<StashLayoutPayload>('app_load_stash_layout', args);
+        setStashLayout(res);
+        setAnnotations((prev) => ({ ...prev, ...(res.annotations ?? {}) }));
+        if (res.activeTab) setActiveStashTab(res.activeTab.index);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLayoutLoading(false);
+      }
+    },
+    [callServer]
+  );
+
+  const handleAnnotateItem = useCallback(
+    async (input: {
+      itemKey: string;
+      status: ItemEvalStatus;
+      reason?: string;
+      price?: number;
+      currency?: string;
+    }) => {
+      if (!state) return;
+      try {
+        const res = await callServer<{ annotation: ItemAnnotation }>('app_annotate_item', {
+          itemKey: input.itemKey,
+          game: state.game,
+          status: input.status,
+          reason: input.reason,
+          goalId: state.activeGoal.id,
+          price: input.price,
+          currency: input.currency
+        });
+        setAnnotations((prev) => {
+          const next = { ...prev };
+          if (res.annotation.status === 'unevaluated' && !res.annotation.market && !res.annotation.build) {
+            delete next[input.itemKey];
+          } else {
+            next[input.itemKey] = res.annotation;
+          }
+          return next;
+        });
+        showToast('已更新物品评估标注');
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [callServer, showToast, state]
+  );
+
+  const handleAppraiseItem = async (
+    itemKey: string,
+    slot?: string | null,
+    selection: 'lift' | 'probe' = 'lift'
+  ) => {
+    if (!state) return;
+    if (state.game === 'poe2') {
+      showToast('PoE2 物品估价规划中，当前仅支持 PoE1');
+      return;
+    }
+    setAppraisingKey(itemKey);
+    setAppraisingSeconds(0);
+    setErrorMsg(null);
+    const t0 = Date.now();
+    const tick = setInterval(() => {
+      setAppraisingSeconds(Math.floor((Date.now() - t0) / 1000));
+    }, 1000);
+
+    try {
+      // Async start + poll avoids Antigravity host callServerTool timeout (40001) on cold base pools!
+      const started = await callServer<{ jobId: string }>('app_start_appraisal', {
+        game: state.game,
+        itemKey,
+        slot: slot ?? undefined,
+        selection
+      });
+
+      const deadline = Date.now() + 240_000;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const poll = await callServer<{
+          status: 'running' | 'done' | 'error';
+          result?: AppraisalResult | null;
+          annotation?: ItemAnnotation | null;
+          error?: string | null;
+        }>('app_poll_appraisal', { jobId: started.jobId });
+
+        if (poll.status === 'done' && poll.result) {
+          setAppraisals((prev) => ({ ...prev, [itemKey]: poll.result! }));
+          if (poll.annotation) {
+            setAnnotations((prev) => ({ ...prev, [itemKey]: poll.annotation! }));
+          }
+          showToast('估价完成并已同步贴标');
+          return;
+        }
+        if (poll.status === 'error') {
+          throw new Error(poll.error || '估价失败');
+        }
+      }
+      throw new Error('估价任务超过 240 秒仍未返回，请稍后刷新查看缓存结果');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      clearInterval(tick);
+      setAppraisingKey(null);
+      setAppraisingSeconds(0);
+    }
+  };
+
+  const handleLoadStashCandidates = async () => {
+    if (!state || state.game !== 'poe1') return;
+    setBusyLabel('读取仓库可估价稀有件...');
+    setErrorMsg(null);
+    try {
+      const res = await callServer<{ items: AppraisalCandidate[] }>('app_list_appraisable', {
+        game: 'poe1',
+        scope: 'stash',
+        limit: 40
+      });
+      setStashCandidates(res.items || []);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyLabel(null);
+    }
+  };
+
+  const handleCaptureFreshSnapshot = async (noStash = false) => {
+    if (!state) return;
+    const baseLabel =
+      state.game === 'poe1'
+        ? noStash
+          ? '正在抓取 PoE1 角色快照（跳过仓库）'
+          : '正在抓取 PoE1 完整快照（约 40-90 秒）'
+        : '正在抓取 PoE2 WeGame 快照（约 2-4 秒）';
+    const t0 = Date.now();
+    setBusyLabel(`${baseLabel}... 0s`);
+    setErrorMsg(null);
+    const tick = setInterval(() => {
+      setBusyLabel(`${baseLabel}... ${Math.floor((Date.now() - t0) / 1000)}s`);
+    }, 1000);
+
+    try {
+      const started = await callServer<{ jobId: string }>('app_start_refresh', {
+        game: state.game,
+        noStash,
+        goalId: state.activeGoal.id
+      });
+      const deadline = Date.now() + 200_000;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const poll = await callServer<{
+          status: 'running' | 'done' | 'error';
+          dashboard?: CopilotDashboardState | null;
+          error?: string | null;
+        }>('app_poll_refresh', { jobId: started.jobId });
+
+        if (poll.status === 'done' && poll.dashboard) {
+          setState(poll.dashboard);
+          setAnnotations(poll.dashboard.annotations ?? {});
+          setStashLayout(null);
+          if (tab === 'layout') {
+            void loadStashLayout(poll.dashboard.game, activeStashTab);
+          }
+          showToast(`新快照 ${poll.dashboard.snapshot.snapshotId} 已验收`);
+          return;
+        }
+        if (poll.status === 'error') {
+          throw new Error(poll.error || '快照抓取失败');
+        }
+      }
+      throw new Error('快照抓取超过 200 秒仍未返回，请稍后点刷新检查');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      clearInterval(tick);
+      setBusyLabel(null);
+    }
+  };
+
+  const handleExportSnapshotPob = async () => {
+    if (!state || state.game !== 'poe1') return;
+    setPobExportBusy(true);
+    setErrorMsg(null);
+    const t0 = Date.now();
+    setBusyLabel(`正在由 poe-character-mcp 导出快照 ${state.snapshot.snapshotId} 的 PoB XML... 0s`);
+    const tick = setInterval(() => {
+      setBusyLabel(
+        `正在由 poe-character-mcp 导出快照 ${state.snapshot.snapshotId} 的 PoB XML... ${Math.floor((Date.now() - t0) / 1000)}s`
+      );
+    }, 1000);
+    try {
+      const started = await callServer<{ jobId: string }>('app_start_pob_export', {
+        game: 'poe1',
+        snapshotId: state.snapshot.snapshotId,
+        goalId: state.activeGoal.id
+      });
+      const deadline = Date.now() + 140_000;
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const poll = await callServer<{
+          status: 'running' | 'done' | 'error';
+          dashboard?: CopilotDashboardState | null;
+          translatedPct?: number | null;
+          error?: string | null;
+        }>('app_poll_pob_export', { jobId: started.jobId });
+        if (poll.status === 'done' && poll.dashboard) {
+          setState(poll.dashboard);
+          showToast(
+            `PoB 实算已同步快照 ${state.snapshot.snapshotId}${poll.translatedPct != null ? ` (词缀翻译 ${poll.translatedPct}%)` : ''}`
+          );
+          return;
+        }
+        if (poll.status === 'error') {
+          throw new Error(poll.error || 'PoB XML 导出失败');
+        }
+      }
+      throw new Error('PoB 导出超时（>140s），请稍后刷新重试');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      clearInterval(tick);
+      setBusyLabel(null);
+      setPobExportBusy(false);
+    }
+  };
+
+  const handleSavePobSupplement = async (payload: {
+    spectres: PobSpectreEntry[];
+    animateGuardian: PobAgGearEntry[];
+    graftOrMerc: Array<string | PobVisceraEntry>;
+    customMods: string[];
+  }) => {
+    if (!state) return;
+    setErrorMsg(null);
+    try {
+      const res = await callServer<{
+        dashboard: CopilotDashboardState;
+        syncedUpstream?: boolean;
+        upstreamFile?: string | null;
+        upstreamError?: string | null;
+      }>('app_save_pob_supplement', {
+        game: state.game,
+        characterName: state.snapshot.character.name,
+        snapshotId: state.snapshot.snapshotId,
+        goalId: state.activeGoal.id,
+        customMods: payload.customMods,
+        entities: {
+          spectres: payload.spectres,
+          animateGuardian: payload.animateGuardian,
+          graftOrMerc: payload.graftOrMerc
+        }
+      });
+      if (res.dashboard) {
+        setState(res.dashboard);
+      }
+      if (res.syncedUpstream) {
+        const fileName = res.upstreamFile ? res.upstreamFile.split(/[\\/]/).pop() : null;
+        showToast(
+          `已持久化写入 character-mcp 侧表${fileName ? `（${fileName}）` : ''}，抓新快照不覆盖`
+        );
+      } else {
+        setErrorMsg(
+          `仅保存了本地缓存，未能写入 poe-character-mcp：${res.upstreamError || '未知原因'}`
+        );
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const presetHints = useMemo<TradeQueryHint[]>(() => {
+    if (!state) return [];
+    const out: TradeQueryHint[] = [];
+    const seen = new Set<string>();
+    for (const g of state.report.gaps) {
+      if (g.tradeHint && !seen.has(g.tradeHint.label)) {
+        seen.add(g.tradeHint.label);
+        out.push(g.tradeHint);
+      }
+    }
+    for (const r of state.report.roadmap) {
+      if (r.tradeHint && !seen.has(r.tradeHint.label)) {
+        seen.add(r.tradeHint.label);
+        out.push(r.tradeHint);
+      }
+    }
+    return out;
+  }, [state]);
+
+  const copyText = (text: string) => {
+    navigator.clipboard?.writeText(text).then(
+      () => showToast('已复制密语'),
+      () => showToast('复制失败，请手动选中')
+    );
+  };
+
+  const renderAppraisalCard = (res: AppraisalResult) => {
+    const est = res.estimate;
+    const priceText =
+      est.price != null ? `${est.price} ${est.currency ?? ''}`.trim() : '样本不足';
+    const formatSamplePrice = (p: unknown) => {
+      if (p && typeof p === 'object') {
+        const po = p as { amount?: number; currency?: string };
+        return po.amount != null ? `${po.amount} ${po.currency ?? ''}`.trim() : '?';
+      }
+      return p != null ? String(p) : '?';
+    };
+    return (
+      <div className="appraisal-box">
+        <div className="card-header">
+          <div>
+            <strong className="appraisal-price-title">行情估价：{priceText}</strong>{' '}
+            {est.label && <span className="badge badge-info">{est.label}</span>}{' '}
+            {est.snipe && <span className="badge badge-magenta">疑似低价捡漏</span>}
+          </div>
+          {canMessage && (
+            <button
+              className="btn btn-xs btn-primary"
+              onClick={() =>
+                sendChatPrompt(
+                  `这是我身上 ${res.target.slot ?? ''}「${res.target.name || res.target.baseType}」的估价结果：${priceText}（${est.label ?? ''}，区间 ${est.range[0] ?? '?'}~${est.range[1] ?? '?'} ${est.currency ?? ''}，同档 ${res.comparableCount} 件，生效词缀：${res.effectiveMods.join('；')}）。帮我评估是留用、微调还是卖掉换升级件？`
+                )
+              }
+            >
+              发对话算净成本
+            </button>
+          )}
+        </div>
+        <div className="muted">
+          区间：{est.range[0] ?? '?'} ~ {est.range[1] ?? '?'} {est.currency ?? ''} · 同档 {res.comparableCount} 件 / 宽松 {res.looseCount} 件 · 池 {res.pool.count}/{res.pool.total}
+          {res.pool.cached ? '（缓存命中）' : '（新建池）'}
+        </div>
+        {res.effectiveMods.length > 0 && (
+          <div style={{ fontSize: 11.5 }}>
+            <strong>生效词缀：</strong>
+            {res.effectiveMods.join(' ｜ ')}
+          </div>
+        )}
+        {res.samples.length > 0 && (
+          <div className="mod-list">
+            {res.samples.slice(0, 3).map((s, idx) => (
+              <div key={idx} style={{ fontSize: 11 }}>
+                • <strong>{formatSamplePrice(s.price)}</strong>
+                {s.ilvl ? ` (ilvl ${s.ilvl})` : ''}
+                {s.missing.length ? ` · 缺：${s.missing.slice(0, 2).join('、')}` : ''}
+                {s.extra.length ? ` · 多：${s.extra.slice(0, 2).join('、')}` : ''}
+              </div>
+            ))}
+          </div>
+        )}
+        {res.note && <div className="muted">{res.note}</div>}
+      </div>
+    );
+  };
+
+  if (loading && !state) {
+    return (
+      <div className="shell">
+        <div className="main">
+          <div className="card">
+            <strong>正在加载 PoE Build Copilot...</strong>
+            <div className="muted">连接上游 `poe-character-mcp` / `poe-trade-mcp` / `poe_appraisal` 并运行硬规则诊断</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!state) {
+    return (
+      <div className="shell">
+        <div className="main">
+          {errorMsg && <div className="banner error">{errorMsg}</div>}
+          <div className="card">
+            <strong>未加载到角色快照</strong>
+            <div className="actions-row">
+              <button className="btn btn-primary" onClick={() => loadState({ game: 'poe1' })}>
+                加载 PoE1
+              </button>
+              <button className="btn" onClick={() => loadState({ game: 'poe2' })}>
+                加载 PoE2
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const { report, snapshot, todos, activeGoal, upstream } = state;
+  const openTodoCount = todos.filter((t) => t.status === 'open').length;
+
+  return (
+    <div className="shell">
+      {/* Top Bar */}
+      <header className="topbar">
+        <div className="topbar-row">
+          <div className="brand">
+            <div className="game-switch">
+              <button
+                className={`game-btn ${state.game === 'poe1' ? 'active' : ''}`}
+                disabled={Boolean(busyLabel)}
+                onClick={() => loadState({ game: 'poe1' })}
+              >
+                PoE1
+              </button>
+              <button
+                className={`game-btn ${state.game === 'poe2' ? 'active' : ''}`}
+                disabled={Boolean(busyLabel)}
+                onClick={() => loadState({ game: 'poe2' })}
+              >
+                PoE2
+              </button>
+            </div>
+            <div>
+              <div className="char-title">
+                {snapshot.character.name} · Lv{snapshot.character.level} {snapshot.character.className}
+              </div>
+              <div className="char-sub">
+                {state.context?.league ?? snapshot.character.league ?? '未标注赛季'} · 快照 {snapshot.snapshotId}
+                {state.context?.accountName ? ` · ${state.context.accountName}` : ''}
+                {state.contextWarnings && state.contextWarnings.length > 0 ? ` · ⚠ ${state.contextWarnings.length}项同步告警` : ' · 上下文已对齐'}
+              </div>
+            </div>
+          </div>
+
+          <div className="actions-row">
+            {state.wealth && (
+              <button
+                className="btn btn-xs"
+                onClick={() => setTab('trade')}
+                title={`流动可交易身家（快照 ${state.wealth.snapshotId}${state.wealth.fallbackUsed ? ' 自动回退含仓快照' : ''}）：神圣 ${state.wealth.liquidUnbound.divine}D / 混沌 ${state.wealth.liquidUnbound.chaos}C / 崇高 ${state.wealth.liquidUnbound.exalted} / 剥离 ${state.wealth.liquidUnbound.annul} / 棱光 ${state.wealth.liquidUnbound.prismaticCatalyst}${state.wealth.accountBound.divine || state.wealth.accountBound.chaos ? `；账号绑定不可交易：${state.wealth.accountBound.divine}D + ${state.wealth.accountBound.chaos}C` : ''}`}
+                style={{ fontWeight: 600 }}
+              >
+                💰 {state.wealth.liquidUnbound.divine}D · {state.wealth.liquidUnbound.chaos}C
+                {state.wealth.accountBound.divine > 0 && (
+                  <span className="muted" style={{ marginLeft: 4, fontWeight: 400 }}>
+                    (+{state.wealth.accountBound.divine}D绑)
+                  </span>
+                )}
+              </button>
+            )}
+            <button
+              className="btn btn-xs"
+              disabled={Boolean(busyLabel)}
+              onClick={() => loadState({ game: state.game, goalId: activeGoal.id })}
+              title="0 token 本地重算"
+            >
+              刷新
+            </button>
+            <button
+              className="btn btn-xs btn-primary"
+              disabled={Boolean(busyLabel)}
+              onClick={() => handleCaptureFreshSnapshot(false)}
+              title={state.game === 'poe1' ? '异步抓取 PoE1 完整快照（含角色 + 全仓库页，约 40-90 秒）' : '抓取 WeGame 最新 PoE2 快照'}
+            >
+              抓新快照
+            </button>
+            {state.game === 'poe1' && (
+              <button
+                className="btn btn-xs"
+                disabled={Boolean(busyLabel)}
+                onClick={() => handleCaptureFreshSnapshot(true)}
+                title="快速抓拍（仅角色与背包，跳过仓库页）"
+              >
+                仅抓角色
+              </button>
+            )}
+          </div>
+        </div>
+
+        <nav className="tabs">
+          <button className={`tab ${tab === 'diagnostics' ? 'active' : ''}`} onClick={() => setTab('diagnostics')}>
+            缺口诊断 ({report.summary.red}红/{report.summary.yellow}黄)
+          </button>
+          <button
+            className={`tab ${tab === 'layout' ? 'active' : ''}`}
+            onClick={() => {
+              setTab('layout');
+              if (!stashLayout || stashLayout.game !== state.game) {
+                void loadStashLayout(state.game, activeStashTab);
+              }
+            }}
+          >
+            1:1 布局
+          </button>
+          <button className={`tab ${tab === 'todos' ? 'active' : ''}`} onClick={() => setTab('todos')}>
+            待办 ({openTodoCount})
+          </button>
+          <button className={`tab ${tab === 'gear' ? 'active' : ''}`} onClick={() => setTab('gear')}>
+            装备·估价·路线
+          </button>
+          <button className={`tab ${tab === 'trade' ? 'active' : ''}`} onClick={() => setTab('trade')}>
+            市集速查
+          </button>
+          <button className={`tab ${tab === 'benchmark' ? 'active' : ''}`} onClick={() => setTab('benchmark')}>
+            参考系
+          </button>
+        </nav>
+      </header>
+
+      <main className="main">
+        {busyLabel && <div className="banner info">{busyLabel}</div>}
+        {toastMsg && <div className="banner info">{toastMsg}</div>}
+        {state.contextWarnings && state.contextWarnings.length > 0 && (
+          <div className="banner" style={{ borderColor: 'var(--warn, #d97706)', background: 'rgba(217, 119, 6, 0.12)', flexDirection: 'column', alignItems: 'flex-start' }}>
+            <strong>跨 MCP 上下文同步告警（{state.contextWarnings.length}）：</strong>
+            {state.contextWarnings.map((w, i) => (
+              <div key={`${w.code}-${i}`} style={{ fontSize: 11.5, marginTop: 2 }}>
+                • [{w.mcp}] {w.message}
+              </div>
+            ))}
+          </div>
+        )}
+        {errorMsg && (
+          <div className="banner error">
+            <span>{errorMsg}</span>
+            <button className="btn btn-xs" onClick={() => setErrorMsg(null)}>
+              关闭
+            </button>
+          </div>
+        )}
+
+        {/* TAB 1: DIAGNOSTICS */}
+        {tab === 'diagnostics' && (
+          <>
+            <div className="card">
+              <div className="card-header">
+                <div>
+                  <strong>{activeGoal.title}</strong>
+                  <div className="muted">
+                    {activeGoal.archetype} · 策略：{activeGoal.strategy.budgetTier} / {activeGoal.strategy.contentTarget}
+                  </div>
+                </div>
+                {canMessage && (
+                  <button
+                    className="btn btn-xs btn-primary"
+                    onClick={() =>
+                      sendChatPrompt(
+                        `基于最新快照 ${snapshot.snapshotId}（${state.game.toUpperCase()} ${snapshot.character.name}）的诊断结果（红灯 ${report.summary.red} 项 / 黄灯 ${report.summary.yellow} 项），请帮我按投入产出比排序接下来最值得先修的 3 件事。`
+                      )
+                    }
+                  >
+                    让 Copilot 排优先级
+                  </button>
+                )}
+              </div>
+              <div className="grid-4">
+                {report.resistances.map((r) => (
+                  <div key={r.element} className={`res-card sev-${r.severity}`}>
+                    <div className="res-meta">
+                      {r.label} ({r.source === 'pob_calc' ? 'PoB实算' : r.source === 'verified_snapshot' ? '实测' : '估算'})
+                    </div>
+                    <div className="res-val">
+                      {r.current}% <span className="muted">/ {r.cap}%</span>
+                    </div>
+                    <div className="res-meta">
+                      {r.delta < 0 ? `差 ${r.delta}%` : `溢出 +${r.delta}%`}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid-4">
+                {report.metrics.map((m) => (
+                  <div key={m.key} className="res-card">
+                    <div className="res-meta">{m.label}</div>
+                    <div style={{ fontWeight: 700 }}>{m.value}</div>
+                    {m.target && <div className="res-meta">{m.source === 'pob_calc' ? m.target : `目标 ${m.target}`}</div>}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <PobWorkbench
+              game={state.game}
+              snapshot={snapshot}
+              pobCalc={report.pobCalc ?? null}
+              supplement={state.pobSupplement}
+              treeScan={state.treeScan ?? null}
+              defaultTreeSortBy={
+                activeGoal.strategy.survivalVsDps === 'survival-first'
+                  ? 'survival'
+                  : activeGoal.strategy.survivalVsDps === 'dps-first'
+                    ? 'dps'
+                    : 'balanced'
+              }
+              canCallServer={canCallServer}
+              canMessage={canMessage}
+              pobExportBusy={pobExportBusy}
+              onExportPob={handleExportSnapshotPob}
+              onSaveSupplement={handleSavePobSupplement}
+              onCallServer={callServer}
+              onSendChat={sendChatPrompt}
+              onToast={showToast}
+              onError={setErrorMsg}
+            />
+
+            {snapshot.profile?.buildSummary && (
+              <div className="card">
+                <div className="section-title">WeGame 构筑画像 ({snapshot.profile.buildTitle ?? 'PoE2'})</div>
+                <div className="muted">{snapshot.profile.buildSummary}</div>
+              </div>
+            )}
+
+            <div className="section-title">
+              <span>硬规则缺口清单</span>
+              <span className="muted">
+                🔴 {report.summary.red} · 🟡 {report.summary.yellow} · 🟢 {report.summary.green}
+              </span>
+            </div>
+
+            {report.gaps.map((gap: DiagnosticGap) => (
+              <div key={gap.code} className={`gap-card sev-${gap.severity}`}>
+                <div className="card-header">
+                  <div className="gap-title">
+                    <span className={`badge badge-${gap.severity}`} style={{ marginRight: 6 }}>
+                      {gap.severity === 'red' ? '必补' : gap.severity === 'yellow' ? '优化' : '达标'}
+                    </span>
+                    {gap.title}
+                  </div>
+                  <span className="badge badge-muted">{gap.category}</span>
+                </div>
+                <div className="muted">{gap.summary}</div>
+                {gap.evidence.length > 0 && (
+                  <ul className="evidence">
+                    {gap.evidence.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+                <div>
+                  <strong>建议：</strong>
+                  {gap.suggestedAction}
+                </div>
+                {gap.severity !== 'green' && (
+                  <div className="actions-row">
+                    {gap.tradeHint && (
+                      <button className="btn btn-xs" onClick={() => runTradeSearch(gap.tradeHint!)}>
+                        {gap.tradeHint.label}
+                      </button>
+                    )}
+                    {canMessage && (
+                      <button
+                        className="btn btn-xs btn-primary"
+                        onClick={() =>
+                          sendChatPrompt(
+                            `针对缺口 [${gap.code}]「${gap.title}」（证据：${gap.evidence.join('；')}），给我一个具体的低成本执行方案与市集/工艺注意坑位。`
+                          )
+                        }
+                      >
+                        问方案
+                      </button>
+                    )}
+                    {canUpdateContext && (
+                      <button
+                        className="btn btn-xs"
+                        onClick={() =>
+                          attachContext(
+                            gap.title,
+                            `[PoE Copilot 缺口上下文] game=${state.game}, snapshot=${snapshot.snapshotId}, code=${gap.code}\n标题：${gap.title}\n证据：${gap.evidence.join('；')}\n建议：${gap.suggestedAction}`
+                          )
+                        }
+                      >
+                        挂入上下文
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </>
+        )}
+
+        {/* TAB 1.5: 1:1 STASH / BAG / PAPERDOLL LAYOUT */}
+        {tab === 'layout' && (
+          <LayoutView
+            game={state.game}
+            goalId={activeGoal.id}
+            layout={stashLayout}
+            loading={layoutLoading}
+            annotations={annotations}
+            appraisals={appraisals}
+            appraisingKey={appraisingKey}
+            appraisingSeconds={appraisingSeconds}
+            canMessage={canMessage}
+            canUpdateContext={canUpdateContext}
+            onSelectTab={(tabIndex) => {
+              setActiveStashTab(tabIndex);
+              void loadStashLayout(state.game, tabIndex);
+            }}
+            onReloadLayout={() => void loadStashLayout(state.game, activeStashTab)}
+            onAnnotate={handleAnnotateItem}
+            onAppraise={handleAppraiseItem}
+            onSearchTrade={(hint) => void runTradeSearch(hint)}
+            onAttachContext={(label, text) => void attachContext(label, text)}
+            onSendMessage={(text) => void sendChatPrompt(text)}
+          />
+        )}
+
+        {/* TAB 2: TODOS */}
+        {tab === 'todos' && (
+          <>
+            <form className="card" onSubmit={handleAddTodo}>
+              <div className="section-title">新增待办（自动绑定快照 {snapshot.snapshotId}）</div>
+              <div className="form-row">
+                <input
+                  className="input"
+                  style={{ flex: 1, minWidth: 160 }}
+                  placeholder="待办标题，如：鞋子混沌抗洗到 +14%"
+                  value={newTodoTitle}
+                  onChange={(e) => setNewTodoTitle(e.target.value)}
+                />
+                <select
+                  className="select"
+                  value={newTodoPriority}
+                  onChange={(e) => setNewTodoPriority(e.target.value as 'P0' | 'P1' | 'P2')}
+                >
+                  <option value="P0">P0</option>
+                  <option value="P1">P1</option>
+                  <option value="P2">P2</option>
+                </select>
+                <button className="btn btn-primary" type="submit">
+                  添加
+                </button>
+              </div>
+              <input
+                className="input"
+                placeholder="补充细节/坐标/预算（可选）"
+                value={newTodoDetail}
+                onChange={(e) => setNewTodoDetail(e.target.value)}
+              />
+            </form>
+
+            <div className="section-title">
+              <span>结构化待办 ({openTodoCount} 未完成 / 共 {todos.length})</span>
+              {canMessage && (
+                <button
+                  className="btn btn-xs"
+                  onClick={() =>
+                    sendChatPrompt(
+                      `我当前未完成待办有：\n${todos
+                        .filter((t) => t.status === 'open')
+                        .map((t) => `- (${t.priority}) ${t.title}`)
+                        .join('\n')}\n请结合我最新快照 ${snapshot.snapshotId} 确认下一步先做哪一项？`
+                    )
+                  }
+                >
+                  对话复核
+                </button>
+              )}
+            </div>
+
+            {todos.map((todo) => (
+              <div key={todo.id} className={`todo-item ${todo.status === 'done' ? 'done' : ''}`}>
+                <input
+                  type="checkbox"
+                  checked={todo.status === 'done'}
+                  onChange={() => handleToggleTodo(todo)}
+                  style={{ marginTop: 3, cursor: 'pointer' }}
+                />
+                <div className="todo-body">
+                  <div className="todo-title">
+                    <span
+                      className={`badge ${
+                        todo.priority === 'P0'
+                          ? 'badge-red'
+                          : todo.priority === 'P1'
+                            ? 'badge-yellow'
+                            : 'badge-muted'
+                      }`}
+                      style={{ marginRight: 6 }}
+                    >
+                      {todo.priority}
+                    </span>
+                    {todo.title}
+                  </div>
+                  {todo.detail && <div className="muted">{todo.detail}</div>}
+                  <div className="actions-row" style={{ marginTop: 4 }}>
+                    <span className="badge badge-muted">快照 {todo.boundSnapshotId}</span>
+                    {todo.autoStatus === 'gap_resolved' && (
+                      <span className="badge badge-green">最新快照已自动达标</span>
+                    )}
+                    {todo.autoStatus === 'gap_still_open' && (
+                      <span className="badge badge-yellow">规则缺口未消</span>
+                    )}
+                    <button
+                      className="btn btn-xs"
+                      onClick={() => handleDeleteTodo(todo.id)}
+                      style={{ marginLeft: 'auto' }}
+                    >
+                      删除
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+
+        {/* TAB 3: GEAR, APPRAISAL & ROADMAP */}
+        {tab === 'gear' && (
+          <>
+            <div className="actions-row">
+              <button
+                className={`btn btn-xs ${gearSubTab === 'equipped' ? 'btn-primary' : ''}`}
+                onClick={() => setGearSubTab('equipped')}
+              >
+                已穿装备 ({snapshot.equipment.length})
+              </button>
+              <button
+                className={`btn btn-xs ${gearSubTab === 'stash' ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  setGearSubTab('stash');
+                  if (state.game === 'poe1' && stashCandidates.length === 0) {
+                    void handleLoadStashCandidates();
+                  }
+                }}
+              >
+                仓库估价 {state.game === 'poe2' ? '(PoE1专属)' : ''}
+              </button>
+              <button
+                className={`btn btn-xs ${gearSubTab === 'roadmap' ? 'btn-primary' : ''}`}
+                onClick={() => setGearSubTab('roadmap')}
+              >
+                大件路线 ({report.roadmap.length})
+              </button>
+            </div>
+
+            {report.reservedStash.length > 0 && (
+              <div className="card">
+                <div className="section-title">仓库保留底子护栏（切勿误卖）</div>
+                {report.reservedStash.map((r, i) => (
+                  <div key={i} className="muted">
+                    <strong style={{ color: 'var(--yellow)' }}>{r.location}</strong> · {r.item} — {r.purpose}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {gearSubTab === 'equipped' && (
+              <>
+                {state.game === 'poe2' && (
+                  <div className="banner info">
+                    物品估价 MCP (`poe_appraisal`) 当前仅支持 PoE1，PoE2 估价后续追加；PoE2 查价请使用「市集速查」。
+                  </div>
+                )}
+                {snapshot.equipment.map((item) => {
+                  const canAppraise = state.game === 'poe1' && item.rarity === 'rare';
+                  const appRes = appraisals[item.itemKey];
+                  const ann = annotations[item.itemKey];
+                  const annPrice = formatShortPrice(ann?.market ?? null);
+                  return (
+                    <div key={item.itemKey} className={`item-card rarity-${item.rarity}`}>
+                      <div className="card-header">
+                        <div>
+                          <span className="badge badge-muted" style={{ marginRight: 6 }}>
+                            {item.slot ?? '?'}
+                          </span>
+                          <strong>{item.name ? `${item.name} · ` : ''}{item.typeLine}</strong>
+                          {ann && ann.status !== 'unevaluated' && (
+                            <span
+                              className={`badge ${
+                                ann.status === 'high_price'
+                                  ? 'badge-gold'
+                                  : ann.status === 'useful'
+                                    ? 'badge-green'
+                                    : 'badge-muted'
+                              }`}
+                              style={{ marginLeft: 6 }}
+                            >
+                              {ann.status === 'high_price' ? '💰 高价格' : ann.status === 'useful' ? '★ 有用' : '✕ 可清仓'}
+                              {annPrice ? ` · ${annPrice}` : ''}
+                            </span>
+                          )}
+                          <span className="muted">
+                            {' '}
+                            (ilvl {item.ilvl ?? '?'}
+                            {item.links ? ` · ${item.links}L` : ''}
+                            {item.socketCount ? ` · 槽 ${item.socketedCount ?? 0}/${item.socketCount}` : ''}
+                            {item.corrupted ? ' · 已腐化' : ''})
+                          </span>
+                        </div>
+                        <div className="actions-row">
+                          {canAppraise && (
+                            <button
+                              className="btn btn-xs btn-primary"
+                              disabled={appraisingKey !== null}
+                              onClick={() => handleAppraiseItem(item.itemKey, item.slot, 'lift')}
+                            >
+                              {appraisingKey === item.itemKey ? `估价中 ${appraisingSeconds}s...` : '快速估价'}
+                            </button>
+                          )}
+                          {canUpdateContext && (
+                            <button
+                              className="btn btn-xs"
+                              onClick={() =>
+                                attachContext(
+                                  `${item.slot}:${item.typeLine}`,
+                                  `[${state.game.toUpperCase()} 装备] ${item.slot} ${item.name} ${item.typeLine} (ilvl ${item.ilvl})\n词缀：\n${item.modsText.join('\n')}`
+                                )
+                              }
+                            >
+                              挂上下文
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="mod-list">
+                        {item.modsText.map((m, idx) => (
+                          <div key={idx}>{m}</div>
+                        ))}
+                      </div>
+                      {appRes && renderAppraisalCard(appRes)}
+                    </div>
+                  );
+                })}
+              </>
+            )}
+
+            {gearSubTab === 'stash' && (
+              <>
+                {state.game === 'poe2' ? (
+                  <div className="card">
+                    <strong>PoE2 暂无公开仓库 API 与估价支持</strong>
+                    <div className="muted">WeGame 助手仅返回角色与装备；PoE2 估价将在后续 `poe_appraisal` 追加 PoE2 支持后自动启用。</div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="actions-row">
+                      <button className="btn btn-xs" onClick={handleLoadStashCandidates}>
+                        重新扫描仓库稀有件
+                      </button>
+                      <span className="muted">点击估价将走共享串行市集锁（不与市集搜索抢限流）</span>
+                    </div>
+                    {stashCandidates.map((cand) => {
+                      const appRes = appraisals[cand.itemKey];
+                      return (
+                        <div key={cand.itemKey} className="item-card rarity-rare">
+                          <div className="card-header">
+                            <div>
+                              <strong>{cand.name ? `${cand.name} · ` : ''}{cand.baseType}</strong>
+                              <span className="muted">
+                                {' '}
+                                (ilvl {cand.ilvl ?? '?'} · {cand.modCount} 条词缀 · {cand.slot ?? '仓库'})
+                              </span>
+                            </div>
+                            <button
+                              className="btn btn-xs btn-primary"
+                              disabled={appraisingKey !== null}
+                              onClick={() => handleAppraiseItem(cand.itemKey, undefined, 'lift')}
+                            >
+                              {appraisingKey === cand.itemKey ? `估价中 ${appraisingSeconds}s...` : '快速估价'}
+                            </button>
+                          </div>
+                          {appRes && renderAppraisalCard(appRes)}
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
+              </>
+            )}
+
+            {gearSubTab === 'roadmap' && (
+              <>
+                {report.roadmap.map((step) => (
+                  <div key={step.id} className="card">
+                    <div className="card-header">
+                      <div>
+                        <span className="badge badge-info" style={{ marginRight: 6 }}>
+                          #{step.order} · {step.priority}
+                        </span>
+                        <strong>{step.title}</strong>
+                      </div>
+                      <span className="badge badge-muted">
+                        {step.craftOrBuy} · {step.estimatedCost}
+                      </span>
+                    </div>
+                    <div className="muted">{step.rationale}</div>
+                    <div className="actions-row">
+                      {step.tradeHint && (
+                        <button className="btn btn-xs btn-primary" onClick={() => runTradeSearch(step.tradeHint!)}>
+                          {step.tradeHint.label}
+                        </button>
+                      )}
+                      {canMessage && (
+                        <button
+                          className="btn btn-xs"
+                          onClick={() =>
+                            sendChatPrompt(
+                              `准备推进大件 #${step.order}「${step.title}」（预算 ${step.estimatedCost}，方式 ${step.craftOrBuy}）。请给我细化采购/自制步骤与防踩坑清单。`
+                            )
+                          }
+                        >
+                          聊推进方案
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {report.mechanicsNotes.length > 0 && (
+                  <div className="card">
+                    <div className="section-title">已验证机制防踩坑备忘</div>
+                    <ul className="evidence">
+                      {report.mechanicsNotes.map((n, i) => (
+                        <li key={i}>{n}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        {/* TAB 4: TRADE */}
+        {tab === 'trade' && (
+          <>
+            <form className="card" onSubmit={handleManualTradeSubmit}>
+              <div className="section-title">
+                <span>国服市集速查 ({state.game.toUpperCase()} · 默认 securable · 3 req/5s 串行保护)</span>
+              </div>
+              <div className="form-row">
+                <input
+                  className="input"
+                  style={{ flex: 1, minWidth: 120 }}
+                  placeholder="关键词 term（如 棱光催化剂）"
+                  value={tradeTerm}
+                  onChange={(e) => setTradeTerm(e.target.value)}
+                />
+                <input
+                  className="input"
+                  style={{ flex: 1, minWidth: 110 }}
+                  placeholder="传奇名 name（如 无常法袍）"
+                  value={tradeName}
+                  onChange={(e) => setTradeName(e.target.value)}
+                />
+                <input
+                  className="input"
+                  style={{ flex: 1, minWidth: 100 }}
+                  placeholder="基底 type（如 召集法杖）"
+                  value={tradeType}
+                  onChange={(e) => setTradeType(e.target.value)}
+                />
+              </div>
+              <div className="form-row">
+                <input
+                  className="input"
+                  style={{ width: 95 }}
+                  placeholder="最高价"
+                  value={tradeMaxPrice}
+                  onChange={(e) => setTradeMaxPrice(e.target.value)}
+                />
+                <select
+                  className="select"
+                  value={tradeCurrency}
+                  onChange={(e) => setTradeCurrency(e.target.value)}
+                >
+                  <option value="divine">神圣石 (divine)</option>
+                  <option value="chaos">混沌石 (chaos)</option>
+                  <option value="exalted">崇高石 (exalted)</option>
+                </select>
+                <select
+                  className="select"
+                  value={tradeCachePreset}
+                  onChange={(e) =>
+                    setTradeCachePreset(e.target.value as 'cache_6h' | 'cache_24h' | 'live' | 'cache_only')
+                  }
+                  title="价格缓存策略（由 poe-trade-mcp 统一落盘管理）"
+                >
+                  <option value="cache_6h">缓存优先 (6h)</option>
+                  <option value="cache_24h">历史优先 (24h)</option>
+                  <option value="live">强制实时查市集</option>
+                  <option value="cache_only">仅查离线缓存</option>
+                </select>
+                <button className="btn btn-primary" type="submit" disabled={tradeBusy}>
+                  {tradeBusy ? '串行查询中...' : '搜市集'}
+                </button>
+              </div>
+              {presetHints.length > 0 && (
+                <div className="chips">
+                  {presetHints.map((hint) => (
+                    <button
+                      key={hint.label}
+                      type="button"
+                      className="chip"
+                      disabled={tradeBusy}
+                      onClick={() => runTradeSearch(hint)}
+                    >
+                      {hint.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </form>
+
+            {/* Liquid Wealth + Personal Market Stall & Sales (C-13 / C-14) */}
+            <div className="card">
+              <div className="card-header">
+                <div>
+                  <strong>💰 流动身家 & 我的市集摊位</strong>
+                  {state.wealth && (
+                    <div className="muted" style={{ fontSize: 11 }}>
+                      仓库快照 {state.wealth.snapshotId}
+                      {state.wealth.fallbackUsed ? '（自动回退含仓快照）' : ''} · 待售标价仓库格 {state.wealth.pricedStashCount} 件
+                    </div>
+                  )}
+                </div>
+                <div className="actions-row" style={{ gap: 6 }}>
+                  <button
+                    className="btn btn-xs btn-primary"
+                    disabled={myMarketBusy || !canCallServer}
+                    onClick={() => void loadMyMarket(false)}
+                  >
+                    {myMarketBusy ? '查询中...' : myMarket ? '刷新摊位(缓存)' : '查我的摊位与成交'}
+                  </button>
+                  {myMarket && (
+                    <button
+                      className="btn btn-xs"
+                      disabled={myMarketBusy || !canCallServer}
+                      onClick={() => void loadMyMarket(true)}
+                    >
+                      实时重查
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {state.wealth ? (
+                <div className="chips" style={{ marginTop: 4 }}>
+                  <span className="badge badge-yellow">
+                    可交易 神圣 {state.wealth.liquidUnbound.divine}D
+                  </span>
+                  <span className="badge badge-yellow">
+                    可交易 混沌 {state.wealth.liquidUnbound.chaos}C
+                  </span>
+                  {state.wealth.liquidUnbound.exalted > 0 && (
+                    <span className="badge badge-info">崇高 {state.wealth.liquidUnbound.exalted}</span>
+                  )}
+                  {state.wealth.liquidUnbound.annul > 0 && (
+                    <span className="badge badge-info">剥离 {state.wealth.liquidUnbound.annul}</span>
+                  )}
+                  {state.wealth.liquidUnbound.prismaticCatalyst > 0 && (
+                    <span className="badge badge-info">棱光 {state.wealth.liquidUnbound.prismaticCatalyst}</span>
+                  )}
+                  {state.wealth.liquidUnbound.gcp > 0 && (
+                    <span className="badge badge-info">GCP {state.wealth.liquidUnbound.gcp}</span>
+                  )}
+                  {(state.wealth.accountBound.divine > 0 || state.wealth.accountBound.chaos > 0) && (
+                    <span className="badge" title="lockedToAccount=true，无法用于市集交易">
+                      账号绑定不可交易：{state.wealth.accountBound.divine}D / {state.wealth.accountBound.chaos}C
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="muted" style={{ fontSize: 11.5 }}>
+                  当前快照暂无仓库通货统计（PoE1 含仓快照会自动统计非绑定/绑定通货）。
+                </div>
+              )}
+
+              {myMarket && (
+                <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div className="card-header" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    <div className="chips">
+                      {myMarket.freshness && (
+                        <span className={`badge ${myMarket.freshness.source === 'live' ? 'badge-green' : 'badge-info'}`}>
+                          {myMarket.freshness.source === 'live'
+                            ? '实时'
+                            : `缓存 · ${Math.max(1, Math.round(myMarket.freshness.ageSec / 60))}分钟前`}
+                        </span>
+                      )}
+                      {myMarket.listings && (
+                        <span className="badge badge-info">
+                          在售 {myMarket.listings.total} 件
+                          {myMarket.listings.stagnantCount > 0 ? ` · 滞销≥${myMarket.listings.stagnantHours}h: ${myMarket.listings.stagnantCount}件` : ''}
+                        </span>
+                      )}
+                      {myMarket.history && (
+                        <span className="badge badge-green">
+                          近7天成交 {myMarket.history.last7dCount} 笔
+                          {myMarket.history.last7dByCurrency.length > 0
+                            ? ` (${myMarket.history.last7dByCurrency
+                                .map((t) => `${t.total}${t.currencyText ?? t.currency}`)
+                                .join(' + ')})`
+                            : ''}
+                        </span>
+                      )}
+                      {myMarket.history && myMarket.history.salesSinceSnapshotCount > 0 && (
+                        <span className="badge badge-yellow">
+                          ⚠ 快照后新增成交 {myMarket.history.salesSinceSnapshotCount} 笔（可能待取回：
+                          {myMarket.history.possiblyUnclaimedByCurrency
+                            .map((t) => `${t.total}${t.currencyText ?? t.currency}`)
+                            .join(' + ')}
+                          ）
+                        </span>
+                      )}
+                    </div>
+                    {canMessage && myMarket.listings && myMarket.listings.listings.length > 0 && (
+                      <button
+                        className="btn btn-xs btn-primary"
+                        onClick={() =>
+                          sendChatPrompt(
+                            `请帮我审计一下我当前在售的市集摊位（共 ${myMarket.listings!.total} 件，其中滞销≥${myMarket.listings!.stagnantHours}h 共 ${myMarket.listings!.stagnantCount} 件）。按标价从高到低前 12 件如下：\n${myMarket.listings!.listings
+                              .slice(0, 12)
+                              .map(
+                                (l, idx) =>
+                                  `${idx + 1}. [${l.price ?? '无标价'}] ${l.name ? `${l.name}·` : ''}${l.type ?? '?'} (仓库${l.stash ?? '?'}, 挂单${l.indexed ?? '?'}${l.stagnant ? ', 滞销' : ''}) | ${l.mods.slice(0, 3).join(' / ')}`
+                              )
+                              .join('\n')}\n请告诉我哪些明显虚高需要降价、哪些没意义可以直接清仓、哪些值得留着或调高？`
+                          )
+                        }
+                      >
+                        让 Copilot 审计摊位定价
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="actions-row" style={{ gap: 6 }}>
+                    <button
+                      className={`btn btn-xs ${myMarketSubTab === 'listings' ? 'btn-primary' : ''}`}
+                      onClick={() => setMyMarketSubTab('listings')}
+                    >
+                      在售摊位 ({myMarket.listings?.returned ?? 0}/{myMarket.listings?.total ?? 0})
+                    </button>
+                    <button
+                      className={`btn btn-xs ${myMarketSubTab === 'sales' ? 'btn-primary' : ''}`}
+                      onClick={() => setMyMarketSubTab('sales')}
+                    >
+                      近期成交 ({myMarket.history?.recentSales.length ?? 0})
+                    </button>
+                  </div>
+
+                  {myMarketSubTab === 'listings' && myMarket.listings && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 260, overflowY: 'auto' }}>
+                      {myMarket.listings.listings.map((item, idx) => (
+                        <div key={item.id ?? idx} className="appraisal-box" style={{ padding: '5px 8px' }}>
+                          <div className="card-header">
+                            <div style={{ fontSize: 12 }}>
+                              <strong>
+                                {item.name ? `${item.name} · ` : ''}
+                                {item.type ?? '未知物品'}
+                              </strong>
+                              <span className="muted" style={{ marginLeft: 6, fontSize: 11 }}>
+                                仓「{item.stash ?? '?'}」· {item.indexed ?? '?'}
+                              </span>
+                              {item.stagnant && (
+                                <span className="badge badge-yellow" style={{ marginLeft: 6, fontSize: 10 }}>
+                                  滞销
+                                </span>
+                              )}
+                            </div>
+                            <span className="badge badge-info">{item.price ?? '无标价'}</span>
+                          </div>
+                          {item.mods.length > 0 && (
+                            <div className="muted" style={{ fontSize: 11 }}>
+                              {item.mods.slice(0, 3).join(' ｜ ')}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {myMarketSubTab === 'sales' && myMarket.history && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 260, overflowY: 'auto' }}>
+                      {myMarket.history.recentSales.map((sale, idx) => {
+                        const isNewSinceSnap = Boolean(
+                          myMarket.history?.sinceTimestamp &&
+                            sale.time &&
+                            Date.parse(sale.time) > Date.parse(myMarket.history.sinceTimestamp)
+                        );
+                        return (
+                          <div key={sale.itemId ?? idx} className="appraisal-box" style={{ padding: '5px 8px' }}>
+                            <div className="card-header">
+                              <div style={{ fontSize: 12 }}>
+                                <strong>
+                                  {sale.name ? `${sale.name} · ` : ''}
+                                  {sale.type ?? '未知物品'}
+                                </strong>
+                                <span className="muted" style={{ marginLeft: 6, fontSize: 11 }}>
+                                  {sale.relativeTime ?? sale.time ?? '?'}
+                                </span>
+                                {isNewSinceSnap && (
+                                  <span className="badge badge-yellow" style={{ marginLeft: 6, fontSize: 10 }}>
+                                    快照后成交
+                                  </span>
+                                )}
+                              </div>
+                              <span className="badge badge-green">{sale.price ?? '?'}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {tradeResult && (
+              <>
+                <div className="card">
+                  <div className="card-header">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <strong>
+                        共 {tradeResult.total} 条在售（展示前 {tradeResult.returned} 条 · {tradeResult.league ?? '?'}）
+                      </strong>
+                      {tradeResult.freshness && (
+                        <span
+                          className={`badge ${
+                            tradeResult.freshness.source === 'live'
+                              ? 'badge-green'
+                              : tradeResult.freshness.stale
+                                ? 'badge-yellow'
+                                : 'badge-info'
+                          }`}
+                          title={
+                            tradeResult.freshness.fetchedAt
+                              ? `抓取时间：${tradeResult.freshness.fetchedAt}`
+                              : undefined
+                          }
+                        >
+                          {tradeResult.freshness.source === 'live'
+                            ? '实时查询'
+                            : `缓存 · ${Math.max(1, Math.round(tradeResult.freshness.ageSec / 60))}分钟前${tradeResult.freshness.stale ? ' (已超期)' : ''}`}
+                          {tradeResult.freshness.historyCount > 0
+                            ? ` · 历史${tradeResult.freshness.historyCount}次`
+                            : ''}
+                        </span>
+                      )}
+                    </div>
+                    {canMessage && tradeResult.listings.length > 0 && (
+                      <button
+                        className="btn btn-xs btn-primary"
+                        onClick={() =>
+                          sendChatPrompt(
+                            `我刚查了 ${tradeResult.game.toUpperCase()} 市集（共 ${tradeResult.total} 条，分币种行情：${tradeResult.currencyStats
+                              .map((c) => `${c.currency} 最低${c.min}/中位${c.median}`)
+                              .join('，')}）。前 3 条：\n${tradeResult.listings
+                              .slice(0, 3)
+                              .map(
+                                (l, i) =>
+                                  `${i + 1}. ${l.item.name || l.item.typeLine} (${l.price?.amount ?? '?'} ${l.price?.currency ?? ''}): ${l.item.modsCn.slice(0, 4).join(' / ')}`
+                              )
+                              .join('\n')}\n帮我看看哪条性价比最高？`
+                          )
+                        }
+                      >
+                        让 Copilot 评性价比
+                      </button>
+                    )}
+                  </div>
+                  <div className="chips">
+                    {tradeResult.currencyStats.map((c) => (
+                      <span key={c.currency} className="badge badge-info">
+                        {c.currency}: {c.count}件 · 最低 {c.min} / 中位 {c.median} / 最高 {c.max}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {tradeResult.listings.map((listing) => (
+                  <div key={listing.listingId} className={`item-card rarity-${listing.item.rarity}`}>
+                    <div className="card-header">
+                      <div>
+                        <strong>
+                          {listing.item.name ? `${listing.item.name} · ` : ''}
+                          {listing.item.typeLine}
+                        </strong>
+                        <span className="muted">
+                          {' '}
+                          (ilvl {listing.item.ilvl ?? '?'}
+                          {listing.item.corrupted ? ' · 腐化' : ''})
+                        </span>
+                      </div>
+                      <span className="badge badge-yellow">
+                        {listing.price?.amount != null
+                          ? `${listing.price.amount} ${listing.price.currency ?? ''}`
+                          : '无标价'}
+                      </span>
+                    </div>
+                    <div className="mod-list">
+                      {listing.item.modsCn.slice(0, 6).map((m, idx) => (
+                        <div key={idx}>{m}</div>
+                      ))}
+                    </div>
+                    <div className="actions-row">
+                      <span className="muted">
+                        卖家：{listing.seller.account ?? '?'} ({listing.seller.status ?? (listing.seller.online ? 'online' : '?')})
+                      </span>
+                      {listing.whisper && (
+                        <button
+                          className="btn btn-xs"
+                          style={{ marginLeft: 'auto' }}
+                          onClick={() => copyText(listing.whisper!)}
+                        >
+                          复制密语
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
+          </>
+        )}
+
+        {/* TAB 5: META BENCHMARK & 4-DIM DIFF */}
+        {tab === 'benchmark' && (
+          <BenchmarkView
+            game={state.game}
+            snapshot={snapshot}
+            playerXmlPath={state.context?.pobXmlPath ?? report.pobCalc?.xmlPath ?? null}
+            pinnedBenchmark={state.pinnedBenchmark ?? null}
+            wealth={state.wealth ?? null}
+            canCallServer={canCallServer}
+            canMessage={canMessage}
+            onCallServer={callServer}
+            onSendChat={sendChatPrompt}
+            onPinnedChange={(pinned: PinnedBenchmark | null) =>
+              setState((prev) => (prev ? { ...prev, pinnedBenchmark: pinned } : prev))
+            }
+            onToast={showToast}
+            onError={setErrorMsg}
+          />
+        )}
+      </main>
+
+      {/* Footer */}
+      <footer className="footer">
+        <div>
+          <span className={`dot ${upstream.characterMcp.connected ? 'dot-ok' : 'dot-err'}`} />
+          character
+          {' · '}
+          <span className={`dot ${upstream.tradeMcp.connected ? 'dot-ok' : 'dot-err'}`} />
+          trade
+          {' · '}
+          <span className={`dot ${upstream.appraisalMcp.connected ? 'dot-ok' : 'dot-err'}`} />
+          appraisal(PoE1)
+          {' · '}
+          <span className={`dot ${upstream.pobCalcMcp?.connected ? 'dot-ok' : 'dot-err'}`} />
+          pob-calc
+          {' · '}
+          <span className={`dot ${upstream.ninjaMcp?.connected ? 'dot-ok' : 'dot-err'}`} />
+          ninja
+        </div>
+        <div className="actions-row">
+          {contextAttached && (
+            <>
+              <span className="badge badge-info">已挂上下文：{contextAttached}</span>
+              <button className="btn btn-xs" onClick={clearContext}>
+                清除
+              </button>
+            </>
+          )}
+          <span>Phase 3 · PoE Build Copilot</span>
+        </div>
+      </footer>
+    </div>
+  );
+}
