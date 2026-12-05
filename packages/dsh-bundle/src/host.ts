@@ -518,6 +518,43 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
   ctx.effect(() =>
     ctx.webServer.register({
       kind: 'exact',
+      path: '/poe/api/client',
+      handler: (_req: IncomingMessage, res: ServerResponse) => {
+        // Diagnostic: is this bundle's client half actually in the composed
+        // browser graph? `clientModules` is the host-side registry the web shell
+        // boots from, so a resolvable path means the module ships to the page.
+        const report: Record<string, unknown> = { ok: true, package: '@local/poe-copilot-dsh' };
+        try {
+          const modules = typeof ctx.get === 'function' ? ctx.get('clientModules') : undefined;
+          report.registry = typeof modules;
+          const clientPath = modules?.clientPath?.('@local/poe-copilot-dsh');
+          report.clientPath = clientPath ?? null;
+          if (clientPath) {
+            const body = fs.readFileSync(clientPath, 'utf8');
+            report.bundle = {
+              bytes: body.length,
+              hasTabKind: body.includes('poe-copilot'),
+              hasSlotKey: body.includes('sidebar.right.pane.tab'),
+              hasInjectBridge: body.includes('poe-copilot:inject') || body.includes('inject')
+            };
+          }
+          const graph = modules?.graph?.();
+          if (graph && typeof graph === 'object') {
+            report.graphKeys = Object.keys(graph);
+            const serialized = JSON.stringify(graph);
+            report.graphHasPoE = serialized.includes('poe-copilot-dsh');
+          }
+        } catch (error) {
+          report.error = error instanceof Error ? error.message : String(error);
+        }
+        writeJson(res, 200, report);
+      }
+    })
+  );
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
       path: '/poe/api/ui-state',
       handler: async (req: IncomingMessage, res: ServerResponse) => {
         if (!originAllowed(req)) {

@@ -131,11 +131,26 @@ DSH GET                                → {"activeTab":"layout"} source=antigra
 
 未同步（刻意）：滚动位置、输入框草稿、面板宽度/是否浮动（宿主所有，两边语义不同）。
 
+## P3 客户端模块的取证方式
+
+没有浏览器也能验一半：宿主侧有 `ClientModuleRegistry`（`ctx.get('clientModules')`），
+`clientPath(id)` 指到客户端 bundle，`graph()` 就是页面启动时收到的 `window.__DSH_BOOT__`。
+诊断路由 `GET /poe/api/client` 把它们打出来：
+
+```json
+{"clientPath":"E:\\worksrc\\poe-copilot\\packages\\dsh-bundle\\client.js",
+ "bundle":{"bytes":4127,"hasTabKind":true,"hasSlotKey":true,"hasInjectBridge":true},
+ "graphKeys":["rev","release","entries","batches"],"graphHasPoE":true}
+```
+
+`graphHasPoE: true` + bundle 内含 tab kind / slot key ⇒ 模块确实被编进了 boot graph，会送到页面。
+**这不等于「用户看到了 tab」**：注册是否成功、chip 在 strip 里怎么排，仍要人眼确认一次。
+
 ## 还没做
 
 - 「发到对话」(`mode:'prompt'`) 的端到端点击验证（机制与 context 相同，差一个变量）。
-- `TodoStore` 已加锁；`annotations` / `pinned-benchmarks` / `tree-scan` 仍是裸写，
-  并发窗口更小但同理可加。
+- `annotations` / `pinned-benchmarks` / `tree-scan` 仍是裸写（todos 与 ui-state 已加锁）。
+- 布局同步目前只带 `activeTab`；子视图 / 货币偏好按需加键。
 
 ## 已补：原生 agent 工具（P4-1）
 
