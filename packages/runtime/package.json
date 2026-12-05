@@ -1,0 +1,29 @@
+{
+  "name": "@poe-copilot/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Transport-neutral PoE copilot orchestration core: upstream MCP hub, snapshot/goal/todo stores, dashboard assembly and the single tool table.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm build && node --test dist/test/*.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.3",
+    "@poe-copilot/core": "workspace:*",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2"
+  }
+}

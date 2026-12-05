@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { loadServerConfig } from './config.js';
-import { CopilotRuntime, createCopilotServer } from './server.js';
+import { CopilotRuntime, loadServerConfig } from '@poe-copilot/runtime';
+import { createCopilotServer } from './server.js';
 
 const VERSION = '0.1.0';
 

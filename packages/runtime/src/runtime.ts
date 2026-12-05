@@ -1,0 +1,634 @@
+// Transport-neutral orchestration core: owns upstream MCP hub connections,
+// snapshot/goal/todo stores and the dashboard assembly. Hosts (MCP server,
+// DSH bundle, tests) drive it through this class plus the tool table.
+import fs from 'node:fs';
+import {
+  AnnotationStore,
+  BuildGoalSpecSchema,
+  defaultSortByFromGoalStrategy,
+  diagnoseBuild,
+  extractXmlTreeSignature,
+  formatShortPrice,
+  loadGoalsFromDir,
+  parseBuildGoalYaml,
+  PinnedBenchmarkStore,
+  PobSupplementStore,
+  saveGoalToDir,
+  selectGoalForCharacter,
+  TodoStore,
+  TreeScanStore,
+  type ActiveContext,
+  type AppraisalResult,
+  type BuildGoalSpec,
+  type ContextDriftWarning,
+  type CopilotDashboardState,
+  type GameId,
+  type ItemAnnotation,
+  type ItemEvalStatus,
+  type PinnedBenchmark,
+  type PobCalcSnapshotSummary,
+  type PobCharacterSupplement,
+  type PobTreeScanCacheEntry,
+  type PobTreeScanSortBy,
+  type StashLayoutItem,
+  type StashLayoutPayload,
+  type WealthSummary
+} from '@poe-copilot/core';
+import type { ServerConfig } from './config.js';
+import { getPobCatalog } from './pob-catalog.js';
+import { UpstreamMcpHub, UpstreamToolError } from './upstream.js';
+
+interface AppraisalJobRecord {
+  jobId: string;
+  itemKey: string | null;
+  status: 'running' | 'done' | 'error';
+  selection: 'lift' | 'probe';
+  startedAtMs: number;
+  finishedAtMs?: number;
+  result?: AppraisalResult;
+  annotation?: ItemAnnotation | null;
+  error?: string;
+}
+
+interface RefreshJobRecord {
+  jobId: string;
+  game: GameId;
+  noStash: boolean;
+  status: 'running' | 'done' | 'error';
+  stage?: string;
+  startedAtMs: number;
+  finishedAtMs?: number;
+  dashboard?: CopilotDashboardState;
+  fetchResult?: Record<string, unknown>;
+  error?: string;
+}
+
+interface PobExportJobRecord {
+  jobId: string;
+  game: GameId;
+  snapshotId: string;
+  status: 'running' | 'done' | 'error';
+  startedAtMs: number;
+  finishedAtMs?: number;
+  xmlPath?: string | null;
+  translatedPct?: number | null;
+  dashboard?: CopilotDashboardState;
+  error?: string;
+}
+
+export class CopilotRuntime {
+  readonly cfg: ServerConfig;
+  readonly upstream: UpstreamMcpHub;
+  readonly todos: TodoStore;
+  readonly annotations: AnnotationStore;
+  readonly pobSupplements: PobSupplementStore;
+  readonly treeScans: TreeScanStore;
+  readonly pinnedBenchmarks: PinnedBenchmarkStore;
+  readonly appraisalJobs = new Map<string, AppraisalJobRecord>();
+  readonly refreshJobs = new Map<string, RefreshJobRecord>();
+  readonly pobExportJobs = new Map<string, PobExportJobRecord>();
+  readonly activeContextByGame: Partial<Record<GameId, ActiveContext>> = {};
+
+  constructor(cfg: ServerConfig) {
+    this.cfg = cfg;
+    this.upstream = new UpstreamMcpHub(cfg);
+    this.todos = new TodoStore(cfg.dataDir);
+    this.annotations = new AnnotationStore(cfg.dataDir);
+    this.pobSupplements = new PobSupplementStore(cfg.dataDir);
+    this.treeScans = new TreeScanStore(cfg.dataDir);
+    this.pinnedBenchmarks = new PinnedBenchmarkStore(cfg.dataDir);
+  }
+
+  startAppraisalJob(params: {
+    game?: GameId;
+    itemKey?: string;
+    slot?: string;
+    name?: string;
+    selection?: 'lift' | 'probe';
+    poolSize?: number;
+    refresh?: boolean;
+  }): AppraisalJobRecord {
+    const jobId = `apr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const selection = params.selection ?? 'lift';
+    const record: AppraisalJobRecord = {
+      jobId,
+      itemKey: params.itemKey ?? null,
+      status: 'running',
+      selection,
+      startedAtMs: Date.now()
+    };
+    this.appraisalJobs.set(jobId, record);
+
+    // Trim old finished jobs
+    if (this.appraisalJobs.size > 50) {
+      for (const [id, job] of this.appraisalJobs) {
+        if (job.status !== 'running' && Date.now() - job.startedAtMs > 1800_000) {
+          this.appraisalJobs.delete(id);
+        }
+      }
+    }
+
+    const ctx = this.activeContextByGame[params.game ?? 'poe1'];
+    void this.upstream
+      .appraiseItem({
+        ...params,
+        selection,
+        snapshot: ctx?.snapshotId,
+        league: ctx?.league ?? undefined
+      })
+      .then((res) => {
+        const annotation = this.annotations.recordAppraisal(res, params.itemKey);
+        record.status = 'done';
+        record.finishedAtMs = Date.now();
+        record.result = res;
+        record.annotation = annotation;
+      })
+      .catch((err) => {
+        record.status = 'error';
+        record.finishedAtMs = Date.now();
+        record.error = err instanceof Error ? err.message : String(err);
+      });
+
+    return record;
+  }
+
+  startRefreshJob(params: {
+    game?: GameId;
+    noStash?: boolean;
+    goalId?: string;
+  }): RefreshJobRecord {
+    const game: GameId = params.game ?? 'poe1';
+    const noStash = Boolean(params.noStash);
+    const jobId = `ref-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const record: RefreshJobRecord = {
+      jobId,
+      game,
+      noStash,
+      status: 'running',
+      startedAtMs: Date.now()
+    };
+    this.refreshJobs.set(jobId, record);
+
+    if (this.refreshJobs.size > 20) {
+      for (const [id, job] of this.refreshJobs) {
+        if (job.status !== 'running' && Date.now() - job.startedAtMs > 1800_000) {
+          this.refreshJobs.delete(id);
+        }
+      }
+    }
+
+    void this.upstream
+      .fetchNewSnapshot(game, noStash)
+      .then(async (fetchResult) => {
+        const snapId =
+          typeof fetchResult.snapshotId === 'string' && fetchResult.snapshotId ? fetchResult.snapshotId : undefined;
+        // Automatically export PoE1 snapshot XML via poe-character-mcp so pob-calc-mcp stays 100% in sync!
+        if (game === 'poe1' && snapId) {
+          record.stage = '正在由 poe-character-mcp 导出新快照 PoB XML...';
+          try {
+            await this.upstream.exportCharacterPobXml(snapId);
+          } catch {
+            // non-fatal: dashboard still loads snapshot rules
+          }
+        }
+        record.stage = '正在生成诊断报告与 PoB 实算...';
+        const dashboard = await this.buildDashboardState({
+          game,
+          goalId: params.goalId,
+          snapshot: snapId,
+          includeUpstreamHealth: true
+        });
+        record.status = 'done';
+        record.finishedAtMs = Date.now();
+        record.fetchResult = fetchResult;
+        record.dashboard = dashboard;
+      })
+      .catch((err) => {
+        record.status = 'error';
+        record.finishedAtMs = Date.now();
+        record.error = err instanceof Error ? err.message : String(err);
+      });
+
+    return record;
+  }
+
+  startPobExportJob(params: {
+    game?: GameId;
+    snapshotId: string;
+    goalId?: string;
+  }): PobExportJobRecord {
+    const game: GameId = params.game ?? 'poe1';
+    const jobId = `pob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const record: PobExportJobRecord = {
+      jobId,
+      game,
+      snapshotId: params.snapshotId,
+      status: 'running',
+      startedAtMs: Date.now()
+    };
+    this.pobExportJobs.set(jobId, record);
+
+    void (async () => {
+      try {
+        if (game !== 'poe1') {
+          throw new Error('PoE2 暂未支持 poe-character-mcp pob_export（契约 C-02 排期中）');
+        }
+        const exported = await this.upstream.exportCharacterPobXml(params.snapshotId);
+        if (!exported.ok || !exported.path) {
+          throw new Error('poe-character-mcp pob_export 未返回有效 XML 路径');
+        }
+        record.xmlPath = exported.path;
+        record.translatedPct = exported.translatedPct;
+        const dashboard = await this.buildDashboardState({
+          game,
+          goalId: params.goalId,
+          snapshot: params.snapshotId,
+          includeUpstreamHealth: true
+        });
+        record.dashboard = dashboard;
+        record.status = 'done';
+        record.finishedAtMs = Date.now();
+      } catch (err) {
+        record.status = 'error';
+        record.finishedAtMs = Date.now();
+        record.error = err instanceof Error ? err.message : String(err);
+      }
+    })();
+
+    return record;
+  }
+
+  async resolveSnapshotPobXml(
+    game: GameId,
+    snapshotId: string,
+    exportIfMissing = false,
+    meta?: { characterName?: string | null; snapshotGeneratedAt?: string | null }
+  ): Promise<string | null> {
+    if (game !== 'poe1') return null;
+    const found = await this.upstream.findExportedPobXml(snapshotId, meta);
+    if (found) return found;
+    if (exportIfMissing) {
+      const exported = await this.upstream.exportCharacterPobXml(snapshotId);
+      return exported.ok ? exported.path : null;
+    }
+    return null;
+  }
+
+  loadAllGoals(): BuildGoalSpec[] {
+    const map = new Map<string, BuildGoalSpec>();
+    for (const g of loadGoalsFromDir(this.cfg.bundledGoalsDir)) {
+      map.set(g.id, g);
+    }
+    for (const g of loadGoalsFromDir(this.cfg.userGoalsDir)) {
+      map.set(g.id, g);
+    }
+    return [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  async buildDashboardState(opts: {
+    game?: GameId;
+    goalId?: string;
+    snapshot?: string;
+    includeUpstreamHealth?: boolean;
+  } = {}): Promise<CopilotDashboardState> {
+    const game: GameId = opts.game ?? 'poe1';
+    const goals = this.loadAllGoals();
+    const snapshot = await this.upstream.getCharacterSnapshot(game, opts.snapshot);
+    const activeGoal = selectGoalForCharacter(goals, game, snapshot.character.name, opts.goalId);
+    // Prefer poe-character-mcp's C-10 side table as Single Source of Truth; fall back to local cache
+    const upstreamSupplement = await this.upstream.getCharacterSupplement(
+      game,
+      snapshot.character.name,
+      snapshot.snapshotId
+    );
+    const pobSupplement = upstreamSupplement ?? this.pobSupplements.get(game, snapshot.character.name);
+
+    // Strictly bind PoB calculation to the CURRENT snapshotId exported by poe-character-mcp.
+    // NEVER silently substitute a hardcoded manual XML file from another date!
+    let pobCalc: PobCalcSnapshotSummary | null = null;
+    let treeScan: PobTreeScanCacheEntry | null = null;
+    const exportedXmlPath = await this.resolveSnapshotPobXml(game, snapshot.snapshotId, false, {
+      characterName: snapshot.character.name,
+      snapshotGeneratedAt: snapshot.generatedAt
+    });
+    if (exportedXmlPath) {
+      try {
+        pobCalc = await this.upstream.loadPobBuild({
+          game,
+          xmlPath: exportedXmlPath,
+          configInputs: pobSupplement?.configInputs,
+          customMods: pobSupplement?.customMods
+        });
+      } catch {
+        pobCalc = null;
+      }
+      if (pobCalc) {
+        try {
+          const defaultSort = defaultSortByFromGoalStrategy(activeGoal.strategy.survivalVsDps);
+          const xmlSig = extractXmlTreeSignature(exportedXmlPath) ?? `${snapshot.snapshotId}:${snapshot.passives.nodeCount ?? 0}`;
+          const trigger = this.treeScans.detectTrigger({
+            game,
+            characterName: snapshot.character.name,
+            characterLevel: snapshot.character.level,
+            treeSignature: xmlSig,
+            sortBy: defaultSort,
+            maxDist: 4
+          });
+          if (trigger) {
+            const scan = await this.upstream.scanPobTree({
+              game,
+              xmlPath: exportedXmlPath,
+              configInputs: pobSupplement?.configInputs,
+              customMods: pobSupplement?.customMods,
+              maxDist: 4,
+              sortBy: defaultSort,
+              topK: 10
+            });
+            treeScan = this.treeScans.save({
+              game,
+              characterName: snapshot.character.name,
+              snapshotId: snapshot.snapshotId,
+              characterLevel: snapshot.character.level,
+              previousLevel: trigger.previousLevel,
+              treeSignature: xmlSig,
+              sortBy: defaultSort,
+              maxDist: 4,
+              triggerReason: trigger.reason,
+              scan
+            });
+          } else {
+            const cached = this.treeScans.get(game, snapshot.character.name);
+            treeScan = cached ? { ...cached, triggerReason: 'cached' } : null;
+          }
+        } catch {
+          treeScan = this.treeScans.get(game, snapshot.character.name);
+        }
+      }
+    }
+
+    const report = diagnoseBuild(snapshot, activeGoal, pobCalc);
+    this.todos.ensureSeeded(activeGoal, snapshot.snapshotId, 'goal-seed');
+    const todos = this.todos.reverifyAgainstReport(report, false);
+    const wealth: WealthSummary | null = await this.upstream.getWealthSummary(game, snapshot.snapshotId);
+    const pinnedBenchmark: PinnedBenchmark | null = this.pinnedBenchmarks.get(game, snapshot.character.name);
+    const upstream =
+      opts.includeUpstreamHealth !== false
+        ? await this.upstream.getHealthSummary()
+        : {
+            characterMcp: { connected: true, poe1Latest: game === 'poe1' ? snapshot.snapshotId : null, poe2Latest: game === 'poe2' ? snapshot.snapshotId : null, error: null },
+            tradeMcp: {
+              connected: true,
+              poe1League: null,
+              poe2League: null,
+              sessionPresent: null,
+              rateLimit: this.upstream.marketQueue.getSnapshot(),
+              error: null
+            },
+            appraisalMcp: {
+              connected: true,
+              poe1Only: true as const,
+              snapshotId: null,
+              league: null,
+              itemCount: null,
+              error: null
+            }
+          };
+
+    const context: ActiveContext = {
+      game,
+      accountName: snapshot.accountName ?? null,
+      characterName: snapshot.character.name,
+      league: snapshot.character.league ?? activeGoal.league ?? null,
+      snapshotId: snapshot.snapshotId,
+      goalId: activeGoal.id,
+      pobXmlPath: pobCalc?.xmlPath ?? null,
+      acquisitionMode: game === 'poe1' ? 'poe1_session_or_bundle' : 'poe2_wegame_share'
+    };
+    this.activeContextByGame[game] = context;
+
+    const contextWarnings: ContextDriftWarning[] = [];
+    if (
+      activeGoal.characterName &&
+      activeGoal.characterName !== snapshot.character.name &&
+      !activeGoal.id.endsWith('-default')
+    ) {
+      contextWarnings.push({
+        code: 'GOAL_CHARACTER_MISMATCH',
+        mcp: 'poe-copilot',
+        severity: 'yellow',
+        message: `当前 Goal 绑定角色「${activeGoal.characterName}」，与实际快照角色「${snapshot.character.name}」不一致。`,
+        expected: snapshot.character.name,
+        actual: activeGoal.characterName
+      });
+    }
+    const tradeDefaultLeague = game === 'poe1' ? upstream.tradeMcp.poe1League : upstream.tradeMcp.poe2League;
+    if (upstream.tradeMcp.connected && context.league && tradeDefaultLeague && tradeDefaultLeague !== context.league) {
+      contextWarnings.push({
+        code: 'TRADE_LEAGUE_DRIFT',
+        mcp: 'poe-trade-mcp',
+        severity: 'yellow',
+        message: `poe-trade-mcp 默认赛季为「${tradeDefaultLeague}」，与当前角色所在「${context.league}」不同（Copilot 已在查价时强制透传角色赛季，但直接调 trade-mcp 时请留意）。`,
+        expected: context.league,
+        actual: tradeDefaultLeague
+      });
+    }
+    if (upstream.tradeMcp.connected && upstream.tradeMcp.sessionPresent === false) {
+      contextWarnings.push({
+        code: 'TRADE_SESSION_MISSING',
+        mcp: 'poe-trade-mcp',
+        severity: 'red',
+        message: 'poe-trade-mcp 未检测到有效登录凭证（POESESSID），市集搜索与估价可能受限或失败。'
+      });
+    }
+    if (game === 'poe1' && upstream.appraisalMcp.connected) {
+      if (upstream.appraisalMcp.snapshotId && upstream.appraisalMcp.snapshotId !== snapshot.snapshotId) {
+        contextWarnings.push({
+          code: 'APPRAISAL_SNAPSHOT_DRIFT',
+          mcp: 'poe-appraisal-mcp',
+          severity: 'yellow',
+          message: `poe_appraisal 当前读取快照「${upstream.appraisalMcp.snapshotId}」，与主视图快照「${snapshot.snapshotId}」不一致。`,
+          expected: snapshot.snapshotId,
+          actual: upstream.appraisalMcp.snapshotId
+        });
+      }
+      if (context.league && upstream.appraisalMcp.league && upstream.appraisalMcp.league !== context.league) {
+        contextWarnings.push({
+          code: 'APPRAISAL_LEAGUE_DRIFT',
+          mcp: 'poe-appraisal-mcp',
+          severity: 'red',
+          message: `poe_appraisal 估价赛季「${upstream.appraisalMcp.league}」与当前角色赛季「${context.league}」不一致，可能导致跨区误估！`,
+          expected: context.league,
+          actual: upstream.appraisalMcp.league
+        });
+      }
+    }
+
+    return {
+      game,
+      context,
+      contextWarnings,
+      availableGoals: goals.map((g) => ({
+        id: g.id,
+        game: g.game,
+        title: g.title,
+        characterName: g.characterName
+      })),
+      activeGoal,
+      snapshot,
+      report,
+      todos,
+      annotations: this.annotations.getAllMap(game),
+      pobSupplement,
+      treeScan,
+      wealth,
+      pinnedBenchmark,
+      upstream
+    };
+  }
+
+  async loadStashLayout(opts: {
+    game?: GameId;
+    snapshot?: string;
+    tab?: string | number;
+    includeEmpty?: boolean;
+  } = {}): Promise<StashLayoutPayload> {
+    const game: GameId = opts.game ?? 'poe1';
+    const layout = await this.upstream.getStashLayout(opts);
+    const annMap = this.annotations.getAllMap(game);
+
+    const attach = (item: StashLayoutItem): StashLayoutItem => ({
+      ...item,
+      annotation: annMap[item.itemKey] ?? null
+    });
+
+    if (layout.activeTab) {
+      layout.activeTab.items = layout.activeTab.items.map(attach);
+    }
+    layout.inventory.items = layout.inventory.items.map(attach);
+    layout.equipment = layout.equipment.map(attach);
+    layout.annotations = annMap;
+
+    const annotatedCounts = { high_price: 0, useful: 0, useless: 0 };
+    for (const ann of Object.values(annMap)) {
+      if (ann.status === 'high_price') annotatedCounts.high_price += 1;
+      else if (ann.status === 'useful') annotatedCounts.useful += 1;
+      else if (ann.status === 'useless') annotatedCounts.useless += 1;
+    }
+    layout.counts.annotated = annotatedCounts;
+    return layout;
+  }
+
+  readUiHtml(): string {
+    if (fs.existsSync(this.cfg.uiHtmlPath)) {
+      return fs.readFileSync(this.cfg.uiHtmlPath, 'utf8');
+    }
+    return `<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8" /><title>PoE Copilot</title></head>
+<body style="font-family:system-ui,sans-serif;padding:24px;background:#111;color:#eee;">
+  <h2>PoE Copilot UI 尚未构建</h2>
+  <p>请运行 <code>pnpm build:ui</code> 生成单文件包：<code>${this.cfg.uiHtmlPath}</code></p>
+</body>
+</html>`;
+  }
+}
+
+export function summarizeDashboardForModel(state: CopilotDashboardState): string {
+  const { report, snapshot, todos } = state;
+  const openTodos = todos.filter((t) => t.status === 'open').length;
+  const topGaps = report.gaps
+    .filter((g) => g.severity !== 'green')
+    .slice(0, 6)
+    .map((g) => `- [${g.severity.toUpperCase()}] ${g.title}：${g.suggestedAction}`)
+    .join('\n');
+
+  const resLine = report.resistances
+    .map((r) => `${r.label} ${r.current}/${r.cap}%${r.delta < 0 ? ` (${r.delta}%)` : ''}`)
+    .join(' | ');
+
+  let treeSection: string | null = null;
+  if (state.treeScan?.scan) {
+    const ts = state.treeScan;
+    const triggerTag =
+      ts.triggerReason === 'level_up'
+        ? `升级触发 Lv${ts.previousLevel ?? '?'}→Lv${ts.characterLevel}`
+        : ts.triggerReason === 'tree_changed'
+          ? '天赋变动自动重扫'
+          : ts.triggerReason === 'initial'
+            ? '首次扫描'
+            : '已缓存';
+    const topAdd = ts.scan.topAddNodes
+      .slice(0, 3)
+      .map(
+        (n) =>
+          `- +【${n.nameCn}】(${n.points}点 | ${n.path.map((p) => p.nameCn).join('→')})：ΔEHP ${n.delta.totalEhp >= 0 ? '+' : ''}${n.delta.totalEhp} (${n.delta.totalEhpPct != null ? `${n.delta.totalEhpPct >= 0 ? '+' : ''}${n.delta.totalEhpPct}%` : '0%'}) | ΔDPS ${n.delta.primaryDpsPct != null ? `${n.delta.primaryDpsPct >= 0 ? '+' : ''}${n.delta.primaryDpsPct}%` : '0%'} | Δ物承伤 ${n.delta.physMaxHit >= 0 ? '+' : ''}${n.delta.physMaxHit}`
+      )
+      .join('\n');
+    const stubs = ts.scan.lowValueAllocated
+      .filter((r) => r.isDeadEndStub && !r.breaksAttrReq && !r.breaksResCap)
+      .slice(0, 3)
+      .map((r) => `- 可安全退 ${r.refundPoints} 点：${r.nodes.map((x) => x.nameCn).join(' + ')}`)
+      .join('\n');
+    treeSection = [
+      `\n## 天赋路线建议（PoB 实算 · 官方简中 · ${triggerTag}）`,
+      topAdd || null,
+      stubs || null
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  let supplementSection: string | null = null;
+  if (state.pobSupplement) {
+    const sup = state.pobSupplement;
+    const specList = (sup.entities?.spectres ?? []).map((s) => s.name || s.id);
+    const agList = (sup.entities?.animateGuardian ?? []).map((a) => `${a.slot}: ${a.name || '自定义'}`);
+    const wickList = (sup.entities?.graftOrMerc ?? []).map((g) =>
+      typeof g === 'string'
+        ? g
+        : `[${g.slot}] ${g.name}${g.modSummary ? `: ${g.modSummary}` : ''}`
+    );
+    const lines = [
+      specList.length ? `- 灵体 (${specList.length})：${specList.join('、')}` : null,
+      agList.length ? `- 幻化守卫 (${agList.length})：${agList.join(' ｜ ')}` : null,
+      wickList.length ? `- 柳条人/脏器 (${wickList.length})：${wickList.join(' ； ')}` : null,
+      sup.customMods.length ? `- PoB 自定义词缀：${sup.customMods.length} 条` : null
+    ].filter(Boolean);
+    if (lines.length > 0) {
+      supplementSection = `\n## 角色扩展配置（character-mcp 侧表实读）\n${lines.join('\n')}`;
+    }
+  }
+
+  let wealthLine: string | null = null;
+  if (state.wealth) {
+    const u = state.wealth.liquidUnbound;
+    const b = state.wealth.accountBound;
+    const extras: string[] = [];
+    if (u.exalted) extras.push(`${u.exalted}崇高`);
+    if (u.annul) extras.push(`${u.annul}剥离`);
+    if (u.prismaticCatalyst) extras.push(`${u.prismaticCatalyst}棱光`);
+    const boundStr = b.divine || b.chaos ? `（另有账号绑定 ${b.divine}D + ${b.chaos}C 不可交易）` : '';
+    const fbNote = state.wealth.fallbackUsed ? ` [仓库快照 ${state.wealth.snapshotId}]` : '';
+    wealthLine = `- 流动身家（非绑定可交易）：**${u.divine}D + ${u.chaos}C**${extras.length ? ` | ${extras.join(' / ')}` : ''}${boundStr}${fbNote}`;
+  }
+
+  let pinnedLine: string | null = null;
+  if (state.pinnedBenchmark) {
+    const pb = state.pinnedBenchmark;
+    pinnedLine = `- 锁定主参考路线：**${pb.benchmarkTitle}**${pb.itemSetTitle ? ` · 阶段「${pb.itemSetTitle}」` : ''}${pb.reason ? `（理由：${pb.reason}）` : ''}`;
+  }
+
+  return [
+    `# PoE Build Copilot (${state.game.toUpperCase()}) — ${snapshot.character.name} Lv${snapshot.character.level} ${snapshot.character.className}`,
+    `- 快照：\`${snapshot.snapshotId}\` | 目标：${report.goalTitle} (\`${report.goalId}\`)`,
+    wealthLine,
+    pinnedLine,
+    `- 诊断汇总：🔴 ${report.summary.red} 项严重 | 🟡 ${report.summary.yellow} 项优化 | 🟢 ${report.summary.green} 项达标 | 待办未完成：${openTodos}`,
+    resLine ? `- 抗性：${resLine}` : null,
+    supplementSection,
+    topGaps ? `\n## 关键缺口\n${topGaps}` : '\n当前硬规则无红/黄灯缺口。',
+    treeSection
+  ]
+    .filter(Boolean)
+    .join('\n');
+}

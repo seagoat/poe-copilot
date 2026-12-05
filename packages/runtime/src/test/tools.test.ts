@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CopilotRuntime, defineCopilotTools, loadServerConfig, type ToolRegistrar } from '../index.js';
+
+interface Collected {
+  name: string;
+  definition: { title?: string; description?: string; inputSchema?: Record<string, unknown> };
+  handler: (args: any) => unknown;
+}
+
+/**
+ * The tool table is the contract every host shares (MCP stdio, DSH bridge).
+ * This test pins its shape so a host can rely on names and handlers existing.
+ */
+function collectTools(): Map<string, Collected> {
+  const runtime = new CopilotRuntime(loadServerConfig([]));
+  const tools = new Map<string, Collected>();
+  const registrar: ToolRegistrar = {
+    registerTool(name, definition, handler) {
+      assert.equal(tools.has(name), false, `duplicate tool name: ${name}`);
+      tools.set(name, { name, definition, handler });
+      return undefined;
+    }
+  };
+  defineCopilotTools(registrar, runtime);
+  return tools;
+}
+
+test('tool table registers every copilot tool exactly once', () => {
+  const tools = collectTools();
+  assert.equal(tools.size, 54, `expected 54 tools, got ${tools.size}`);
+
+  for (const [name, tool] of tools) {
+    assert.ok(tool.definition.description, `${name} has no description`);
+    assert.equal(typeof tool.handler, 'function', `${name} has no handler`);
+  }
+});
+
+test('tool table keeps the entrypoints each host depends on', () => {
+  const tools = collectTools();
+  const required = [
+    'open_copilot',
+    'diagnose_build',
+    'refresh_snapshot',
+    'list_goals',
+    'manage_todo',
+    'search_trade',
+    'appraise_item',
+    'app_get_pob_catalog',
+    'app_load_state',
+    'app_benchmark_list',
+    'pob_diff_item'
+  ];
+  for (const name of required) {
+    assert.ok(tools.has(name), `missing tool: ${name}`);
+  }
+});
