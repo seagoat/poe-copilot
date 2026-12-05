@@ -56,6 +56,10 @@ The panel polls `GET /poe/api/stamp` (15 s) and reloads the dashboard whenever a
 harness touched the shared files — the agent's own `poe_manage_todo` writes show up
 without a manual refresh.
 
+The active panel is shared too (`ui-state.json`): switch to 交易 in Antigravity, open the
+DSH tab, and it resumes there. Merge-on-write, read-on-mount, debounced — never a live
+mirror, so the two harnesses cannot fight over focus.
+
 ## Panel → conversation
 
 Two directions, both host-side:

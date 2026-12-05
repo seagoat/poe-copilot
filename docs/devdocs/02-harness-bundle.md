@@ -102,10 +102,34 @@ conversation slot 的标准 prop，且 `conversation.composer.dock` 渲染时传
 
 反向（对话 → 面板）走 `/poe/api/stamp` 轮询，见下。
 
-## 布局同步（暂缓，用户先做 P4-2）
+## 布局同步（最小版已落地）
 
-一份 `ui-state.json` 放共享 `.data`，两边 mount 时读、变化时 debounce 写；
-建议只同步页签选择 / 当前 goal / 显示偏好，不同步滚动位置、草稿、面板宽度。
+`ui-state.json` 放共享 dataDir，两个 harness 各读写同一份：
+
+| 端 | 通道 |
+| --- | --- |
+| DSH | `GET/PUT /poe/api/ui-state` |
+| Antigravity | `app_ui_state_get` / `app_ui_state_put`（工具表 54 → 56） |
+
+语义：**merge 写**（只写变化的键）、**mount 时读**、**800ms debounce 写**；不做实时镜像，
+所以两个窗口不会互相抢焦点。当前同步 `activeTab`（6 个页签之一），子视图/偏好按需加键即可。
+
+设计约束（`packages/core/src/ui-state.ts`）：
+
+- 值必须可 JSON 序列化——`undefined` / 函数 / `NaN` 在写入时被丢弃，而不是让整次写失败；
+- 整个文件超过 64 KB 直接拒绝写，避免别的 harness 读到一半的垃圾；
+- 写入走同一个 `FileLock`，与 todos 共用一套跨进程互斥。
+
+实测（本机，双向都验过）：
+
+```
+DSH PUT {activeTab:"trade"}            → ui-state.json 写入 source:"dsh"
+Antigravity 侧 app_ui_state_get        → {"activeTab":"trade"}  source=dsh
+Antigravity 侧 app_ui_state_put(layout)→ 文件 source:"antigravity"
+DSH GET                                → {"activeTab":"layout"} source=antigravity
+```
+
+未同步（刻意）：滚动位置、输入框草稿、面板宽度/是否浮动（宿主所有，两边语义不同）。
 
 ## 还没做
 

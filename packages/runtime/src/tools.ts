@@ -2177,4 +2177,52 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       }
     }
   );
+
+  // Cross-harness UI state (panel selection / preferences). Kept out of the
+  // agent-facing table: only the panel transports read or write it.
+  registrar.registerTool(
+    'app_ui_state_get',
+    {
+      title: 'Read shared UI state',
+      description:
+        'Read the UI state both harnesses share (active panel, sub-view, display preferences).',
+      inputSchema: {},
+      _meta: APP_ONLY_META
+    },
+    async () => {
+      try {
+        const state = runtime.uiState.read();
+        return okResult(JSON.stringify(state.ui ?? {}), { ...state });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_ui_state_put',
+    {
+      title: 'Write shared UI state',
+      description:
+        'Merge a partial UI state into the file both harnesses read, so the other one resumes where this one stopped.',
+      inputSchema: {
+        patch: z
+          .record(z.unknown())
+          .describe('JSON object of UI keys to merge; a key set to null removes nothing, omit keys to leave them'),
+        source: z.string().optional().describe('Which harness wrote this: antigravity | dsh')
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const next = runtime.uiState.patch(
+          (args.patch ?? {}) as Record<string, unknown>,
+          args.source ?? 'antigravity'
+        );
+        return okResult('ok', { ...next });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
 }

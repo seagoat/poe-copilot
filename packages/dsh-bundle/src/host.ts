@@ -518,6 +518,41 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
   ctx.effect(() =>
     ctx.webServer.register({
       kind: 'exact',
+      path: '/poe/api/ui-state',
+      handler: async (req: IncomingMessage, res: ServerResponse) => {
+        if (!originAllowed(req)) {
+          writeJson(res, 403, { ok: false, error: 'origin' });
+          return;
+        }
+        if (req.method === 'GET') {
+          writeJson(res, 200, { ok: true, ...runtime.uiState.read() });
+          return;
+        }
+        if (req.method !== 'PUT' && req.method !== 'POST') {
+          writeJson(res, 405, { ok: false, error: 'GET/PUT only' });
+          return;
+        }
+        try {
+          const parsed = JSON.parse(await readBody(req)) as { patch?: unknown };
+          const patch =
+            parsed.patch && typeof parsed.patch === 'object'
+              ? (parsed.patch as Record<string, unknown>)
+              : {};
+          const next = runtime.uiState.patch(patch, 'dsh');
+          writeJson(res, 200, { ok: true, ...next });
+        } catch (error) {
+          writeJson(res, 400, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error)
+          });
+        }
+      }
+    })
+  );
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
       path: '/poe/api/info',
       handler: (_req: IncomingMessage, res: ServerResponse) => {
         writeJson(res, 200, {

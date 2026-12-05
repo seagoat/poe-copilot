@@ -17,6 +17,7 @@ import {
   selectGoalForCharacter,
   TodoStore,
   TreeScanStore,
+  UiStateStore,
   type ActiveContext,
   type AppraisalResult,
   type BuildGoalSpec,
@@ -84,6 +85,8 @@ export class CopilotRuntime {
   readonly pobSupplements: PobSupplementStore;
   readonly treeScans: TreeScanStore;
   readonly pinnedBenchmarks: PinnedBenchmarkStore;
+  /** Cross-harness UI state (active panel, preferences) kept in the shared data dir. */
+  readonly uiState: UiStateStore;
   readonly appraisalJobs = new Map<string, AppraisalJobRecord>();
   readonly refreshJobs = new Map<string, RefreshJobRecord>();
   readonly pobExportJobs = new Map<string, PobExportJobRecord>();
@@ -97,6 +100,7 @@ export class CopilotRuntime {
     this.pobSupplements = new PobSupplementStore(cfg.dataDir);
     this.treeScans = new TreeScanStore(cfg.dataDir);
     this.pinnedBenchmarks = new PinnedBenchmarkStore(cfg.dataDir);
+    this.uiState = new UiStateStore(cfg.dataDir);
   }
 
   startAppraisalJob(params: {

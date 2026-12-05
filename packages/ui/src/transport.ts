@@ -35,6 +35,9 @@ export interface CopilotTransport {
   clearModelContext?(): Promise<void>;
   /** Optional: tells the view that another harness changed the shared state. */
   stamp?(): Promise<CopilotStamp>;
+  /** Optional: cross-harness UI state (active panel, preferences). */
+  loadUiState?(): Promise<{ ui?: Record<string, unknown> } | null>;
+  saveUiState?(patch: Record<string, unknown>): Promise<void>;
   onToolInput(cb: () => void): void;
   onToolResult(cb: (raw: unknown) => void): void;
   onToolCancelled(cb: () => void): void;
@@ -85,6 +88,19 @@ export function createAntigravityTransport(): CopilotTransport {
     },
     async clearModelContext() {
       await app.updateModelContext({ content: [] });
+    },
+    async loadUiState() {
+      const raw = (await app.callServerTool({
+        name: 'app_ui_state_get',
+        arguments: {}
+      })) as { structuredContent?: { ui?: Record<string, unknown> } } | null;
+      return raw?.structuredContent ?? null;
+    },
+    async saveUiState(patch) {
+      await app.callServerTool({
+        name: 'app_ui_state_put',
+        arguments: { patch, source: 'antigravity' }
+      });
     },
     onToolInput(cb) {
       onInput = cb;
@@ -186,6 +202,19 @@ export function createDshTransport(): CopilotTransport {
     },
     async updateModelContext(text) {
       await injectIntoConversation('context', text);
+    },
+    async loadUiState() {
+      const res = await fetch(`${apiBase}/ui-state`, { headers: { accept: 'application/json' } });
+      if (!res.ok) return null;
+      return (await res.json()) as { ui?: Record<string, unknown> };
+    },
+    async saveUiState(patch) {
+      const res = await fetch(`${apiBase}/ui-state`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ patch })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
     },
     onToolInput() {
       // No host-driven tool lifecycle on a plain page.

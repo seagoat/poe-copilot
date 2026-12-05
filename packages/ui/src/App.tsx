@@ -26,6 +26,8 @@ import { PobWorkbench } from './PobWorkbench';
 
 type TabKey = 'diagnostics' | 'layout' | 'todos' | 'gear' | 'trade' | 'benchmark';
 
+const TAB_KEYS: TabKey[] = ['diagnostics', 'layout', 'todos', 'gear', 'trade', 'benchmark'];
+
 function extractStructured<T>(result: { structuredContent?: unknown; content?: Array<{ type?: string; text?: string }>; isError?: boolean } | null | undefined): { ok: boolean; data?: T; errorText?: string } {
   if (!result) return { ok: false, errorText: '空响应' };
   const text = Array.isArray(result.content)
@@ -59,6 +61,8 @@ function isDashboardState(val: unknown): val is CopilotDashboardState {
 
 export function AppView() {
   const transportRef = useRef<CopilotTransport | null>(null);
+  /** Set once the saved UI state has been applied, so restoring never writes back first. */
+  const uiSaveReady = useRef(false);
   const [connected, setConnected] = useState(false);
   const [caps, setCaps] = useState<CopilotHostCapabilities | null>(null);
   const [transportKind, setTransportKind] = useState<CopilotTransport['kind'] | null>(null);
@@ -192,6 +196,17 @@ export function AppView() {
         setConnected(true);
         setCaps(hostCaps);
         setTransportKind(transport.kind);
+        // Resume the panel the other harness left off on (shared ui-state.json).
+        try {
+          const saved = await transport.loadUiState?.();
+          const restored = saved?.ui?.activeTab;
+          if (typeof restored === 'string' && TAB_KEYS.includes(restored as TabKey)) {
+            setTab(restored as TabKey);
+          }
+        } catch {
+          // UI state is a convenience; never block the panel on it.
+        }
+        uiSaveReady.current = true;
       } catch (err) {
         setErrorMsg(
           `无法连接 ${transport.kind === 'dsh' ? 'DSH' : 'Antigravity'} 宿主：${err instanceof Error ? err.message : String(err)}`
@@ -200,6 +215,17 @@ export function AppView() {
       }
     })();
   }, []);
+
+  // Persist the active panel so the other harness opens on the same page.
+  useEffect(() => {
+    if (!connected || !uiSaveReady.current) return;
+    const transport = transportRef.current;
+    if (!transport?.saveUiState) return;
+    const timer = window.setTimeout(() => {
+      void transport.saveUiState?.({ activeTab: tab });
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [tab, connected]);
 
   // Fallback load if connected on a surface without initial ontoolresult
   useEffect(() => {
