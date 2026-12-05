@@ -8,3 +8,4 @@ Thumbs.db
 .env.local
 session.txt
 share_code.txt
+packages/dsh-bundle/lib/

@@ -1,0 +1,19 @@
+# Mounts the PoE Copilot bundle: one native right-sidebar tab plus the
+# /poe/api routes that drive it. The runtime is bundled into lib/host.js, so
+# this row needs no npm dependency beyond the DSH installation itself.
+#
+# dataDir is deliberately the same directory the Antigravity plugin uses, so
+# TODOs, custom goals and annotations are one shared journal between the two
+# harnesses (last write wins; both sides write atomically).
+- insert:
+    - id: poe-copilot
+      name: '@local/poe-copilot-dsh'
+      config:
+        dataDir: 'E:/worksrc/poe-copilot/.data'
+        goalsDir: 'E:/worksrc/poe-copilot/goals'
+        uiHtml: 'E:/worksrc/poe-copilot/packages/ui/dist/index.html'
+        characterMcp: 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/index.mjs'
+        tradeMcp: 'E:/worksrc/poe-trade-mcp/src/index.mjs'
+        appraisalMcp: 'E:/worksrc/poe-trade-mcp/appraisal/index.mjs'
+        pobCalcMcp: 'E:/worksrc/pob-calc-mcp/dist/index.js'
+        ninjaMcp: 'E:/worksrc/poe-ninja-mcp/dist/index.js'

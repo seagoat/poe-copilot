@@ -1,0 +1,153 @@
+import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiHostContext } from '@modelcontextprotocol/ext-apps';
+
+/**
+ * The one seam between the copilot views and the harness they run in.
+ *
+ * Everything above this file is host-agnostic React; everything below is
+ * one harness's wire.  The Antigravity harness speaks the MCP App protocol
+ * (`@modelcontextprotocol/ext-apps`, `aux_pane`); the DSH harness speaks HTTP
+ * to its own bundle route.  Views never import a host SDK.
+ */
+export interface CopilotHostCapabilities {
+  /** host lets the view call server tools directly */
+  serverTools: boolean;
+  /** host lets the view push a user message into the conversation */
+  message: boolean;
+  /** host lets the view attach context to the model prompt */
+  updateModelContext: boolean;
+}
+
+export interface CopilotTransport {
+  readonly kind: 'antigravity' | 'dsh';
+  connect(): Promise<CopilotHostCapabilities>;
+  /** Raw tool result; protocol-level unwrapping stays in the view layer. */
+  callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
+  sendMessage?(text: string): Promise<void>;
+  updateModelContext?(text: string): Promise<void>;
+  clearModelContext?(): Promise<void>;
+  onToolInput(cb: () => void): void;
+  onToolResult(cb: (raw: unknown) => void): void;
+  onToolCancelled(cb: () => void): void;
+}
+
+function applyHostContext(ctx: McpUiHostContext | null | undefined): void {
+  if (!ctx) return;
+  if (ctx.theme) applyDocumentTheme(ctx.theme);
+  if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+}
+
+export function createAntigravityTransport(): CopilotTransport {
+  const app = new App({ name: 'PoE Copilot', version: '0.1.0' }, {});
+
+  let onInput: (() => void) | null = null;
+  let onResult: ((raw: unknown) => void) | null = null;
+  let onCancelled: (() => void) | null = null;
+
+  // Handlers must be registered before connect() so no host notification is missed.
+  app.ontoolinput = () => onInput?.();
+  app.ontoolresult = (result) => onResult?.(result);
+  app.ontoolcancelled = () => onCancelled?.();
+  app.onhostcontextchanged = (ctx) => applyHostContext(ctx);
+
+  const caps: CopilotHostCapabilities = {
+    serverTools: false,
+    message: false,
+    updateModelContext: false
+  };
+
+  return {
+    kind: 'antigravity',
+    async connect() {
+      await app.connect();
+      const hostCaps = app.getHostCapabilities();
+      caps.serverTools = Boolean(hostCaps?.serverTools);
+      caps.message = Boolean(hostCaps?.message);
+      caps.updateModelContext = Boolean(hostCaps?.updateModelContext);
+      applyHostContext(app.getHostContext() ?? null);
+      return caps;
+    },
+    callTool: (name, args) => app.callServerTool({ name, arguments: args }),
+    async sendMessage(text) {
+      await app.sendMessage({ role: 'user', content: [{ type: 'text', text }] });
+    },
+    async updateModelContext(text) {
+      await app.updateModelContext({ content: [{ type: 'text', text }] });
+    },
+    async clearModelContext() {
+      await app.updateModelContext({ content: [] });
+    },
+    onToolInput(cb) {
+      onInput = cb;
+    },
+    onToolResult(cb) {
+      onResult = cb;
+    },
+    onToolCancelled(cb) {
+      onCancelled = cb;
+    }
+  };
+}
+
+/**
+ * DSH harness: the page is served by the bundle's own Host routes
+ * (`GET /poe/app`), and tools execute through `POST /poe/api/call` against the
+ * shared runtime. No host SDK, no postMessage bridge.
+ */
+export function createDshTransport(): CopilotTransport {
+  const apiBase =
+    (globalThis as { __POE_COPILOT_API__?: string }).__POE_COPILOT_API__ ?? '/poe/api';
+
+  return {
+    kind: 'dsh',
+    async connect() {
+      // A plain HTTP page needs no handshake; capability probing is a fetch.
+      const caps: CopilotHostCapabilities = {
+        serverTools: true,
+        message: false,
+        updateModelContext: false
+      };
+      try {
+        const res = await fetch(`${apiBase}/tools`, { headers: { accept: 'application/json' } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      } catch (error) {
+        throw new Error(
+          `无法连接 DSH 宿主路由 ${apiBase}（${error instanceof Error ? error.message : String(error)}）`
+        );
+      }
+      return caps;
+    },
+    async callTool(name, args) {
+      const res = await fetch(`${apiBase}/call`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name, args })
+      });
+      const text = await res.text();
+      let parsed: unknown = null;
+      try {
+        parsed = text ? JSON.parse(text) : null;
+      } catch {
+        throw new Error(`工具 ${name} 返回了非 JSON 响应（HTTP ${res.status}）`);
+      }
+      if (!res.ok && parsed === null) {
+        throw new Error(`工具 ${name} 失败：HTTP ${res.status}`);
+      }
+      return parsed;
+    },
+    onToolInput() {
+      // No host-driven tool lifecycle on a plain page.
+    },
+    onToolResult() {
+      // Results arrive as tool-call responses, not host notifications.
+    },
+    onToolCancelled() {
+      // Nothing to cancel: HTTP requests abort with the page.
+    }
+  };
+}
+
+/** Pick a transport for the page we were loaded into. */
+export function createTransport(): CopilotTransport {
+  const requested = (globalThis as { __POE_COPILOT_HOST__?: string }).__POE_COPILOT_HOST__;
+  return requested === 'dsh' ? createDshTransport() : createAntigravityTransport();
+}

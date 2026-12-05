@@ -1,10 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  App,
-  applyDocumentTheme,
-  applyHostStyleVariables,
-  type McpUiHostCapabilities
-} from '@modelcontextprotocol/ext-apps';
+import { createTransport, type CopilotHostCapabilities, type CopilotTransport } from './transport';
 import type {
   AppraisalCandidate,
   AppraisalResult,
@@ -63,9 +58,9 @@ function isDashboardState(val: unknown): val is CopilotDashboardState {
 }
 
 export function AppView() {
-  const appRef = useRef<App | null>(null);
+  const transportRef = useRef<CopilotTransport | null>(null);
   const [connected, setConnected] = useState(false);
-  const [caps, setCaps] = useState<McpUiHostCapabilities | null>(null);
+  const [caps, setCaps] = useState<CopilotHostCapabilities | null>(null);
   const [state, setState] = useState<CopilotDashboardState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
@@ -121,9 +116,9 @@ export function AppView() {
 
   const callServer = useCallback(
     async <T,>(name: string, args: Record<string, unknown> = {}): Promise<T> => {
-      const app = appRef.current;
-      if (!app) throw new Error('MCP App 尚未连接宿主');
-      const raw = await app.callServerTool({ name, arguments: args });
+      const transport = transportRef.current;
+      if (!transport) throw new Error('尚未连接宿主');
+      const raw = await transport.callTool(name, args);
       const parsed = extractStructured<T>(raw as Parameters<typeof extractStructured>[0]);
       if (!parsed.ok || parsed.data === undefined) {
         throw new Error(parsed.errorText || `调用 ${name} 失败`);
@@ -157,15 +152,15 @@ export function AppView() {
   );
 
   useEffect(() => {
-    const app = new App({ name: 'PoE Copilot', version: '0.1.0' }, {});
-    appRef.current = app;
+    const transport = createTransport();
+    transportRef.current = transport;
 
-    // Register ALL handlers BEFORE app.connect() so no host notification is missed
-    app.ontoolinput = () => {
+    // Register ALL handlers BEFORE connect() so no host notification is missed
+    transport.onToolInput(() => {
       setLoading(true);
-    };
+    });
 
-    app.ontoolresult = (result) => {
+    transport.onToolResult((result) => {
       const parsed = extractStructured<Record<string, unknown>>(
         result as Parameters<typeof extractStructured>[0]
       );
@@ -183,29 +178,22 @@ export function AppView() {
         setErrorMsg(parsed.errorText);
       }
       setLoading(false);
-    };
+    });
 
-    app.ontoolcancelled = () => {
+    transport.onToolCancelled(() => {
       setLoading(false);
       setBusyLabel(null);
-    };
-
-    app.onhostcontextchanged = (ctx) => {
-      if (ctx.theme) applyDocumentTheme(ctx.theme);
-      if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
-    };
+    });
 
     (async () => {
       try {
-        await app.connect();
+        const hostCaps = await transport.connect();
         setConnected(true);
-        const hostCaps = app.getHostCapabilities() ?? null;
         setCaps(hostCaps);
-        const ctx = app.getHostContext();
-        if (ctx?.theme) applyDocumentTheme(ctx.theme);
-        if (ctx?.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
       } catch (err) {
-        setErrorMsg(`无法连接 Antigravity 宿主：${err instanceof Error ? err.message : String(err)}`);
+        setErrorMsg(
+          `无法连接 ${transport.kind === 'dsh' ? 'DSH' : 'Antigravity'} 宿主：${err instanceof Error ? err.message : String(err)}`
+        );
         setLoading(false);
       }
     })();
@@ -224,13 +212,10 @@ export function AppView() {
 
   const sendChatPrompt = useCallback(
     async (text: string) => {
-      const app = appRef.current;
-      if (!app || !canMessage) return;
+      const transport = transportRef.current;
+      if (!transport?.sendMessage || !canMessage) return;
       try {
-        await app.sendMessage({
-          role: 'user',
-          content: [{ type: 'text', text }]
-        });
+        await transport.sendMessage(text);
         showToast('已发送至对话');
       } catch (err) {
         setErrorMsg(`发送对话失败：${err instanceof Error ? err.message : String(err)}`);
@@ -241,12 +226,10 @@ export function AppView() {
 
   const attachContext = useCallback(
     async (label: string, text: string) => {
-      const app = appRef.current;
-      if (!app || !canUpdateContext) return;
+      const transport = transportRef.current;
+      if (!transport?.updateModelContext || !canUpdateContext) return;
       try {
-        await app.updateModelContext({
-          content: [{ type: 'text', text }]
-        });
+        await transport.updateModelContext(text);
         setContextAttached(label);
         showToast(`已挂入上下文：${label}`);
       } catch (err) {
@@ -257,9 +240,9 @@ export function AppView() {
   );
 
   const clearContext = useCallback(async () => {
-    const app = appRef.current;
-    if (!app || !canUpdateContext) return;
-    await app.updateModelContext({ content: [] });
+    const transport = transportRef.current;
+    if (!transport?.clearModelContext || !canUpdateContext) return;
+    await transport.clearModelContext();
     setContextAttached(null);
     showToast('已清空挂起上下文');
   }, [canUpdateContext, showToast]);

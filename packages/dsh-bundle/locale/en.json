@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "PoE Build Copilot",
+    "description": "PoE1 + PoE2 build copilot in the right sidebar: live character diagnostics, TODOs, 1:1 stash layout, item appraisal and real PoB ΔDPS/ΔEHP.",
+    "detail": "docs/DETAIL.md"
+  }
+}
