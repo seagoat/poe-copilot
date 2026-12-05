@@ -2,14 +2,15 @@
 # /poe/api routes that drive it. The runtime is bundled into lib/host.js, so
 # this row needs no npm dependency beyond the DSH installation itself.
 #
-# dataDir is deliberately the same directory the Antigravity plugin uses, so
-# TODOs, custom goals and annotations are one shared journal between the two
-# harnesses (last write wins; both sides write atomically).
+# dataDir is deliberately the directory the running Antigravity plugin uses
+# (its `${PLUGIN_DATA}`), so TODOs, annotations, PoB supplements, tree scans,
+# custom goals and pinned benchmarks are ONE journal shared by both harnesses.
+# repo .data only ever holds selftest/smoke leftovers.
 - insert:
     - id: poe-copilot
       name: '@local/poe-copilot-dsh'
       config:
-        dataDir: 'E:/worksrc/poe-copilot/.data'
+        dataDir: 'C:/Users/Brian/.gemini/antigravity/plugin_data/poe-copilot'
         goalsDir: 'E:/worksrc/poe-copilot/goals'
         uiHtml: 'E:/worksrc/poe-copilot/packages/ui/dist/index.html'
         characterMcp: 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/index.mjs'

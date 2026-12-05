@@ -43,10 +43,14 @@ the meta-tool; nothing blocks the agent's turn on a socket.
 
 ## Cross-harness handoff
 
-`config.dataDir` points at the same directory the Antigravity plugin uses, so TODOs,
-custom goals and item annotations are one journal across both harnesses: pin a
-decision in one, pick it up in the other. Writes are atomic (`tmp` + rename) behind a
-`.lock` file, so two harnesses writing at the same moment no longer lose an update.
+`config.dataDir` points at **the directory the running Antigravity plugin uses**
+(`~/.gemini/antigravity/plugin_data/poe-copilot`), so TODOs, item annotations, PoB
+supplements, tree scans, custom goals and pinned benchmarks are one journal across both
+harnesses: pin a decision in one, pick it up in the other. The repository's `.data`
+directory only ever holds selftest/smoke leftovers.
+
+Writes are atomic (`tmp` + rename) behind a `.lock` file, so two harnesses writing at
+the same moment no longer lose an update.
 
 The panel polls `GET /poe/api/stamp` (15 s) and reloads the dashboard whenever another
 harness touched the shared files — the agent's own `poe_manage_todo` writes show up

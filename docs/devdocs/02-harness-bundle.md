@@ -38,12 +38,21 @@ iframe 是刻意选择：一份 React 树同时服务两个 harness，代价是�
 theme token / locale（用 `window.__POE_COPILOT_HOST__` 注入 + 自带深色样式兜住）。
 要彻底原生，后续可以只把视图换成 DSH primitives，transport 与工具表不动。
 
-## 共用状态
+## 共用状态（真实路径）
 
-`config.dataDir` 与 Antigravity 的 `PLUGIN_DATA` 指向同一处（默认 `E:/worksrc/poe-copilot/.data`）。
-TODO / 自定义 goal / 物品标注因此是一份日志，两边接力决策。
-`TodoStore` 是 read-modify-write + 原子 rename，两个进程同一毫秒写会丢一次更新（人类速度下可忽略；
-要严格则需要 lockfile，见 P4）。
+**Antigravity 的数据在 `~/.gemini/antigravity/plugin_data/poe-copilot`**（它启动参数是
+`--data_dir=${PLUGIN_DATA}`），不是仓库 `.data`。仓库 `.data` 只有 selftest/smoke 播种的残留。
+DSH bundle 的 `dataDir` 因此直接指向 Antigravity 那个目录：todos / annotations /
+pob-supplements / tree-scans / 自定义 goals / pinned-benchmarks 全部是一份。
+
+实测（本机）：切过去后 `poe_manage_todo list` 立刻读到 14 条真实 PoE1 待办（含 3 条已完成），
+`/poe/api/stamp` 的 annotations/goals 时间戳也变成真实值。
+
+`TodoStore` 已加 `.lock`（`tmp+rename` + O_EXCL 锁 + 僵尸锁回收），`annotations` /
+`pinned-benchmarks` / `tree-scan` 仍是裸写——并发窗口更小，但同理可加。
+
+改 `packages/dsh-bundle/cordis.patch.yml` 的 config 后，`set_plugin enabled:false → true`
+能直接生效（loader 会重读 bundle patch），不用重启 dsh。
 
 ## 上游 MCP 子进程
 
