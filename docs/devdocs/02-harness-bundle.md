@@ -70,12 +70,39 @@ pnpm build:dsh                      # UI 单文件 + host 单文件
 
 改了 `lib/host.js` 需要重启 dsh 进程（Host 半边在 boot 时加载）；只改 UI 则重建后刷新页面即可。
 
-## 还没做（P4）
+## P4-2 面板 ↔ 对话（已落地）
 
-- 面板 → 对话：把面板里的提示/缺口注入聊天输入框（DSH 侧对应 `ctx.uiSession.inputActions.insertQuote`），
-  等价于 Antigravity 的 `sendMessage` / `updateModelContext`。
-- 对话 → 面板：工具调用完成后通知 iframe 刷新（现在靠用户手动刷新）。
-- `TodoStore` lockfile。
+侧边栏 tab 的 body 只拿到 `{sidebar, panel, tab}`，**拿不到** `inputActions`（那是
+conversation slot 的标准 prop，且 `conversation.composer.dock` 渲染时传的是空 props），
+所以「面板直接往输入框塞字」在公开 API 里走不通。改用宿主侧通道：
+
+| 面板动作 | 路由 | 宿主调用 | 语义 |
+| --- | --- | --- | --- |
+| 挂入上下文 | `POST /poe/api/inject {mode:'context'}` | `agent.inject(message)` | 只进下一步上下文，不唤醒 agent |
+| 发到对话 | `POST /poe/api/inject {mode:'prompt'}` | `agent.followup(message)` | 排队一轮普通 follow-up 并唤醒 |
+
+关键细节：
+
+- `Agent` 把 `Inbox` 的方法**代理到自己身上**（`agent.inject` / `agent.followup`），
+  `agent.inbox.inject` 在运行时不存在 —— 这点只有读 better-sidebar 的实现才能确认。
+- session id 来自侧边栏 DOM：`data-sidebar-right-session`（client.rs 侧重 `sidebarSessionId()`
+  沿 `parentElement` 找）。注册表键是 **带前缀** 的 `session-<uuid>`，路由对两种拼写都试。
+- `UserMessage` 是 `{ id, role:'user', content:[{type:'text',text}], source:{kind:'user'} }`，
+  id 自己生成即可。
+- 实测：`mode:'context'` 注入后，下一步的上下文里出现原文（本轮已验）。
+
+反向（对话 → 面板）走 `/poe/api/stamp` 轮询，见下。
+
+## 布局同步（暂缓，用户先做 P4-2）
+
+一份 `ui-state.json` 放共享 `.data`，两边 mount 时读、变化时 debounce 写；
+建议只同步页签选择 / 当前 goal / 显示偏好，不同步滚动位置、草稿、面板宽度。
+
+## 还没做
+
+- 「发到对话」(`mode:'prompt'`) 的端到端点击验证（机制与 context 相同，差一个变量）。
+- `TodoStore` 已加锁；`annotations` / `pinned-benchmarks` / `tree-scan` 仍是裸写，
+  并发窗口更小但同理可加。
 
 ## 已补：原生 agent 工具（P4-1）
 

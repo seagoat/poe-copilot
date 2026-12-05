@@ -101,11 +101,43 @@ export function createAntigravityTransport(): CopilotTransport {
 /**
  * DSH harness: the page is served by the bundle's own Host routes
  * (`GET /poe/app`), and tools execute through `POST /poe/api/call` against the
- * shared runtime. No host SDK, no postMessage bridge.
+ * shared runtime. No host SDK, no postMessage bridge — except for the two
+ * conversation directions, which ride a postMessage to the tab's client half.
  */
 export function createDshTransport(): CopilotTransport {
   const apiBase =
     (globalThis as { __POE_COPILOT_API__?: string }).__POE_COPILOT_API__ ?? '/poe/api';
+
+  /** Ask the tab client half to queue something into the conversation. */
+  const injectIntoConversation = async (
+    mode: 'prompt' | 'context',
+    text: string
+  ): Promise<void> => {
+    const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const result = await new Promise<{ ok?: boolean; error?: string }>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        window.removeEventListener('message', onMessage);
+        reject(new Error('宿主没有响应（面板可能不是从侧边栏打开的）'));
+      }, 6000);
+      const onMessage = (event: MessageEvent) => {
+        if (event.origin !== window.location.origin) return;
+        const data = event.data as
+          | { bridge?: string; type?: string; requestId?: string; ok?: boolean; error?: string }
+          | null;
+        if (!data || data.bridge !== 'poe-copilot') return;
+        if (data.type !== 'inject-result' || data.requestId !== requestId) return;
+        window.clearTimeout(timer);
+        window.removeEventListener('message', onMessage);
+        resolve(data);
+      };
+      window.addEventListener('message', onMessage);
+      window.parent.postMessage(
+        { bridge: 'poe-copilot', type: 'inject', requestId, text, mode },
+        window.location.origin
+      );
+    });
+    if (!result.ok) throw new Error(result.error || '注入失败');
+  };
 
   return {
     kind: 'dsh',
@@ -113,8 +145,8 @@ export function createDshTransport(): CopilotTransport {
       // A plain HTTP page needs no handshake; capability probing is a fetch.
       const caps: CopilotHostCapabilities = {
         serverTools: true,
-        message: false,
-        updateModelContext: false
+        message: true,
+        updateModelContext: true
       };
       try {
         const res = await fetch(`${apiBase}/tools`, { headers: { accept: 'application/json' } });
@@ -148,6 +180,12 @@ export function createDshTransport(): CopilotTransport {
       const res = await fetch(`${apiBase}/stamp`, { headers: { accept: 'application/json' } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return (await res.json()) as CopilotStamp;
+    },
+    async sendMessage(text) {
+      await injectIntoConversation('prompt', text);
+    },
+    async updateModelContext(text) {
+      await injectIntoConversation('context', text);
     },
     onToolInput() {
       // No host-driven tool lifecycle on a plain page.

@@ -171,6 +171,35 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
   const cfg = resolveConfig(config);
   const runtime = new CopilotRuntime(cfg);
 
+  // ── Session agents, for panel → conversation ───────────────────────────────
+  // `agent/created` runs on every entered agent; keep the last one per session
+  // so a panel button can wake or contextualize the conversation it sits in.
+  const agents = new Map<string, any>();
+  let lastAgent: any = null;
+  const sessionIdOf = (agent: any): string | undefined =>
+    agent?.session?.id ?? agent?.session?.sessionId ?? agent?.sessionId;
+
+  if (typeof ctx.on === 'function') {
+    ctx.on('agent/created', ({ agent }: { agent: any }) => {
+      lastAgent = agent;
+      const id = sessionIdOf(agent);
+      if (id) agents.set(id, agent);
+    });
+    ctx.on('agent/disposed', ({ agent }: { agent: any }) => {
+      const id = sessionIdOf(agent);
+      if (id && agents.get(id) === agent) agents.delete(id);
+      if (lastAgent === agent) lastAgent = null;
+    });
+  }
+
+  let messageSeq = 0;
+  const userMessage = (text: string): unknown => ({
+    id: `poe-copilot-${Date.now().toString(36)}-${(messageSeq += 1).toString(36)}`,
+    role: 'user',
+    content: [{ type: 'text', text }],
+    source: { kind: 'user' }
+  });
+
   const table = new Map<string, TableEntry>();
   defineCopilotTools(
     {
@@ -347,6 +376,141 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
           pinned: mtime(path.join(cfg.dataDir, 'pinned-benchmarks.json')),
           goals: mtime(cfg.userGoalsDir)
         });
+      }
+    })
+  );
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/poe/api/agents',
+      handler: (req: IncomingMessage, res: ServerResponse) => {
+        const probeId = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('sessionId');
+        const info: Record<string, unknown> = {
+          ok: true,
+          sessions: [...agents.keys()],
+          last: lastAgent ? sessionIdOf(lastAgent) ?? null : null,
+          probe: probeId
+        };
+        try {
+          const viaGet = typeof ctx.get === 'function' ? ctx.get('agents') : undefined;
+          info.viaGetKind = typeof viaGet;
+          info.viaGetHasGet = typeof viaGet?.get;
+          if (probeId && typeof viaGet?.get === 'function') {
+            const resolved = viaGet.get(probeId);
+            info.resolved = resolved
+              ? {
+                  id: sessionIdOf(resolved) ?? null,
+                  sessionKeys: Object.keys(resolved.session ?? {})
+                }
+              : null;
+          }
+        } catch (error) {
+          info.viaGetError = error instanceof Error ? error.message : String(error);
+        }
+        try {
+          const direct = ctx.agents;
+          info.directKind = typeof direct;
+          info.directHasGet = typeof direct?.get;
+          if (probeId && typeof direct?.get === 'function') {
+            const resolved = direct.get(probeId);
+            info.resolved = resolved ? { id: sessionIdOf(resolved) ?? null } : null;
+          }
+        } catch (error) {
+          info.directError = error instanceof Error ? error.message : String(error);
+        }
+        writeJson(res, 200, info);
+      }
+    })
+  );
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/poe/api/inject',
+      handler: async (req: IncomingMessage, res: ServerResponse) => {
+        if (req.method !== 'POST') {
+          writeJson(res, 405, { ok: false, error: 'POST only' });
+          return;
+        }
+        if (!originAllowed(req)) {
+          writeJson(res, 403, { ok: false, error: 'origin' });
+          return;
+        }
+        let sessionId: string | undefined;
+        let text: string;
+        let mode: 'prompt' | 'context';
+        try {
+          const parsed = JSON.parse(await readBody(req)) as {
+            sessionId?: unknown;
+            text?: unknown;
+            mode?: unknown;
+          };
+          if (typeof parsed.text !== 'string' || parsed.text.trim() === '') {
+            throw new Error('text 不能为空');
+          }
+          text = parsed.text;
+          mode = parsed.mode === 'context' ? 'context' : 'prompt';
+          if (typeof parsed.sessionId === 'string' && parsed.sessionId) {
+            sessionId = parsed.sessionId;
+          }
+        } catch (error) {
+          writeJson(res, 400, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error)
+          });
+          return;
+        }
+
+        try {
+          // The agent registry keys sessions by the `session-<uuid>` form while
+          // the sidebar DOM may carry either form, so try both spellings.
+          const registry = typeof ctx.get === 'function' ? ctx.get('agents') : undefined;
+          const candidates: string[] = [];
+          if (sessionId) {
+            candidates.push(sessionId);
+            candidates.push(
+              sessionId.startsWith('session-')
+                ? sessionId.slice('session-'.length)
+                : `session-${sessionId}`
+            );
+          }
+          let agent: any;
+          for (const candidate of candidates) {
+            agent = registry?.get?.(candidate) ?? agents.get(candidate);
+            if (agent) break;
+          }
+          agent ??= lastAgent;
+          if (!agent?.inbox) {
+            writeJson(res, 409, {
+              ok: false,
+              error: '当前没有可用的会话 agent（对话窗口还没跑过一轮？）'
+            });
+            return;
+          }
+
+          const message = userMessage(text);
+          // Agent delegates the Inbox surface, so `agent.inject` /
+          // `agent.followup` are the public entry points; fall back to the
+          // inbox object on builds that expose only that.
+          const invoke =
+            mode === 'context'
+              ? agent.inject ?? agent.inbox?.inject
+              : agent.followup ?? agent.inbox?.followup;
+          if (typeof invoke !== 'function') throw new Error(`当前 agent 不提供 ${mode} 入口`);
+          invoke.call(agent, message);
+          writeJson(res, 200, {
+            ok: true,
+            mode,
+            sessionId: sessionIdOf(agent) ?? null,
+            queued: true
+          });
+        } catch (error) {
+          writeJson(res, 500, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error)
+          });
+        }
       }
     })
   );

@@ -41,12 +41,30 @@ any other table tool by name — so the long tail costs one schema instead of fo
 Tools that need a long-running upstream call (`refresh_snapshot`, `pob_*`) still work through
 the meta-tool; nothing blocks the agent's turn on a socket.
 
-## Shared state
+## Cross-harness handoff
 
 `config.dataDir` points at the same directory the Antigravity plugin uses, so TODOs,
 custom goals and item annotations are one journal across both harnesses: pin a
-decision in one, pick it up in the other. Writes are atomic (`tmp` + rename); two
-harnesses writing the same item within milliseconds resolve last-writer-wins.
+decision in one, pick it up in the other. Writes are atomic (`tmp` + rename) behind a
+`.lock` file, so two harnesses writing at the same moment no longer lose an update.
+
+The panel polls `GET /poe/api/stamp` (15 s) and reloads the dashboard whenever another
+harness touched the shared files — the agent's own `poe_manage_todo` writes show up
+without a manual refresh.
+
+## Panel → conversation
+
+Two directions, both host-side:
+
+| Panel action | Route | Host call |
+| --- | --- | --- |
+| 挂入上下文 (context only, does not wake the agent) | `POST /poe/api/inject` `{mode:'context'}` | `agent.inject(message)` |
+| 发到对话 (queues an ordinary follow-up turn) | `POST /poe/api/inject` `{mode:'prompt'}` | `agent.followup(message)` |
+
+The panel lives in an iframe and cannot see its Session, so the tab's client half
+reads `data-sidebar-right-session` from its sidebar ancestors and passes that id
+along; the Host resolves the agent through `ctx.get('agents').get(id)`, trying both
+`<uuid>` and `session-<uuid>` spellings.
 
 ## Upstream MCP children
 
