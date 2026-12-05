@@ -4,6 +4,7 @@ export * from './normalize.js';
 export * from './goal.js';
 export * from './diagnose.js';
 export * from './todo.js';
+export * from './file-lock.js';
 export * from './annotations.js';
 export * from './pob-supplements.js';
 export * from './tree-scan-store.js';

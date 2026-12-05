@@ -17,6 +17,14 @@ export interface CopilotHostCapabilities {
   updateModelContext: boolean;
 }
 
+/** Freshness of the shared data dir, for hosts where another harness can write it. */
+export interface CopilotStamp {
+  todos: number;
+  annotations: number;
+  pinned: number;
+  goals: number;
+}
+
 export interface CopilotTransport {
   readonly kind: 'antigravity' | 'dsh';
   connect(): Promise<CopilotHostCapabilities>;
@@ -25,6 +33,8 @@ export interface CopilotTransport {
   sendMessage?(text: string): Promise<void>;
   updateModelContext?(text: string): Promise<void>;
   clearModelContext?(): Promise<void>;
+  /** Optional: tells the view that another harness changed the shared state. */
+  stamp?(): Promise<CopilotStamp>;
   onToolInput(cb: () => void): void;
   onToolResult(cb: (raw: unknown) => void): void;
   onToolCancelled(cb: () => void): void;
@@ -133,6 +143,11 @@ export function createDshTransport(): CopilotTransport {
         throw new Error(`工具 ${name} 失败：HTTP ${res.status}`);
       }
       return parsed;
+    },
+    async stamp() {
+      const res = await fetch(`${apiBase}/stamp`, { headers: { accept: 'application/json' } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()) as CopilotStamp;
     },
     onToolInput() {
       // No host-driven tool lifecycle on a plain page.

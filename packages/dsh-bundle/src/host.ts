@@ -14,6 +14,7 @@
  * without going through MCP.
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   CopilotRuntime,
@@ -155,7 +156,15 @@ function textOf(result: any): string {
 
 function structuredOf(result: any): Record<string, unknown> | undefined {
   const structured = result?.structuredContent;
-  return structured && typeof structured === 'object' ? structured : undefined;
+  if (!structured || typeof structured !== 'object') return undefined;
+  // DSH requires lossless JSON: `undefined` object members (an unset gapCode,
+  // an absent snapshot id) make a tool result invalid, so normalize through a
+  // JSON round-trip before handing it to the registry.
+  try {
+    return JSON.parse(JSON.stringify(structured)) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
 }
 
 export function apply(ctx: any, config: BundleConfig = {}): void {
@@ -311,6 +320,32 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
           count: table.size,
           tools: [...table.keys()],
           native: NATIVE_TOOLS.map(([modelName]) => modelName)
+        });
+      }
+    })
+  );
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/poe/api/stamp',
+      handler: (_req: IncomingMessage, res: ServerResponse) => {
+        // Cheap freshness probe: the panel polls this and re-reads state only
+        // when another harness (the MCP server, the agent's native tools)
+        // actually wrote something into the shared data dir.
+        const mtime = (target: string): number => {
+          try {
+            return fs.statSync(target).mtimeMs;
+          } catch {
+            return 0;
+          }
+        };
+        writeJson(res, 200, {
+          ok: true,
+          todos: mtime(path.join(cfg.dataDir, 'todos.json')),
+          annotations: mtime(path.join(cfg.dataDir, 'annotations.json')),
+          pinned: mtime(path.join(cfg.dataDir, 'pinned-benchmarks.json')),
+          goals: mtime(cfg.userGoalsDir)
         });
       }
     })

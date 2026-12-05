@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { withFileLock } from './file-lock.js';
 import type { BuildGoalSpec, DiagnosticReport, GameId, TodoItem } from './types.js';
 
 interface PersistedTodosFile {
@@ -37,34 +38,45 @@ export class TodoStore {
     fs.renameSync(tmp, this.filePath);
   }
 
+  /**
+   * Serializes one read-modify-write against another harness's process.
+   * `todos.json` is whole-file, so an unlocked writer would drop the other
+   * side's concurrent edit.
+   */
+  private mutate<T>(fn: () => T): T {
+    return withFileLock(this.filePath, fn);
+  }
+
   ensureSeeded(goal: BuildGoalSpec, snapshotId: string, source = 'goal-seed'): TodoItem[] {
-    const all = this.readAll();
-    const existingForGoal = all.filter((t) => t.game === goal.game && t.goalId === goal.id);
-    if (existingForGoal.length > 0) {
-      return existingForGoal;
-    }
-    const now = new Date().toISOString();
-    const seeded: TodoItem[] = goal.initialTodos.map((item) => ({
-      id: item.id,
-      game: goal.game,
-      goalId: goal.id,
-      title: item.title,
-      detail: item.detail,
-      status: 'open',
-      priority: item.priority,
-      category: item.category,
-      gapCode: item.gapCode,
-      boundSnapshotId: snapshotId,
-      verifiedSnapshotId: null,
-      autoStatus: item.gapCode ? 'gap_still_open' : 'manual',
-      source,
-      createdAt: now,
-      updatedAt: now
-    }));
-    if (seeded.length > 0) {
-      this.writeAll([...all, ...seeded]);
-    }
-    return seeded;
+    return this.mutate(() => {
+      const all = this.readAll();
+      const existingForGoal = all.filter((t) => t.game === goal.game && t.goalId === goal.id);
+      if (existingForGoal.length > 0) {
+        return existingForGoal;
+      }
+      const now = new Date().toISOString();
+      const seeded: TodoItem[] = goal.initialTodos.map((item) => ({
+        id: item.id,
+        game: goal.game,
+        goalId: goal.id,
+        title: item.title,
+        detail: item.detail,
+        status: 'open',
+        priority: item.priority,
+        category: item.category,
+        gapCode: item.gapCode,
+        boundSnapshotId: snapshotId,
+        verifiedSnapshotId: null,
+        autoStatus: item.gapCode ? 'gap_still_open' : 'manual',
+        source,
+        createdAt: now,
+        updatedAt: now
+      }));
+      if (seeded.length > 0) {
+        this.writeAll([...all, ...seeded]);
+      }
+      return seeded;
+    });
   }
 
   list(game: GameId, goalId?: string): TodoItem[] {
@@ -73,20 +85,23 @@ export class TodoStore {
   }
 
   toggle(id: string, status?: 'open' | 'done', snapshotId?: string): TodoItem | null {
-    const all = this.readAll();
-    const idx = all.findIndex((t) => t.id === id);
-    if (idx === -1) return null;
-    const current = all[idx];
-    const nextStatus = status ?? (current.status === 'done' ? 'open' : 'done');
-    const updated: TodoItem = {
-      ...current,
-      status: nextStatus,
-      verifiedSnapshotId: nextStatus === 'done' && snapshotId ? snapshotId : current.verifiedSnapshotId,
-      updatedAt: new Date().toISOString()
-    };
-    all[idx] = updated;
-    this.writeAll(all);
-    return updated;
+    return this.mutate(() => {
+      const all = this.readAll();
+      const idx = all.findIndex((t) => t.id === id);
+      if (idx === -1) return null;
+      const current = all[idx];
+      const nextStatus = status ?? (current.status === 'done' ? 'open' : 'done');
+      const updated: TodoItem = {
+        ...current,
+        status: nextStatus,
+        verifiedSnapshotId:
+          nextStatus === 'done' && snapshotId ? snapshotId : current.verifiedSnapshotId,
+        updatedAt: new Date().toISOString()
+      };
+      all[idx] = updated;
+      this.writeAll(all);
+      return updated;
+    });
   }
 
   add(input: {
@@ -100,36 +115,40 @@ export class TodoStore {
     boundSnapshotId: string;
     source?: string;
   }): TodoItem {
-    const all = this.readAll();
-    const now = new Date().toISOString();
-    const item: TodoItem = {
-      id: `todo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      game: input.game,
-      goalId: input.goalId,
-      title: input.title.trim(),
-      detail: (input.detail ?? '').trim(),
-      status: 'open',
-      priority: input.priority ?? 'P1',
-      category: input.category ?? 'custom',
-      gapCode: input.gapCode,
-      boundSnapshotId: input.boundSnapshotId,
-      verifiedSnapshotId: null,
-      autoStatus: input.gapCode ? 'gap_still_open' : 'manual',
-      source: input.source ?? 'poe-copilot',
-      createdAt: now,
-      updatedAt: now
-    };
-    all.push(item);
-    this.writeAll(all);
-    return item;
+    return this.mutate(() => {
+      const all = this.readAll();
+      const now = new Date().toISOString();
+      const item: TodoItem = {
+        id: `todo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        game: input.game,
+        goalId: input.goalId,
+        title: input.title.trim(),
+        detail: (input.detail ?? '').trim(),
+        status: 'open',
+        priority: input.priority ?? 'P1',
+        category: input.category ?? 'custom',
+        gapCode: input.gapCode,
+        boundSnapshotId: input.boundSnapshotId,
+        verifiedSnapshotId: null,
+        autoStatus: input.gapCode ? 'gap_still_open' : 'manual',
+        source: input.source ?? 'poe-copilot',
+        createdAt: now,
+        updatedAt: now
+      };
+      all.push(item);
+      this.writeAll(all);
+      return item;
+    });
   }
 
   remove(id: string): boolean {
-    const all = this.readAll();
-    const next = all.filter((t) => t.id !== id);
-    if (next.length === all.length) return false;
-    this.writeAll(next);
-    return true;
+    return this.mutate(() => {
+      const all = this.readAll();
+      const next = all.filter((t) => t.id !== id);
+      if (next.length === all.length) return false;
+      this.writeAll(next);
+      return true;
+    });
   }
 
   /**
@@ -137,33 +156,41 @@ export class TodoStore {
    * Items linked to a gapCode whose gap is now green or absent are marked `gap_resolved`.
    */
   reverifyAgainstReport(report: DiagnosticReport, autoCloseResolved = false): TodoItem[] {
-    const all = this.readAll();
-    const openGapCodes = new Set(report.gaps.filter((g) => g.severity !== 'green').map((g) => g.code));
-    const now = new Date().toISOString();
-    let changed = false;
+    return this.mutate(() => {
+      const all = this.readAll();
+      const openGapCodes = new Set(
+        report.gaps.filter((g) => g.severity !== 'green').map((g) => g.code)
+      );
+      const now = new Date().toISOString();
+      let changed = false;
 
-    const next = all.map((item) => {
-      if (item.game !== report.game || item.goalId !== report.goalId) return item;
-      if (!item.gapCode) return item;
-      const stillOpen = openGapCodes.has(item.gapCode);
-      const nextAuto: TodoItem['autoStatus'] = stillOpen ? 'gap_still_open' : 'gap_resolved';
-      const nextStatus = !stillOpen && autoCloseResolved ? 'done' : item.status;
-      if (item.autoStatus !== nextAuto || item.status !== nextStatus || item.verifiedSnapshotId !== report.snapshotId) {
-        changed = true;
-        return {
-          ...item,
-          autoStatus: nextAuto,
-          status: nextStatus,
-          verifiedSnapshotId: !stillOpen ? report.snapshotId : item.verifiedSnapshotId,
-          updatedAt: now
-        };
+      const next = all.map((item) => {
+        if (item.game !== report.game || item.goalId !== report.goalId) return item;
+        if (!item.gapCode) return item;
+        const stillOpen = openGapCodes.has(item.gapCode);
+        const nextAuto: TodoItem['autoStatus'] = stillOpen ? 'gap_still_open' : 'gap_resolved';
+        const nextStatus = !stillOpen && autoCloseResolved ? 'done' : item.status;
+        if (
+          item.autoStatus !== nextAuto ||
+          item.status !== nextStatus ||
+          item.verifiedSnapshotId !== report.snapshotId
+        ) {
+          changed = true;
+          return {
+            ...item,
+            autoStatus: nextAuto,
+            status: nextStatus,
+            verifiedSnapshotId: !stillOpen ? report.snapshotId : item.verifiedSnapshotId,
+            updatedAt: now
+          };
+        }
+        return item;
+      });
+
+      if (changed) {
+        this.writeAll(next);
       }
-      return item;
+      return next.filter((t) => t.game === report.game && t.goalId === report.goalId);
     });
-
-    if (changed) {
-      this.writeAll(next);
-    }
-    return next.filter((t) => t.game === report.game && t.goalId === report.goalId);
   }
 }

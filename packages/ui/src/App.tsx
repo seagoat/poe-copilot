@@ -61,6 +61,7 @@ export function AppView() {
   const transportRef = useRef<CopilotTransport | null>(null);
   const [connected, setConnected] = useState(false);
   const [caps, setCaps] = useState<CopilotHostCapabilities | null>(null);
+  const [transportKind, setTransportKind] = useState<CopilotTransport['kind'] | null>(null);
   const [state, setState] = useState<CopilotDashboardState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
@@ -190,6 +191,7 @@ export function AppView() {
         const hostCaps = await transport.connect();
         setConnected(true);
         setCaps(hostCaps);
+        setTransportKind(transport.kind);
       } catch (err) {
         setErrorMsg(
           `无法连接 ${transport.kind === 'dsh' ? 'DSH' : 'Antigravity'} 宿主：${err instanceof Error ? err.message : String(err)}`
@@ -209,6 +211,53 @@ export function AppView() {
     }, 600);
     return () => clearTimeout(timer);
   }, [connected, state, canCallServer, loadState]);
+
+  // Latest dashboard, readable from interval callbacks without re-arming them.
+  const stateRef = useRef<CopilotDashboardState | null>(null);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  /** Reload the dashboard in place, keeping whatever sub-view the user is on. */
+  const refreshInBackground = useCallback(async () => {
+    const current = stateRef.current;
+    if (!current) return;
+    try {
+      const next = await callServer<CopilotDashboardState>('app_load_state', {
+        game: current.game,
+        goalId: current.activeGoal.id
+      });
+      setState(next);
+      setAnnotations(next.annotations ?? {});
+    } catch {
+      // A stale panel is better than an error banner for a background refresh.
+    }
+  }, [callServer]);
+
+  // Cross-harness handoff: another harness (the Antigravity MCP server, the
+  // agent's native tools) writes the shared data dir; when it does, pick the
+  // change up without making the user reload.
+  useEffect(() => {
+    const transport = transportRef.current;
+    if (!connected || transportKind !== 'dsh' || !transport?.stamp) return;
+    let timer: number | undefined;
+    let last = '';
+    const tick = async (): Promise<void> => {
+      try {
+        const stamp = await transport.stamp!();
+        const key = JSON.stringify(stamp);
+        if (last && key !== last) void refreshInBackground();
+        last = key;
+      } catch {
+        // ignore transient failures; the next tick retries
+      }
+    };
+    void tick();
+    timer = window.setInterval(() => void tick(), 15000);
+    return () => {
+      if (timer !== undefined) window.clearInterval(timer);
+    };
+  }, [connected, transportKind, refreshInBackground]);
 
   const sendChatPrompt = useCallback(
     async (text: string) => {
