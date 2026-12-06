@@ -23,8 +23,11 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CopilotRuntime, defineCopilotTools, type ServerConfig } from '@poe-copilot/runtime';
+import { describeLlm, resolveLlmConfig, runChat, type ChatMessage } from './llm.js';
+import { shellHtml } from './shell.js';
 
 const REPO_ROOT = process.env.POE_COPILOT_ROOT ?? 'E:/worksrc/poe-copilot';
 const PACKAGE_DIR = path.dirname(new URL('.', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -71,6 +74,20 @@ function resolveConfig(): StandaloneConfig {
 
 const cfg = resolveConfig();
 const runtime = new CopilotRuntime(cfg);
+const llm = resolveLlmConfig(fileConfig, process.env);
+
+// Chat state lives in memory: the standalone host is a local single-user tool, and
+// the panel's own state already lives in the shared data dir.
+const CHAT_TTL_MS = 2 * 60 * 60 * 1000;
+const MAX_HISTORY_MESSAGES = 24;
+const chats = new Map<string, { messages: ChatMessage[]; updatedAt: number }>();
+
+function pruneChats(): void {
+  const now = Date.now();
+  for (const [id, chat] of chats) {
+    if (now - chat.updatedAt > CHAT_TTL_MS) chats.delete(id);
+  }
+}
 
 interface TableEntry {
   definition: { title?: string; description?: string; inputSchema?: Record<string, unknown>; _meta?: Record<string, unknown> };
@@ -196,8 +213,67 @@ async function handleCall(req: IncomingMessage, res: ServerResponse): Promise<vo
   }
 }
 
-async function handleUiState(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  if (req.method === 'GET') {
+/**
+ * SSE chat endpoint: the model may call tools several times before answering, so
+ * every step is streamed as a `data: {json}` event the shell renders live.
+ */
+async function handleChat(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (!llm) {
+    writeJson(res, 503, { ok: false, error: 'LLM 未配置：设置 DEEPSEEK_API_KEY 或配置 llm.apiKey' });
+    return;
+  }
+  let payload: { chatId?: unknown; text?: unknown };
+  try {
+    payload = JSON.parse(await readBody(req, 256 * 1024)) as { chatId?: unknown; text?: unknown };
+  } catch {
+    writeJson(res, 400, { ok: false, error: 'invalid JSON' });
+    return;
+  }
+  const text = typeof payload.text === 'string' ? payload.text.trim() : '';
+  if (!text) {
+    writeJson(res, 400, { ok: false, error: 'text is required' });
+    return;
+  }
+  pruneChats();
+  const chatId = typeof payload.chatId === 'string' && payload.chatId ? payload.chatId : randomUUID();
+  const chat = chats.get(chatId) ?? { messages: [] as ChatMessage[], updatedAt: Date.now() };
+  chat.messages.push({ role: 'user', content: text });
+
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no'
+  });
+  let closed = false;
+  req.on('close', () => {
+    closed = true;
+  });
+  const send = (event: Record<string, unknown>): void => {
+    if (closed || res.writableEnded) return;
+    res.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
+
+  try {
+    send({ type: 'start', chatId, model: llm.model });
+    const result = await runChat({
+      llm,
+      table,
+      history: chat.messages,
+      onEvent: (event) => send(event as Record<string, unknown>)
+    });
+    chat.messages = result.messages.slice(-MAX_HISTORY_MESSAGES);
+    chat.updatedAt = Date.now();
+    chats.set(chatId, chat);
+    send({ type: 'done', text: result.text, chatId, rounds: result.rounds, usage: result.usage });
+  } catch (error) {
+    send({ type: 'error', message: error instanceof Error ? error.message : String(error) });
+  } finally {
+    if (!res.writableEnded) res.end();
+  }
+}
+
+async function handleUiState(req: IncomingMessage, res: ServerResponse): Promise<void> {  if (req.method === 'GET') {
     writeJson(res, 200, { ok: true, ...runtime.uiState.read() });
     return;
   }
@@ -222,6 +298,26 @@ const server = http.createServer((req, res) => {
 
     if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
       try {
+        const body = shellHtml({
+          title: 'PoE Copilot · standalone',
+          toolCount: table.size,
+          llm: describeLlm(llm)
+        });
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'content-length': Buffer.byteLength(body)
+        });
+        res.end(body);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
+        res.end(`shell 渲染失败：${message}`);
+      }
+      return;
+    }
+    if (req.method === 'GET' && (pathname === '/panel' || pathname === '/panel/')) {
+      try {
         const body = appHtml();
         res.writeHead(200, {
           'content-type': 'text/html; charset=utf-8',
@@ -240,13 +336,34 @@ const server = http.createServer((req, res) => {
       writeJson(res, 200, {
         ok: true,
         service: 'poe-copilot-standalone',
-        version: '0.1.0',
+        version: '0.2.0',
         uptimeSec: Math.round(process.uptime()),
         tools: table.size,
         dataDir: cfg.dataDir,
         uiHtmlPath: cfg.uiHtmlPath,
-        pipelineRoot: cfg.pipelineRoot
+        pipelineRoot: cfg.pipelineRoot,
+        llm: describeLlm(llm),
+        chats: chats.size
       });
+      return;
+    }
+    if (req.method === 'GET' && pathname === '/api/llm') {
+      writeJson(res, 200, { ok: true, ...describeLlm(llm) });
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/chat') {
+      await handleChat(req, res);
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/api/chat/reset') {
+      try {
+        const parsed = JSON.parse(await readBody(req, 64 * 1024)) as { chatId?: unknown };
+        const chatId = typeof parsed.chatId === 'string' ? parsed.chatId : '';
+        const removed = chatId ? chats.delete(chatId) : false;
+        writeJson(res, 200, { ok: true, removed });
+      } catch {
+        writeJson(res, 400, { ok: false, error: 'invalid JSON' });
+      }
       return;
     }
     if (req.method === 'GET' && pathname === '/api/tools') {
