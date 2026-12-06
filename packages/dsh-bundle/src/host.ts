@@ -15,6 +15,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   CopilotRuntime,
@@ -496,7 +497,7 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
 
   const sessionPage = (): string => `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PoE 登录态（POESESSID）</title>
+<title>PoE 登录态（POESESSID）· v3</title>
 <style>
 body{font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;background:#0f1115;color:#e6e6e6;margin:0;padding:22px}
 .wrap{max-width:760px;margin:0 auto}
@@ -518,7 +519,9 @@ ol{margin:6px 0 0 18px;padding:0}
 <div class="muted" id="meta" style="margin-top:6px"></div>
 <div class="row" style="margin-top:10px">
 <a class="btn ghost" href="https://poe.game.qq.com/" target="_blank" rel="noreferrer">打开登录页</a>
-<button class="ghost" id="refresh">重新检测</button></div></div>
+<button class="ghost" id="refresh">重新检测</button>
+<button id="verify">验证登录态</button></div>
+<div class="muted" id="vmsg" style="margin-top:8px"></div></div>
 
 <div class="card"><b>粘贴 Cookie</b>
 <div class="muted" style="margin:4px 0 8px">支持整段 <code>POESESSID=…; POETOKEN=…</code>，也支持只粘贴 32 位值。</div>
@@ -540,10 +543,11 @@ ol{margin:6px 0 0 18px;padding:0}
 <div style="margin-top:10px"><textarea id="bundle" rows="3" placeholder="粘贴书签复制的 JSON" style="width:100%;box-sizing:border-box;background:#0f1115;border:1px solid #2b313d;border-radius:8px;color:#e6e6e6;padding:8px;font-family:ui-monospace,Consolas,monospace"></textarea></div>
 <div class="row" style="margin-top:8px"><button id="import">导入到本地快照</button><span id="imsg" class="muted"></span></div>
 </div>
+<div class="muted" style="margin-top:16px;font-size:12px">page v3 · 过期时用「粘贴 Cookie」或「免 Cookie 书签导出」，两者都不经过对话</div>
 <script>
 var $=function(id){return document.getElementById(id);};
 function setState(text,cls){var el=$('state');el.textContent=text;el.className=cls||'';}
-function refresh(){fetch('/poe/api/session',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+function refresh(){setState('检测中…','muted');$('meta').textContent='';fetch('/poe/api/session',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
   $('path').textContent=j.sessionFile||'?';
   var err=String((j.lastFailure&&j.lastFailure.error)||'');
   if(j.present&&err.indexOf('401')<0){setState('已保存'+(j.savedAt?' · '+new Date(j.savedAt).toLocaleString():''),'ok');}
@@ -553,9 +557,20 @@ function refresh(){fetch('/poe/api/session',{cache:'no-store'}).then(function(r)
   var meta=[];if(j.sessionFile)meta.push('文件：'+j.sessionFile);
   if(j.savedAt)meta.push('写入：'+new Date(j.savedAt).toLocaleString());
   if(j.lastFailure&&j.lastFailure.snapshotId)meta.push('最近失败快照：'+j.lastFailure.snapshotId);
+  meta.push('检测于 '+new Date().toLocaleTimeString());
   $('meta').textContent=meta.join(' · ');
 }).catch(function(e){setState('检测失败：'+e.message,'bad');});}
 $('refresh').onclick=refresh;
+$('verify').onclick=function(){
+  $('vmsg').textContent='验证中（约 2-4 秒，会真的连一次国服接口）…';
+  fetch('/poe/api/session/verify',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})
+   .then(function(r){return r.json();}).then(function(j){
+     var tail=((j.lines||[]).slice(-3)).join(' · ');
+     if(j.ok){$('vmsg').innerHTML='<span class="ok">✓ 登录态可用</span> '+(tail||'');}
+     else {$('vmsg').innerHTML='<span class="bad">✗ '+(j.unauthorized?'POESESSID 无效/已过期':'验证失败（exit '+j.exitCode+'）')+'</span> '+(tail||'');}
+     refresh();
+   }).catch(function(e){$('vmsg').innerHTML='<span class="bad">'+e.message+'</span>';});
+};
 $('save').onclick=function(){
   var v=$('cookie').value.trim();
   if(!v){$('msg').innerHTML='<span class="bad">请先粘贴</span>';return;}
@@ -744,6 +759,72 @@ refresh();setInterval(refresh,15000);
             error: error instanceof Error ? error.message : String(error)
           });
         }
+      }
+    })
+  );
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/poe/api/session/verify',
+      handler: async (req: IncomingMessage, res: ServerResponse) => {
+        // A real network check: the pipeline's own `validate` command lists the
+        // account's characters, so a 401 here means the cookie is genuinely dead.
+        if (req.method !== 'POST') {
+          writeJson(res, 405, { ok: false, error: 'POST only' });
+          return;
+        }
+        if (!originAllowed(req)) {
+          writeJson(res, 403, { ok: false, error: 'origin' });
+          return;
+        }
+        const script = path.join(cfg.pipelineRoot, 'PoE1CN.ps1');
+        if (!fs.existsSync(script)) {
+          writeJson(res, 500, { ok: false, error: `找不到 ${script}` });
+          return;
+        }
+        const started = Date.now();
+        const result = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+          // PS 5.1 writes redirected stdout in the console codepage; force UTF-8 so
+          // the Chinese character list survives the trip to the browser page.
+          const command = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; & '${script}' validate`;
+          const child = spawn(
+            'powershell.exe',
+            ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
+            { cwd: cfg.pipelineRoot, windowsHide: true }
+          );
+          let stdout = '';
+          let stderr = '';
+          const timer = setTimeout(() => child.kill(), 60000);
+          child.stdout.on('data', (chunk: Buffer) => {
+            stdout += chunk;
+          });
+          child.stderr.on('data', (chunk: Buffer) => {
+            stderr += chunk;
+          });
+          child.on('close', (code: number | null) => {
+            clearTimeout(timer);
+            resolve({ code, stdout, stderr });
+          });
+          child.on('error', (error: Error) => {
+            clearTimeout(timer);
+            resolve({ code: -1, stdout, stderr: stderr + error.message });
+          });
+        });
+        const text = `${result.stdout}\n${result.stderr}`;
+        const unauthorized = /Unauthorized|invalid or expired|\b401\b/i.test(text);
+        const lines = text
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .slice(-14);
+        writeJson(res, 200, {
+          ok: !unauthorized && result.code === 0,
+          unauthorized,
+          exitCode: result.code,
+          ms: Date.now() - started,
+          lines
+        });
       }
     })
   );
