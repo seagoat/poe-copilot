@@ -28,7 +28,7 @@ export interface CopilotStamp {
 }
 
 export interface CopilotTransport {
-  readonly kind: 'antigravity' | 'dsh';
+  readonly kind: 'antigravity' | 'dsh' | 'standalone';
   connect(): Promise<CopilotHostCapabilities>;
   /** Raw tool result; protocol-level unwrapping stays in the view layer. */
   callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
@@ -237,8 +237,79 @@ export function createDshTransport(): CopilotTransport {
   };
 }
 
+/**
+ * Standalone host: our own Node server (`packages/standalone`) serves the panel
+ * and executes the same tool table over plain HTTP. Wire-compatible with the DSH
+ * transport, but there is no conversation to bridge into, so the message/context
+ * capabilities stay off until the chat loop lands.
+ */
+export function createStandaloneTransport(): CopilotTransport {
+  const apiBase = (globalThis as { __POE_COPILOT_API__?: string }).__POE_COPILOT_API__ ?? '/api';
+
+  return {
+    kind: 'standalone',
+    async connect() {
+      try {
+        const res = await fetch(`${apiBase}/tools`, { headers: { accept: 'application/json' } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      } catch (error) {
+        throw new Error(
+          `无法连接 standalone 宿主 ${apiBase}（${error instanceof Error ? error.message : String(error)}）`
+        );
+      }
+      return { serverTools: true, message: false, updateModelContext: false };
+    },
+    async callTool(name, args) {
+      const res = await fetch(`${apiBase}/call`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name, args })
+      });
+      const text = await res.text();
+      let parsed: unknown = null;
+      try {
+        parsed = text ? JSON.parse(text) : null;
+      } catch {
+        throw new Error(`工具 ${name} 返回了非 JSON 响应（HTTP ${res.status}）`);
+      }
+      if (!res.ok && parsed === null) {
+        throw new Error(`工具 ${name} 失败：HTTP ${res.status}`);
+      }
+      return parsed;
+    },
+    async stamp() {
+      const res = await fetch(`${apiBase}/stamp`, { headers: { accept: 'application/json' } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()) as CopilotStamp;
+    },
+    async loadUiState() {
+      const res = await fetch(`${apiBase}/ui-state`, { headers: { accept: 'application/json' } });
+      if (!res.ok) return null;
+      return (await res.json()) as { ui?: Record<string, unknown> };
+    },
+    async saveUiState(patch) {
+      const res = await fetch(`${apiBase}/ui-state`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ patch })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    },
+    onToolInput() {
+      // Plain HTTP page: tool results arrive as call responses.
+    },
+    onToolResult() {
+      // Nothing to observe beyond the response itself.
+    },
+    onToolCancelled() {
+      // Requests abort with the page.
+    }
+  };
+}
+
 /** Pick a transport for the page we were loaded into. */
 export function createTransport(): CopilotTransport {
   const requested = (globalThis as { __POE_COPILOT_HOST__?: string }).__POE_COPILOT_HOST__;
+  if (requested === 'standalone') return createStandaloneTransport();
   return requested === 'dsh' ? createDshTransport() : createAntigravityTransport();
 }

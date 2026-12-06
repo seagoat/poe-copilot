@@ -9,3 +9,5 @@ Thumbs.db
 session.txt
 share_code.txt
 packages/dsh-bundle/lib/
+.data-standalone/
+packages/standalone/lib/

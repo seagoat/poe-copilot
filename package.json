@@ -5,7 +5,7 @@
   "type": "module",
   "description": "PoE1 + PoE2 Build Copilot: game-agnostic diagnostic core, transport-neutral runtime, MCP server, and per-harness UI layers (Antigravity MCP App, DSH sidebar)",
   "scripts": {
-    "build": "pnpm --filter @poe-copilot/core build && pnpm --filter @poe-copilot/runtime build && pnpm --filter @poe-copilot/ui build && pnpm --filter @poe-copilot/server build && pnpm --filter @local/poe-copilot-dsh build",
+    "build": "pnpm --filter @poe-copilot/core build && pnpm --filter @poe-copilot/runtime build && pnpm --filter @poe-copilot/ui build && pnpm --filter @poe-copilot/server build && pnpm --filter @local/poe-copilot-dsh build && pnpm --filter @poe-copilot/standalone build",
     "build:core": "pnpm --filter @poe-copilot/core build",
     "build:runtime": "pnpm --filter @poe-copilot/runtime build",
     "build:ui": "pnpm --filter @poe-copilot/ui build",
@@ -14,7 +14,10 @@
     "test": "pnpm --filter @poe-copilot/core test && pnpm --filter @poe-copilot/runtime test",
     "selftest": "node packages/server/dist/index.js --selftest",
     "smoke": "node packages/server/dist/smoke.js",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "build:standalone": "pnpm --filter @poe-copilot/runtime build && pnpm --filter @poe-copilot/standalone build",
+    "standalone": "pnpm build:ui && pnpm build:standalone && node packages/standalone/lib/server.js",
+    "build:all": "pnpm --filter @poe-copilot/core build && pnpm --filter @poe-copilot/runtime build && pnpm --filter @poe-copilot/ui build && pnpm --filter @poe-copilot/server build && pnpm --filter @local/poe-copilot-dsh build"
   },
   "engines": {
     "node": ">=22.0.0"

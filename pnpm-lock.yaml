@@ -78,6 +78,22 @@ importers:
         specifier: ^5.8.2
         version: 5.9.3
 
+  packages/standalone:
+    dependencies:
+      '@poe-copilot/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+    devDependencies:
+      '@types/node':
+        specifier: ^22.13.10
+        version: 22.20.7
+      esbuild:
+        specifier: ^0.25.0
+        version: 0.25.12
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+
   packages/ui:
     dependencies:
       '@modelcontextprotocol/ext-apps':
