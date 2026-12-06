@@ -42,6 +42,9 @@ export interface BundleConfig {
   ninjaMcp?: string;
   /** Minimum spacing between CN trade requests, in ms. */
   tradeMinIntervalMs?: number;
+  /** PoE1 CN pipeline root (holds session.txt + config.json). Only used by the
+   *  local login-session page; overridable when the pipeline lives elsewhere. */
+  pipelineRoot?: string;
 }
 
 /**
@@ -62,7 +65,7 @@ const NATIVE_TOOLS: ReadonlyArray<readonly [modelName: string, tableName: string
   ['poe_meta_overview', 'meta_overview']
 ];
 
-function resolveConfig(config: BundleConfig): ServerConfig {
+function resolveConfig(config: BundleConfig): ServerConfig & { pipelineRoot: string } {
   const dataDir = config.dataDir ?? `${REPO_ROOT}/.data`;
   return {
     repoRoot: REPO_ROOT,
@@ -79,6 +82,7 @@ function resolveConfig(config: BundleConfig): ServerConfig {
     ninjaMcpEntry: config.ninjaMcp ?? 'E:/worksrc/poe-ninja-mcp/dist/index.js',
     nodeExecutable: process.execPath,
     tradeMinIntervalMs: config.tradeMinIntervalMs ?? 1800,
+    pipelineRoot: config.pipelineRoot ?? 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe1_cn',
     upstreamTimeoutMs: 120000
   };
 }
@@ -251,6 +255,45 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
       );
     }
 
+    // Login session probe: lets the conversation notice an expired POESESSID and
+    // point the user at the local page instead of asking for the cookie in chat.
+    ctx.effect(() =>
+      ctx.tools.register({
+        name: 'poe_session_check',
+        description:
+          '[PoE Copilot] 检查国服登录态（POESESSID）：是否已保存、写入时间、最近一次抓取是否因 401 失败，' +
+          '并给出本机保存页 /poe/session。返回里永远没有 cookie 值——不要把 POESESSID 粘到对话里，' +
+          '让用户打开那个页面粘贴，页面会直接写 session.txt。',
+        parameters: { type: 'object', properties: {}, additionalProperties: false },
+        output: {
+          schema: {
+            type: 'object',
+            properties: {
+              text: { type: 'string' },
+              data: { type: 'object', additionalProperties: true }
+            },
+            required: ['text'],
+            additionalProperties: false
+          },
+          render: (_args: unknown, value: any) => [{ type: 'text', text: String(value?.text ?? '') }]
+        },
+        async execute() {
+          const status = readSessionStatus();
+          const expired = Boolean(status.expired);
+          const last = (status.lastFailure ?? null) as { snapshotId?: string } | null;
+          const lines = [
+            `登录态：${status.present ? (expired ? '已保存但已过期（最近一次抓取 401）' : '已保存') : '未配置'}`,
+            status.savedAt ? `写入时间：${String(status.savedAt)}` : '',
+            last?.snapshotId ? `最近失败快照：${last.snapshotId}` : '',
+            expired || !status.present
+              ? '处理：在本机打开 http://127.0.0.1:3080/poe/session 重新粘贴 POESESSID（页面直接写 session.txt，不经过对话）。'
+              : ''
+          ].filter(Boolean);
+          return { text: lines.join('\n'), data: status };
+        }
+      })
+    );
+
     // Long tail: any table tool by name. app_* tools stay panel-internal.
     const catalog = [...table.entries()]
       .filter(([toolName]) => !toolName.startsWith('app_'))
@@ -376,6 +419,207 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
           pinned: mtime(path.join(cfg.dataDir, 'pinned-benchmarks.json')),
           goals: mtime(cfg.userGoalsDir)
         });
+      }
+    })
+  );
+
+  // ── PoE1 CN login session (POESESSID) ──────────────────────────────────────
+  // The cookie must never pass through the model, a tool argument or a
+  // transcript: the browser page posts it straight to this local route, which
+  // writes the pipeline's session.txt. Status responses never echo the value.
+  const sessionFile = (): string => {
+    try {
+      const raw = JSON.parse(
+        fs.readFileSync(path.join(cfg.pipelineRoot, 'config.json'), 'utf8')
+      ) as { sessionFile?: unknown };
+      if (typeof raw.sessionFile === 'string' && raw.sessionFile) {
+        return path.join(cfg.pipelineRoot, raw.sessionFile);
+      }
+    } catch {
+      // fall through to the conventional name
+    }
+    return path.join(cfg.pipelineRoot, 'session.txt');
+  };
+
+  const readSessionStatus = (): Record<string, unknown> => {
+    const file = sessionFile();
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {
+      text = '';
+    }
+    let savedAt: string | null = null;
+    try {
+      savedAt = fs.statSync(file).mtime.toISOString();
+    } catch {
+      savedAt = null;
+    }
+    // Newest failed snapshot carries the last 401 (if that is why it failed).
+    let lastFailure: Record<string, unknown> | null = null;
+    try {
+      const dir = path.join(cfg.pipelineRoot, 'data', 'failed');
+      const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+      const newest = files[files.length - 1];
+      if (newest) {
+        const raw = JSON.parse(fs.readFileSync(path.join(dir, newest), 'utf8')) as Record<string, unknown>;
+        const errors = Array.isArray(raw.errors) ? raw.errors.map(String) : [];
+        lastFailure = {
+          snapshotId: typeof raw.snapshotId === 'string' ? raw.snapshotId : newest.replace(/\.json$/, ''),
+          at: typeof raw.startedAt === 'string' ? raw.startedAt : null,
+          error: errors[0] ?? (typeof raw.error === 'string' ? raw.error : null)
+        };
+      }
+    } catch {
+      lastFailure = null;
+    }
+    // Only a 401 that happened AFTER the cookie was last written counts: an old
+    // failure record must not keep the badge red once the user refreshed it.
+    const failureAt = lastFailure && lastFailure.at ? Date.parse(String(lastFailure.at)) : 0;
+    const savedMs = savedAt ? Date.parse(savedAt) : 0;
+    const expired = Boolean(
+      lastFailure && /401/.test(String(lastFailure.error ?? '')) && failureAt > savedMs
+    );
+    return {
+      ok: true,
+      present: /POESESSID\s*=/.test(text),
+      savedAt,
+      bytes: text.length,
+      pipelineRoot: cfg.pipelineRoot,
+      sessionFile: file,
+      loginUrl: 'https://poe.game.qq.com/',
+      pageUrl: '/poe/session',
+      expired,
+      lastFailure
+    };
+  };
+
+  const sessionPage = (): string => `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PoE 登录态（POESESSID）</title>
+<style>
+body{font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;background:#0f1115;color:#e6e6e6;margin:0;padding:22px}
+.wrap{max-width:760px;margin:0 auto}
+h1{font-size:18px;margin:0 0 2px}
+.muted{color:#8a8f98}
+.card{background:#171a21;border:1px solid #262b35;border-radius:10px;padding:14px 16px;margin:12px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,a.btn{background:#2a6df4;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer;text-decoration:none}
+button.ghost,a.ghost{background:#232833;color:#dfe3ea}
+input[type=text]{flex:1;min-width:280px;background:#0f1115;border:1px solid #2b313d;border-radius:8px;color:#e6e6e6;padding:9px 10px;font-family:ui-monospace,Consolas,monospace}
+.ok{color:#4ade80}.bad{color:#f87171}.warn{color:#fbbf24}
+code{background:#0f1115;padding:1px 5px;border-radius:4px}
+ol{margin:6px 0 0 18px;padding:0}
+</style></head><body><div class="wrap">
+<h1>PoE 登录态（POESESSID）</h1>
+<div class="muted">只写入本机 <code id="path">…</code>；不经过对话，也不上传。</div>
+
+<div class="card"><div class="row"><b>当前状态：</b><span id="state" class="muted">检测中…</span></div>
+<div class="muted" id="meta" style="margin-top:6px"></div>
+<div class="row" style="margin-top:10px">
+<a class="btn ghost" href="https://poe.game.qq.com/" target="_blank" rel="noreferrer">打开登录页</a>
+<button class="ghost" id="refresh">重新检测</button></div></div>
+
+<div class="card"><b>粘贴 Cookie</b>
+<div class="muted" style="margin:4px 0 8px">支持整段 <code>POESESSID=…; POETOKEN=…</code>，也支持只粘贴 32 位值。</div>
+<div class="row"><input type="text" id="cookie" placeholder="POESESSID=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false">
+<button id="save">保存到本机</button></div>
+<div id="msg" style="margin-top:8px"></div></div>
+
+<div class="card"><b>怎么拿到它</b>
+<ol>
+<li>用 Chrome/Edge 登录 <a href="https://poe.game.qq.com/" target="_blank" rel="noreferrer">poe.game.qq.com</a>，确认能看到自己的角色。</li>
+<li>按 <code>F12</code> → <b>Application / 应用</b> → <b>Cookies</b> → 选 <code>https://poe.game.qq.com</code> → 复制 <code>POESESSID</code> 的值。</li>
+<li>或者：Network 里对任意返回角色数据的请求右键 <b>Copy as cURL</b>，把整段 cookie 粘贴到上面。</li>
+</ol>
+<p class="muted" style="margin-top:8px">安全提醒：POESESSID 等于账号登录态，不要发给别人；这里只写本机文件。</p></div>
+
+<div class="card"><b>进阶：书签一键复制</b>
+<div class="muted" style="margin:4px 0 8px">把下面这个链接拖到书签栏，登录后在本站页面点它。如果浏览器把 POESESSID 设为 HttpOnly，脚本读不到，会提示改用上面的 DevTools 方式。</div>
+<a class="btn ghost" id="bm" href="javascript:void(0)">POE 取 POESESSID</a></div>
+<script>
+var $=function(id){return document.getElementById(id);};
+function setState(text,cls){var el=$('state');el.textContent=text;el.className=cls||'';}
+function refresh(){fetch('/poe/api/session',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+  $('path').textContent=j.sessionFile||'?';
+  var err=String((j.lastFailure&&j.lastFailure.error)||'');
+  if(j.present&&err.indexOf('401')<0){setState('已保存'+(j.savedAt?' · '+new Date(j.savedAt).toLocaleString():''),'ok');}
+  else if(err.indexOf('401')>=0){setState('已过期（最近一次抓取 401）','bad');}
+  else if(!j.present){setState('未配置','warn');}
+  else {setState('已保存（未验证）','warn');}
+  var meta=[];if(j.sessionFile)meta.push('文件：'+j.sessionFile);
+  if(j.savedAt)meta.push('写入：'+new Date(j.savedAt).toLocaleString());
+  if(j.lastFailure&&j.lastFailure.snapshotId)meta.push('最近失败快照：'+j.lastFailure.snapshotId);
+  $('meta').textContent=meta.join(' · ');
+}).catch(function(e){setState('检测失败：'+e.message,'bad');});}
+$('refresh').onclick=refresh;
+$('save').onclick=function(){
+  var v=$('cookie').value.trim();
+  if(!v){$('msg').innerHTML='<span class="bad">请先粘贴</span>';return;}
+  fetch('/poe/api/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cookie:v})})
+   .then(function(r){return r.json();}).then(function(j){
+     $('msg').innerHTML=j.ok?'<span class="ok">已保存：'+(j.sessionFile||'')+'</span>':'<span class="bad">'+(j.error||'保存失败')+'</span>';
+     $('cookie').value='';if(j.ok)refresh();});
+};
+$('bm').href="javascript:(function(){var m=document.cookie.match(/(?:^|;\\s*)POESESSID=([0-9a-fA-F]{32})/);if(m){try{navigator.clipboard.writeText(m[1]);}catch(e){}prompt('POESESSID（已尝试复制到剪贴板）',m[1]);}else{alert('读不到 POESESSID：可能被设为 HttpOnly，请用 F12 → Application → Cookies 复制。');}})();";
+refresh();setInterval(refresh,15000);
+</script></div></body></html>`;
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/poe/api/session',
+      handler: async (req: IncomingMessage, res: ServerResponse) => {
+        if (req.method === 'GET') {
+          writeJson(res, 200, readSessionStatus());
+          return;
+        }
+        if (req.method !== 'POST') {
+          writeJson(res, 405, { ok: false, error: 'GET or POST only' });
+          return;
+        }
+        if (!originAllowed(req)) {
+          writeJson(res, 403, { ok: false, error: 'origin' });
+          return;
+        }
+        try {
+          const body = JSON.parse(await readBody(req, 64 * 1024)) as { cookie?: unknown };
+          const input = typeof body.cookie === 'string' ? body.cookie : '';
+          const match =
+            input.match(/POESESSID\s*=\s*([0-9a-fA-F]{32})/) || input.match(/^\s*([0-9a-fA-F]{32})\s*$/);
+          if (!match) {
+            writeJson(res, 400, {
+              ok: false,
+              error: '未找到 32 位 POESESSID：可粘贴整段 Cookie 行或 32 位值'
+            });
+            return;
+          }
+          const file = sessionFile();
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}\n`, { encoding: 'utf8' });
+          writeJson(res, 200, { ok: true, savedAt: new Date().toISOString(), sessionFile: file });
+        } catch (error) {
+          writeJson(res, 400, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error)
+          });
+        }
+      }
+    })
+  );
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/poe/session',
+      handler: (_req: IncomingMessage, res: ServerResponse) => {
+        const body = sessionPage();
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'content-length': Buffer.byteLength(body)
+        });
+        res.end(body);
       }
     })
   );

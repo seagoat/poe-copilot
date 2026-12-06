@@ -65,22 +65,92 @@ window.__ModuleLoader__.load({
       return { ok: false, error: (body && body.error) || `HTTP ${response.status}` };
     }
 
-    function CopilotPage() {
-      return h('iframe', {
-        ref: (element) => {
-          frame = element;
+    /**
+     * Thin strip above the panel: shows whether the CN login cookie (POESESSID)
+     * is still good and links to the local page that writes it. The cookie itself
+     * never enters this frame — the page posts it straight to the Host, which
+     * rewrites pipeline session.txt.
+     */
+    function SessionBar() {
+      const [state, setState] = React.useState({ label: '登录态检测中…', color: 'var(--dsw-alias-fg-muted, #8a8f98)' });
+      React.useEffect(() => {
+        let alive = true;
+        const refresh = async () => {
+          try {
+            const res = await fetch('/poe/api/session', { cache: 'no-store' });
+            const body = await res.json();
+            if (!alive) return;
+            if (body && body.expired) setState({ label: '登录态已过期', color: '#f87171' });
+            else if (body && body.present) setState({ label: '登录态正常', color: '#4ade80' });
+            else setState({ label: '未配置登录态', color: '#fbbf24' });
+          } catch {
+            if (alive) setState({ label: '登录态未知', color: '#8a8f98' });
+          }
+        };
+        void refresh();
+        const timer = setInterval(refresh, 30000);
+        return () => {
+          alive = false;
+          clearInterval(timer);
+        };
+      }, []);
+      return h(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '4px 10px',
+            fontSize: '12px',
+            borderBottom: '1px solid var(--dsw-alias-border-subtle, #262b35)',
+            background: 'var(--dsw-alias-bg-surface, #171a21)',
+            flex: '0 0 auto'
+          }
         },
-        src: '/poe/app',
-        title: 'PoE Copilot',
-        style: {
-          display: 'block',
-          width: '100%',
-          height: '100%',
-          border: '0',
-          background: 'var(--dsw-alias-bg-base, #0b0e14)',
-          colorScheme: 'normal'
-        }
-      });
+        h('span', {
+          key: 'dot',
+          style: { width: '8px', height: '8px', borderRadius: '999px', background: state.color, display: 'inline-block' }
+        }),
+        h('span', { key: 'label', style: { color: 'var(--dsw-alias-fg-muted, #8a8f98)' } }, state.label),
+        h(
+          'a',
+          {
+            key: 'fix',
+            href: '/poe/session',
+            target: '_blank',
+            rel: 'noreferrer',
+            style: { marginLeft: 'auto', color: '#6ea8fe', textDecoration: 'none' }
+          },
+          '修复 / 更新'
+        )
+      );
+    }
+
+    function CopilotPage() {
+      const frameRef = React.useCallback((element) => {
+        frame = element;
+      }, []);
+      return h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 } },
+        h(SessionBar, { key: 'bar' }),
+        h('iframe', {
+          key: 'frame',
+          ref: frameRef,
+          src: '/poe/app',
+          title: 'PoE Copilot',
+          style: {
+            display: 'block',
+            width: '100%',
+            flex: '1 1 auto',
+            minHeight: 0,
+            border: '0',
+            background: 'var(--dsw-alias-bg-base, #0b0e14)',
+            colorScheme: 'normal'
+          }
+        })
+      );
     }
 
     return {

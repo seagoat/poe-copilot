@@ -18,3 +18,4 @@
         appraisalMcp: 'E:/worksrc/poe-trade-mcp/appraisal/index.mjs'
         pobCalcMcp: 'E:/worksrc/pob-calc-mcp/dist/index.js'
         ninjaMcp: 'E:/worksrc/poe-ninja-mcp/dist/index.js'
+        pipelineRoot: 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe1_cn'
