@@ -905,6 +905,30 @@ export class UpstreamMcpHub {
     return this.callRaw<PobCalcSnapshotSummary>(this.pobCalc, 'pob_load_build', args, 45000);
   }
 
+  /** Warehouse snapshot timeline (PoE1) — character-mcp owns the SQL/report. */
+  async getCharacterTimeline(opts: {
+    characterName?: string;
+    limit?: number;
+  }): Promise<Record<string, unknown> & { text?: string }> {
+    const args: Record<string, unknown> = {};
+    if (opts.characterName) args.characterName = opts.characterName;
+    if (opts.limit) args.limit = opts.limit;
+    return this.callRaw(this.character, 'character_timeline', args, 30000);
+  }
+
+  /** Warehouse snapshot diff (gear/passives/gems/currency) — character-mcp owns it. */
+  async getCharacterDiff(opts: {
+    characterName?: string;
+    from?: string;
+    to?: string;
+  }): Promise<Record<string, unknown> & { text?: string }> {
+    const args: Record<string, unknown> = {};
+    if (opts.characterName) args.characterName = opts.characterName;
+    if (opts.from) args.from = opts.from;
+    if (opts.to) args.to = opts.to;
+    return this.callRaw(this.character, 'character_diff', args, 30000);
+  }
+
   /** Raw get-passive-skills payload (hashes_ex + jewel_data) for PoE1. */
   async getRawPassives(snapshot?: string): Promise<{
     snapshotId: string | null;

@@ -758,6 +758,65 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     }
   );
 
+  // 11. Character history (data + SQL live in poe-character-mcp; these are entries)
+  registrar.registerTool(
+    'character_timeline',
+    {
+      title: '角色快照时间线（含变化摘要）',
+      description:
+        '从 poe-character-mcp 的长期仓库读取某角色最近的快照时间线：等级、天赋点数、身上宝石数、非绑定神圣石/混沌石，' +
+        '以及与上一快照的差异（哪些装备槽换了、天赋点数增减、宝石数、D/C 变化）。纯本地 SQL，秒回，适合回答「最近有什么变化」。',
+      inputSchema: {
+        game: gameEnum,
+        characterName: z.string().optional().describe('角色名；默认当前/最新角色'),
+        limit: z.number().int().min(2).max(60).optional().describe('返回几个快照（默认 10，新→旧）')
+      }
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        if (game !== 'poe1') return errResult(new Error('角色快照时间线目前仅支持 PoE1'));
+        const res = await runtime.upstream.getCharacterTimeline({
+          characterName: args.characterName,
+          limit: args.limit
+        });
+        return okResult(String(res?.text ?? ''), res as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'character_diff',
+    {
+      title: '两个快照的差异（装备/天赋/宝石/通货）',
+      description:
+        '对比同一角色的两次快照：装备槽变化（含互换识别，带物品名/ilvl/链接）、天赋点入与退出（带节点名）、专精改动、' +
+        '宝石等级/品质变化、通货增减（区分非绑定/绑定）。默认「最新 vs 上一个」。数据在 poe-character-mcp 的仓库里，纯本地。',
+      inputSchema: {
+        game: gameEnum,
+        characterName: z.string().optional().describe('角色名；默认当前/最新角色'),
+        from: z.string().optional().describe('旧快照 id（默认倒数第二个）'),
+        to: z.string().optional().describe('新快照 id（默认最新）')
+      }
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        if (game !== 'poe1') return errResult(new Error('快照对比目前仅支持 PoE1'));
+        const res = await runtime.upstream.getCharacterDiff({
+          characterName: args.characterName,
+          from: args.from,
+          to: args.to
+        });
+        return okResult(String(res?.text ?? ''), res as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
   registrar.registerTool(
     'manage_pob_supplements',
     {
