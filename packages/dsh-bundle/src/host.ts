@@ -534,9 +534,12 @@ ol{margin:6px 0 0 18px;padding:0}
 </ol>
 <p class="muted" style="margin-top:8px">安全提醒：POESESSID 等于账号登录态，不要发给别人；这里只写本机文件。</p></div>
 
-<div class="card"><b>进阶：书签一键复制</b>
-<div class="muted" style="margin:4px 0 8px">把下面这个链接拖到书签栏，登录后在本站页面点它。如果浏览器把 POESESSID 设为 HttpOnly，脚本读不到，会提示改用上面的 DevTools 方式。</div>
-<a class="btn ghost" id="bm" href="javascript:void(0)">POE 取 POESESSID</a></div>
+<div class="card"><b>免 Cookie：书签导出角色数据</b>
+<div class="muted" style="margin:4px 0 8px">把下面链接拖到书签栏，在已登录的 <code>poe.game.qq.com</code> 页面点它，选择角色 → 自动拉取并复制数据。回到本页粘贴到下面，点「导入」即可建成一个本地快照（完全不读 cookie）。</div>
+<a class="btn ghost" id="bm" href="javascript:void(0)">PoE 导出角色数据</a>
+<div style="margin-top:10px"><textarea id="bundle" rows="3" placeholder="粘贴书签复制的 JSON" style="width:100%;box-sizing:border-box;background:#0f1115;border:1px solid #2b313d;border-radius:8px;color:#e6e6e6;padding:8px;font-family:ui-monospace,Consolas,monospace"></textarea></div>
+<div class="row" style="margin-top:8px"><button id="import">导入到本地快照</button><span id="imsg" class="muted"></span></div>
+</div>
 <script>
 var $=function(id){return document.getElementById(id);};
 function setState(text,cls){var el=$('state');el.textContent=text;el.className=cls||'';}
@@ -561,9 +564,72 @@ $('save').onclick=function(){
      $('msg').innerHTML=j.ok?'<span class="ok">已保存：'+(j.sessionFile||'')+'</span>':'<span class="bad">'+(j.error||'保存失败')+'</span>';
      $('cookie').value='';if(j.ok)refresh();});
 };
-$('bm').href="javascript:(function(){var m=document.cookie.match(/(?:^|;\\s*)POESESSID=([0-9a-fA-F]{32})/);if(m){try{navigator.clipboard.writeText(m[1]);}catch(e){}prompt('POESESSID（已尝试复制到剪贴板）',m[1]);}else{alert('读不到 POESESSID：可能被设为 HttpOnly，请用 F12 → Application → Cookies 复制。');}})();";
+async function exportBundle(){
+  var req=async function(url,body){
+    var headers={'X-Requested-With':'XMLHttpRequest'};
+    if(body)headers['Content-Type']='application/x-www-form-urlencoded; charset=UTF-8';
+    var r=await fetch(url,{method:body?'POST':'GET',credentials:'same-origin',headers:headers,body:body});
+    if(!r.ok)throw new Error('请求失败（'+r.status+'）');
+    var d=await r.json();
+    if(d&&d.error)throw new Error(d.message||d.error);
+    return d;
+  };
+  try{
+    var cr=await req('/character-window/get-characters');
+    var chars=Array.isArray(cr)?cr:(cr&&cr.characters)||(cr&&cr.data&&cr.data.characters)||[];
+    if(!chars.length){alert('未找到角色，请确认已登录国服官网');return;}
+    var acc='';
+    try{var pf=await req('/api/profile');acc=(pf&&(pf.name||pf.accountName||pf.account_name))||'';}catch(e){}
+    var ov=document.createElement('div');
+    ov.style='position:fixed;inset:0;background:#000c;z-index:2147483647;display:flex;align-items:center;justify-content:center';
+    var pn=document.createElement('div');
+    pn.style='background:#fff;color:#000;padding:20px;border-radius:8px;min-width:300px;font-family:sans-serif';
+    pn.innerHTML='<h3 style="margin:0 0 12px">选择要导出的角色</h3>';
+    var sel=document.createElement('select');
+    sel.style='width:100%;padding:8px;margin-bottom:12px';
+    for(var i=0;i<chars.length;i++){
+      var c=chars[i];var o=document.createElement('option');o.value=c.name;
+      o.textContent=c.name+' (Lv.'+(c.level||'?')+' '+(c.class||c.className||'')+')';
+      sel.appendChild(o);
+    }
+    var okBtn=document.createElement('button');okBtn.textContent='导出并复制';okBtn.style='padding:8px 14px;margin-right:8px';
+    var noBtn=document.createElement('button');noBtn.textContent='取消';noBtn.onclick=function(){ov.remove();};
+    okBtn.onclick=async function(){
+      okBtn.disabled=true;okBtn.textContent='拉取中…';
+      try{
+        var body=new URLSearchParams({realm:'pc',character:sel.value});
+        if(acc)body.set('accountName',acc);
+        var res=await Promise.all([
+          req('/character-window/get-items',body.toString()),
+          req('/character-window/get-passive-skills',body.toString())
+        ]);
+        var items=res[0],passives=res[1];
+        var bundle={schema:'poe1cn-browser-export',capturedAt:new Date().toISOString(),accountName:acc,character:sel.value,
+          league:(items&&items.character&&items.character.league)||'',realm:'pc',baseUrl:location.origin,
+          responses:{characters:cr,items:items,passives:passives}};
+        var text=JSON.stringify(bundle);
+        try{await navigator.clipboard.writeText(text);}catch(e){var ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();}
+        alert('已复制角色数据：回到 Copilot 登录态页面，粘贴后点「导入到本地快照」');
+        ov.remove();
+      }catch(e){okBtn.disabled=false;okBtn.textContent='导出并复制';alert(e&&e.message?e.message:'导出失败');}
+    };
+    pn.append(sel,okBtn,noBtn);ov.appendChild(pn);document.body.appendChild(ov);
+  }catch(e){alert(e&&e.message?e.message:'角色列表获取失败');}
+}
+$('bm').href='javascript:('+exportBundle.toString()+')()';
+$('import').onclick=function(){
+  var v=$('bundle').value.trim();
+  if(!v){$('imsg').innerHTML='<span class="bad">请先粘贴书签复制的 JSON</span>';return;}
+  $('imsg').textContent='导入中…';
+  fetch('/poe/api/browser-export',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({bundle:v})})
+   .then(function(r){return r.json();}).then(function(j){
+     if(j.ok){$('imsg').innerHTML='<span class="ok">已导入快照 '+(j.snapshotId||'')+'（'+(j.characterName||'')+'）</span>';$('bundle').value='';refresh();}
+     else{$('imsg').innerHTML='<span class="bad">'+(j.error||'导入失败')+'</span>';}
+   }).catch(function(e){$('imsg').innerHTML='<span class="bad">'+e.message+'</span>';});
+};
 refresh();setInterval(refresh,15000);
-</script></div></body></html>`;
+</script>
+</div></body></html>`;
 
   ctx.effect(() =>
     ctx.webServer.register({
@@ -598,6 +664,80 @@ refresh();setInterval(refresh,15000);
           fs.mkdirSync(path.dirname(file), { recursive: true });
           fs.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}\n`, { encoding: 'utf8' });
           writeJson(res, 200, { ok: true, savedAt: new Date().toISOString(), sessionFile: file });
+        } catch (error) {
+          writeJson(res, 400, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error)
+          });
+        }
+      }
+    })
+  );
+
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: '/poe/api/browser-export',
+      handler: async (req: IncomingMessage, res: ServerResponse) => {
+        // Cookie-free import path: the bookmarklet on the official site copies a
+        // bundle to the clipboard (HttpOnly makes the cookie unreadable from JS),
+        // the user pastes it here, and the pipeline's own importer turns it into a
+        // normal snapshot. Same server-side importer as `import_bundle`.
+        if (req.method !== 'POST') {
+          writeJson(res, 405, { ok: false, error: 'POST only' });
+          return;
+        }
+        if (!originAllowed(req)) {
+          writeJson(res, 403, { ok: false, error: 'origin' });
+          return;
+        }
+        try {
+          const body = JSON.parse(await readBody(req, 8 * 1024 * 1024)) as { bundle?: unknown };
+          const raw = typeof body.bundle === 'string' ? JSON.parse(body.bundle) : body.bundle;
+          if (!raw || typeof raw !== 'object') throw new Error('bundle 不是有效 JSON');
+          const bundle = raw as Record<string, any>;
+          const responses = (bundle.responses && typeof bundle.responses === 'object'
+            ? bundle.responses
+            : {}) as Record<string, any>;
+          if (!responses.items || !Array.isArray(responses.items.items)) {
+            throw new Error('缺少 responses.items.items（书签是不是导出失败了？）');
+          }
+          if (!responses.passives || !Array.isArray(responses.passives.hashes)) {
+            throw new Error('缺少 responses.passives.hashes');
+          }
+          const characterLeague = responses.items?.character?.league;
+          const normalized = {
+            schema: 'poe1cn-browser-export',
+            capturedAt: typeof bundle.capturedAt === 'string' ? bundle.capturedAt : new Date().toISOString(),
+            accountName: typeof bundle.accountName === 'string' ? bundle.accountName : '',
+            character: typeof bundle.character === 'string' ? bundle.character : '',
+            league: typeof bundle.league === 'string' ? bundle.league : typeof characterLeague === 'string' ? characterLeague : '',
+            realm: typeof bundle.realm === 'string' ? bundle.realm : 'pc',
+            baseUrl: typeof bundle.baseUrl === 'string' ? bundle.baseUrl : 'https://poe.game.qq.com',
+            responses: { ...responses }
+          };
+          const dir = path.join(cfg.pipelineRoot, 'data', 'incoming');
+          fs.mkdirSync(dir, { recursive: true });
+          const file = path.join(dir, `browser-export-${Date.now()}.json`);
+          fs.writeFileSync(file, JSON.stringify(normalized), 'utf8');
+          const imported = await runtime.upstream.importBrowserBundle(file);
+          let history: unknown = null;
+          if (imported && imported.ok && imported.snapshotId) {
+            try {
+              history = await runtime.upstream.ingestHistory([String(imported.snapshotId)]);
+            } catch (error) {
+              history = { ok: false, error: error instanceof Error ? error.message : String(error) };
+            }
+          }
+          writeJson(res, imported && imported.ok ? 200 : 400, {
+            ok: Boolean(imported && imported.ok),
+            snapshotId: imported?.snapshotId ?? null,
+            characterName: imported?.characterName ?? null,
+            league: imported?.league ?? null,
+            warnings: imported?.warnings ?? [],
+            history,
+            file
+          });
         } catch (error) {
           writeJson(res, 400, {
             ok: false,

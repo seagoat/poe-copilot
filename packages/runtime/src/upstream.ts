@@ -964,6 +964,13 @@ export class UpstreamMcpHub {
     return this.callRaw(this.pobCalc, 'pob_derive_cluster_nodes', args, 60000);
   }
 
+  /** Backfill skills/passives/wealth rows for snapshots that lack them. */
+  async ingestHistory(snapshots?: string[]): Promise<Record<string, unknown>> {
+    const args: Record<string, unknown> = {};
+    if (snapshots && snapshots.length > 0) args.snapshots = snapshots;
+    return this.callRaw<Record<string, unknown>>(this.character, 'history_ingest', args, 180000);
+  }
+
   async diffPobItem(opts: {
     game: GameId;
     xmlPath?: string;
