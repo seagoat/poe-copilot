@@ -2,9 +2,11 @@
 // snapshot/goal/todo stores and the dashboard assembly. Hosts (MCP server,
 // DSH bundle, tests) drive it through this class plus the tool table.
 import fs from 'node:fs';
+import path from 'node:path';
 import {
   AnnotationStore,
   BuildGoalSpecSchema,
+  CharacterDossierStore,
   defaultSortByFromGoalStrategy,
   diagnoseBuild,
   extractXmlTreeSignature,
@@ -15,12 +17,14 @@ import {
   PobSupplementStore,
   saveGoalToDir,
   selectGoalForCharacter,
+  ShoppingListStore,
   TodoStore,
   TreeScanStore,
   UiStateStore,
   type ActiveContext,
   type AppraisalResult,
   type BuildGoalSpec,
+  type CharacterDossier,
   type ContextDriftWarning,
   type CopilotDashboardState,
   type GameId,
@@ -85,6 +89,8 @@ export class CopilotRuntime {
   readonly pobSupplements: PobSupplementStore;
   readonly treeScans: TreeScanStore;
   readonly pinnedBenchmarks: PinnedBenchmarkStore;
+  readonly dossiers: CharacterDossierStore;
+  readonly shoppingList: ShoppingListStore;
   /** Cross-harness UI state (active panel, preferences) kept in the shared data dir. */
   readonly uiState: UiStateStore;
   readonly appraisalJobs = new Map<string, AppraisalJobRecord>();
@@ -100,7 +106,37 @@ export class CopilotRuntime {
     this.pobSupplements = new PobSupplementStore(cfg.dataDir);
     this.treeScans = new TreeScanStore(cfg.dataDir);
     this.pinnedBenchmarks = new PinnedBenchmarkStore(cfg.dataDir);
+    this.dossiers = new CharacterDossierStore(cfg.dataDir);
+    this.shoppingList = new ShoppingListStore(cfg.dataDir);
     this.uiState = new UiStateStore(cfg.dataDir);
+  }
+
+  /** Fast (<1ms) mtime fingerprint of every shared file in dataDir for cross-harness sync. */
+  getSharedStamp(): {
+    todos: number;
+    annotations: number;
+    pinned: number;
+    goals: number;
+    dossiers: number;
+    treeScans: number;
+    shoppingList: number;
+  } {
+    const mtime = (rel: string): number => {
+      try {
+        return Math.round(fs.statSync(path.join(this.cfg.dataDir, rel)).mtimeMs);
+      } catch {
+        return 0;
+      }
+    };
+    return {
+      todos: mtime('todos.json'),
+      annotations: mtime('annotations.json'),
+      pinned: mtime('pinned-benchmarks.json'),
+      goals: mtime('goals'),
+      dossiers: mtime('dossiers.json'),
+      treeScans: mtime('tree-scans.json'),
+      shoppingList: mtime('shopping-list.json')
+    };
   }
 
   startAppraisalJob(params: {
@@ -467,6 +503,8 @@ export class CopilotRuntime {
       }
     }
 
+    const dossier: CharacterDossier | null = this.dossiers.get(game, snapshot.character.name);
+
     return {
       game,
       context,
@@ -486,6 +524,8 @@ export class CopilotRuntime {
       treeScan,
       wealth,
       pinnedBenchmark,
+      dossier,
+      shoppingList: this.shoppingList.list(game, snapshot.character.name),
       upstream
     };
   }
@@ -622,6 +662,18 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
     pinnedLine = `- 锁定主参考路线：**${pb.benchmarkTitle}**${pb.itemSetTitle ? ` · 阶段「${pb.itemSetTitle}」` : ''}${pb.reason ? `（理由：${pb.reason}）` : ''}`;
   }
 
+  let dossierSection: string | null = null;
+  if (state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0)) {
+    const lines = [
+      state.dossier.direction ? `- 当前方向：${state.dossier.direction}` : null,
+      state.dossier.stageNote ? `- 阶段备注：${state.dossier.stageNote}` : null,
+      ...state.dossier.decisions.slice(-6).map((d) => `- [${d.topic}] ${d.summary}`)
+    ].filter(Boolean);
+    if (lines.length > 0) {
+      dossierSection = `\n## 角色全局方向与决策备忘\n${lines.join('\n')}`;
+    }
+  }
+
   return [
     `# PoE Build Copilot (${state.game.toUpperCase()}) — ${snapshot.character.name} Lv${snapshot.character.level} ${snapshot.character.className}`,
     `- 快照：\`${snapshot.snapshotId}\` | 目标：${report.goalTitle} (\`${report.goalId}\`)`,
@@ -629,6 +681,7 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
     pinnedLine,
     `- 诊断汇总：🔴 ${report.summary.red} 项严重 | 🟡 ${report.summary.yellow} 项优化 | 🟢 ${report.summary.green} 项达标 | 待办未完成：${openTodos}`,
     resLine ? `- 抗性：${resLine}` : null,
+    dossierSection,
     supplementSection,
     topGaps ? `\n## 关键缺口\n${topGaps}` : '\n当前硬规则无红/黄灯缺口。',
     treeSection

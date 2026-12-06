@@ -13,6 +13,7 @@ import type {
   PobAgGearEntry,
   PobSpectreEntry,
   PobVisceraEntry,
+  ShoppingListItem,
   StashLayoutPayload,
   TodoItem,
   TradeCacheMode,
@@ -104,6 +105,10 @@ export function AppView() {
   const [myMarket, setMyMarket] = useState<MyMarketPayload | null>(null);
   const [myMarketBusy, setMyMarketBusy] = useState(false);
   const [myMarketSubTab, setMyMarketSubTab] = useState<'listings' | 'sales'>('listings');
+
+  // Persistent Trade Shopping List
+  const [scanningShopId, setScanningShopId] = useState<string | null>(null);
+  const [showBoughtShop, setShowBoughtShop] = useState(false);
 
   // PoB export job flag (simulator & structured supplement UI live in PobWorkbench)
   const [pobExportBusy, setPobExportBusy] = useState(false);
@@ -260,28 +265,45 @@ export function AppView() {
     }
   }, [callServer]);
 
-  // Cross-harness handoff: another harness (the Antigravity MCP server, the
-  // agent's native tools) writes the shared data dir; when it does, pick the
-  // change up without making the user reload.
+  // Cross-harness & chat-to-sidebar live sync: whenever chat tools or the other
+  // harness write todos / annotations / pinned / dossiers to the shared data dir,
+  // BOTH Antigravity and DSH panels pick up the change automatically (on window
+  // focus, tab visibility restore, and every 15s) without requiring manual reload.
   useEffect(() => {
     const transport = transportRef.current;
-    if (!connected || transportKind !== 'dsh' || !transport?.stamp) return;
+    if (!connected || !transport?.stamp) return;
     let timer: number | undefined;
     let last = '';
-    const tick = async (): Promise<void> => {
+    let inFlight = false;
+    const tick = async (forceRefreshOnFirst = false): Promise<void> => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const stamp = await transport.stamp!();
         const key = JSON.stringify(stamp);
-        if (last && key !== last) void refreshInBackground();
+        if ((last && key !== last) || (forceRefreshOnFirst && !last && stateRef.current)) {
+          void refreshInBackground();
+        }
         last = key;
       } catch {
         // ignore transient failures; the next tick retries
+      } finally {
+        inFlight = false;
       }
     };
-    void tick();
-    timer = window.setInterval(() => void tick(), 15000);
+    // Immediately check on mount (recovers stale host-replayed ontoolresult!)
+    const bootTimer = window.setTimeout(() => void tick(transportKind === 'antigravity'), 500);
+    timer = window.setInterval(() => void tick(false), 15000);
+    const onWake = () => {
+      if (document.visibilityState !== 'hidden') void tick(false);
+    };
+    window.addEventListener('focus', onWake);
+    document.addEventListener('visibilitychange', onWake);
     return () => {
+      window.clearTimeout(bootTimer);
       if (timer !== undefined) window.clearInterval(timer);
+      window.removeEventListener('focus', onWake);
+      document.removeEventListener('visibilitychange', onWake);
     };
   }, [connected, transportKind, refreshInBackground]);
 
@@ -461,6 +483,104 @@ export function AppView() {
     },
     [callServer, showToast, state]
   );
+
+  const handleScanShoppingItem = useCallback(
+    async (item: ShoppingListItem, forceLive = false) => {
+      if (!state) return;
+      setScanningShopId(item.id);
+      setErrorMsg(null);
+      try {
+        const res = await callServer<{
+          item: ShoppingListItem;
+          tradeResult: TradeSearchResult;
+          items: ShoppingListItem[];
+        }>('app_shopping_list', {
+          action: 'scan',
+          game: state.game,
+          characterName: state.snapshot.character.name,
+          id: item.id,
+          cacheMode: forceLive ? 'live' : 'prefer_cache',
+          maxAgeSec: forceLive ? 0 : 21600
+        });
+        setState((prev) => (prev ? { ...prev, shoppingList: res.items ?? prev.shoppingList } : prev));
+        setTradeResult(res.tradeResult);
+        showToast(
+          `「${item.title}」扫盘完成：${res.item.lastQuote?.summaryText ?? '已更新'}（共 ${res.tradeResult.total} 件）`
+        );
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      } finally {
+        setScanningShopId(null);
+      }
+    },
+    [callServer, showToast, state]
+  );
+
+  const handleToggleShoppingItem = useCallback(
+    async (item: ShoppingListItem) => {
+      if (!state) return;
+      try {
+        const res = await callServer<{ items: ShoppingListItem[] }>('app_shopping_list', {
+          action: 'toggle',
+          game: state.game,
+          characterName: state.snapshot.character.name,
+          id: item.id
+        });
+        setState((prev) => (prev ? { ...prev, shoppingList: res.items ?? prev.shoppingList } : prev));
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [callServer, state]
+  );
+
+  const handleRemoveShoppingItem = useCallback(
+    async (item: ShoppingListItem) => {
+      if (!state) return;
+      try {
+        const res = await callServer<{ items: ShoppingListItem[] }>('app_shopping_list', {
+          action: 'remove',
+          game: state.game,
+          characterName: state.snapshot.character.name,
+          id: item.id
+        });
+        setState((prev) => (prev ? { ...prev, shoppingList: res.items ?? prev.shoppingList } : prev));
+        showToast(`已移除采购项「${item.title}」`);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [callServer, showToast, state]
+  );
+
+  const handleSaveCurrentSearchToShopping = useCallback(async () => {
+    if (!state || (!tradeTerm.trim() && !tradeName.trim() && !tradeType.trim())) return;
+    const title = [tradeName.trim(), tradeType.trim(), tradeTerm.trim()].filter(Boolean).join(' · ');
+    const maxNum = Number(tradeMaxPrice);
+    try {
+      const res = await callServer<{ items: ShoppingListItem[] }>('app_shopping_list', {
+        action: 'upsert',
+        game: state.game,
+        characterName: state.snapshot.character.name,
+        title,
+        priority: 'P1',
+        targetBudget: Number.isFinite(maxNum) && maxNum > 0 ? `≤${maxNum} ${tradeCurrency}` : undefined,
+        query: {
+          game: state.game,
+          name: tradeName.trim() || undefined,
+          type: tradeType.trim() || undefined,
+          term: tradeTerm.trim() || undefined,
+          status: 'securable',
+          price: Number.isFinite(maxNum) && maxNum > 0 ? { max: maxNum, currency: tradeCurrency } : undefined
+        },
+        tradeUrl: tradeResult?.tradeUrl ?? undefined
+      });
+      setState((prev) => (prev ? { ...prev, shoppingList: res.items ?? prev.shoppingList } : prev));
+      showToast(`已存入采购清单：${title}`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  }, [callServer, showToast, state, tradeCurrency, tradeMaxPrice, tradeName, tradeResult, tradeTerm, tradeType]);
 
   const handleManualTradeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -985,6 +1105,39 @@ export function AppView() {
       <main className="main">
         {busyLabel && <div className="banner info">{busyLabel}</div>}
         {toastMsg && <div className="banner info">{toastMsg}</div>}
+        {tab === 'diagnostics' && state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0) && (
+          <div className="card" style={{ borderLeft: '3px solid var(--accent, #60a5fa)' }}>
+            <div className="card-header">
+              <strong>📌 角色全局方向与决策备忘（跨对话/双端共享）</strong>
+              {state.pinnedBenchmark && (
+                <span className="badge badge-green">主路线：{state.pinnedBenchmark.itemSetTitle ?? state.pinnedBenchmark.benchmarkTitle}</span>
+              )}
+            </div>
+            {state.dossier.direction && (
+              <div style={{ fontSize: 12, marginTop: 4 }}>
+                <strong>当前主线：</strong>
+                {state.dossier.direction}
+              </div>
+            )}
+            {state.dossier.stageNote && (
+              <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
+                阶段备注：{state.dossier.stageNote}
+              </div>
+            )}
+            {state.dossier.decisions.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 6 }}>
+                {state.dossier.decisions.map((d) => (
+                  <div key={d.id} style={{ fontSize: 11.5 }}>
+                    <span className="badge badge-info" style={{ marginRight: 6, fontSize: 10 }}>
+                      {d.topic}
+                    </span>
+                    <span>{d.summary}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {state.contextWarnings && state.contextWarnings.length > 0 && (
           <div className="banner" style={{ borderColor: 'var(--warn, #d97706)', background: 'rgba(217, 119, 6, 0.12)', flexDirection: 'column', alignItems: 'flex-start' }}>
             <strong>跨 MCP 上下文同步告警（{state.contextWarnings.length}）：</strong>
@@ -1499,6 +1652,161 @@ export function AppView() {
         {/* TAB 4: TRADE */}
         {tab === 'trade' && (
           <>
+            {/* Persistent Trade Shopping List (0-token one-click scan + clickable URLs + price trend) */}
+            {(() => {
+              const allShop = state.shoppingList ?? [];
+              const visibleShop = showBoughtShop
+                ? allShop
+                : allShop.filter((x) => x.status !== 'bought');
+              const boughtCount = allShop.filter((x) => x.status === 'bought').length;
+              const fmtQueryBadge = (q: ShoppingListItem['query']) => {
+                const parts: string[] = [];
+                if (q.name) parts.push(`名:${q.name}`);
+                if (q.type) parts.push(`底:${q.type}`);
+                if (q.term) parts.push(`词:${q.term}`);
+                if (q.corrupted === false) parts.push('未腐化');
+                if (q.corrupted === true) parts.push('腐化');
+                if (q.links) parts.push(`${q.links}L`);
+                if (q.stats?.length) parts.push(`${q.stats.length}条词缀`);
+                if (q.price?.currency) {
+                  parts.push(`${q.price.max ? `≤${q.price.max}` : ''}${q.price.currency}`);
+                }
+                return parts.join(' · ') || '自定义条件';
+              };
+              return (
+                <div className="card">
+                  <div className="card-header">
+                    <div>
+                      <strong>🛒 市集采购清单（过滤条件 + 官网直达 + 价格趋势）</strong>
+                      <div className="muted" style={{ fontSize: 11 }}>
+                        0 token 一键扫盘，无需模型重新拼条件；扫盘后自动保存官网链接并记录历史价格走势
+                      </div>
+                    </div>
+                    {boughtCount > 0 && (
+                      <button
+                        className="btn btn-xs"
+                        onClick={() => setShowBoughtShop((v) => !v)}
+                      >
+                        {showBoughtShop ? '隐藏已购' : `显示已购 (${boughtCount})`}
+                      </button>
+                    )}
+                  </div>
+                  {visibleShop.length === 0 ? (
+                    <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
+                      暂无关注中的采购项。可在下方搜完市集后点「+ 存进采购清单」，或在对话里让我帮你直接添加精准过滤条件。
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+                      {visibleShop.map((item) => {
+                        const isScanning = scanningShopId === item.id;
+                        const hist = item.priceHistory ?? [];
+                        return (
+                          <div
+                            key={item.id}
+                            className="appraisal-box"
+                            style={{
+                              padding: '6px 8px',
+                              opacity: item.status === 'bought' ? 0.6 : 1
+                            }}
+                          >
+                            <div className="card-header" style={{ flexWrap: 'wrap', gap: 6 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <span
+                                  className={`badge ${
+                                    item.status === 'bought'
+                                      ? 'badge-green'
+                                      : item.priority === 'P0'
+                                        ? 'badge-red'
+                                        : item.priority === 'P1'
+                                          ? 'badge-yellow'
+                                          : 'badge-info'
+                                  }`}
+                                  style={{ fontSize: 10 }}
+                                >
+                                  {item.status === 'bought' ? '已购入' : item.priority}
+                                </span>
+                                <strong style={{ fontSize: 12.5 }}>{item.title}</strong>
+                                {item.targetBudget && (
+                                  <span className="badge badge-info" style={{ fontSize: 10 }}>
+                                    预算 {item.targetBudget}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="actions-row" style={{ gap: 4 }}>
+                                <button
+                                  className="btn btn-xs btn-primary"
+                                  disabled={Boolean(scanningShopId) || tradeBusy || !canCallServer}
+                                  onClick={() => void handleScanShoppingItem(item, false)}
+                                  title="按缓存优先(6h)直接扫盘并更新报价与直达链接"
+                                >
+                                  {isScanning ? '扫盘中...' : '一键扫盘'}
+                                </button>
+                                <button
+                                  className="btn btn-xs"
+                                  disabled={Boolean(scanningShopId) || tradeBusy || !canCallServer}
+                                  onClick={() => void handleScanShoppingItem(item, true)}
+                                  title="强制实时查询最新低价"
+                                >
+                                  实时刷价
+                                </button>
+                                {item.tradeUrl && (
+                                  <a
+                                    className="btn btn-xs"
+                                    href={item.tradeUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    style={{ textDecoration: 'none' }}
+                                    title={item.tradeUrl}
+                                  >
+                                    直达市集 ↗
+                                  </a>
+                                )}
+                                <button
+                                  className="btn btn-xs"
+                                  onClick={() => void handleToggleShoppingItem(item)}
+                                >
+                                  {item.status === 'bought' ? '恢复' : '已买'}
+                                </button>
+                                <button
+                                  className="btn btn-xs"
+                                  onClick={() => void handleRemoveShoppingItem(item)}
+                                  title="删除此采购项"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            </div>
+                            <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>
+                              条件：{fmtQueryBadge(item.query)}
+                              {item.note ? ` ｜ ${item.note}` : ''}
+                            </div>
+                            {item.lastQuote && (
+                              <div style={{ fontSize: 11, marginTop: 3, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                <span>
+                                  <strong>最新行情：</strong>
+                                  {item.lastQuote.summaryText}（共 {item.lastQuote.total} 件 ·{' '}
+                                  {item.lastQuote.source === 'cache' ? '缓存' : '实时'}）
+                                </span>
+                                {hist.length >= 2 && (
+                                  <span className="muted">
+                                    走势：
+                                    {hist
+                                      .slice(-3)
+                                      .map((h) => `${h.fetchedAt.slice(5, 10)} ${h.summaryText}`)
+                                      .join(' → ')}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             <form className="card" onSubmit={handleManualTradeSubmit}>
               <div className="section-title">
                 <span>国服市集速查 ({state.game.toUpperCase()} · 默认 securable · 3 req/5s 串行保护)</span>
@@ -1558,6 +1866,15 @@ export function AppView() {
                 </select>
                 <button className="btn btn-primary" type="submit" disabled={tradeBusy}>
                   {tradeBusy ? '串行查询中...' : '搜市集'}
+                </button>
+                <button
+                  className="btn"
+                  type="button"
+                  disabled={!tradeTerm.trim() && !tradeName.trim() && !tradeType.trim()}
+                  onClick={() => void handleSaveCurrentSearchToShopping()}
+                  title="把当前输入的条件和直达链接保存到上方采购清单"
+                >
+                  + 存清单
                 </button>
               </div>
               {presetHints.length > 0 && (

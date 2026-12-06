@@ -2304,4 +2304,335 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       }
     }
   );
+
+  // Fast (<1ms) shared-data mtime stamp so Antigravity & DSH panels stay synced
+  // automatically whenever chat tools mutate todos / annotations / pinned / dossiers.
+  registrar.registerTool(
+    'app_state_stamp',
+    {
+      title: 'Read shared data directory modification stamp',
+      description: 'Zero-token mtime fingerprint for automatic panel sync.',
+      inputSchema: {},
+      _meta: APP_ONLY_META
+    },
+    async () => {
+      try {
+        const stamp = runtime.getSharedStamp();
+        return okResult(JSON.stringify(stamp), stamp as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'manage_dossier',
+    {
+      title: 'Manage per-character strategic direction & decision notes',
+      description:
+        'Persist the active character build direction, stage notes, and key decisions (e.g. keep Mageblood for Stage 9, ' +
+        'gem quality priorities) in the shared data dir so every conversation and sidebar panel stays aligned.',
+      inputSchema: {
+        action: z.enum(['get', 'set_direction', 'add_decision', 'remove_decision']),
+        game: gameEnum,
+        characterName: z.string().optional().describe('Defaults to active character'),
+        direction: z.string().optional().describe('Overall build direction summary'),
+        stageNote: z.string().optional().describe('Current progression stage note'),
+        id: z.string().optional().describe('Decision note id (for update/remove)'),
+        topic: z.string().optional().describe('Short decision topic label'),
+        summary: z.string().optional().describe('Concise decision conclusion')
+      }
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        const charName =
+          args.characterName?.trim() ||
+          runtime.activeContextByGame[game]?.characterName ||
+          (await runtime.upstream.getCharacterSnapshot(game)).character.name;
+
+        if (args.action === 'get') {
+          const dossier = runtime.dossiers.get(game, charName);
+          if (!dossier) {
+            return okResult(`角色「${charName}」尚未记录全局方向与决策备忘。`, { dossier: null });
+          }
+          const lines = [
+            `# ${charName} 全局方向与决策备忘`,
+            dossier.direction ? `- 方向：${dossier.direction}` : null,
+            dossier.stageNote ? `- 阶段：${dossier.stageNote}` : null,
+            ...dossier.decisions.map((d) => `- [${d.topic}] ${d.summary} (${d.id})`)
+          ].filter(Boolean);
+          return okResult(lines.join('\n'), { dossier });
+        }
+
+        if (args.action === 'set_direction') {
+          const dossier = runtime.dossiers.setDirection(game, charName, {
+            direction: args.direction,
+            stageNote: args.stageNote
+          });
+          return okResult(`已更新「${charName}」的全局方向备忘。`, { dossier });
+        }
+
+        if (args.action === 'add_decision') {
+          if (!args.topic || !args.summary) {
+            throw new Error('add_decision 需要提供 topic 和 summary');
+          }
+          const { dossier, note } = runtime.dossiers.upsertDecision(game, charName, {
+            id: args.id,
+            topic: args.topic,
+            summary: args.summary
+          });
+          return okResult(`已记录决策「${note.topic}」：${note.summary}`, { dossier, note });
+        }
+
+        // remove_decision
+        const target = args.id || args.topic;
+        if (!target) throw new Error('remove_decision 需要提供 id 或 topic');
+        const dossier = runtime.dossiers.removeDecision(game, charName, target);
+        return okResult(`已移除决策「${target}」。`, { dossier });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  const shoppingQuerySchema = z.object({
+    game: gameEnum,
+    name: z.string().optional(),
+    type: z.string().optional(),
+    term: z.string().optional(),
+    category: z.string().optional(),
+    rarity: z.enum(['normal', 'magic', 'rare', 'unique', 'nonunique', 'uniquefoil']).optional(),
+    status: z.enum(['securable', 'any', 'online']).optional(),
+    stats: z
+      .array(
+        z.object({
+          id: z.string().optional(),
+          text: z.string().optional(),
+          min: z.number().optional(),
+          max: z.number().optional(),
+          value: z.number().optional()
+        })
+      )
+      .optional(),
+    price: z
+      .object({
+        min: z.number().optional(),
+        max: z.number().optional(),
+        currency: z.string().optional()
+      })
+      .optional(),
+    ilvl: z
+      .object({
+        min: z.number().optional(),
+        max: z.number().optional()
+      })
+      .optional(),
+    corrupted: z.boolean().optional(),
+    links: z.number().optional(),
+    limit: z.number().int().min(1).max(20).optional()
+  });
+
+  const runShoppingScan = async (
+    id: string,
+    opts: { cacheMode?: 'prefer_cache' | 'live' | 'cache_only'; maxAgeSec?: number } = {}
+  ) => {
+    const item = runtime.shoppingList.get(id);
+    if (!item) throw new Error(`未找到采购清单项：${id}`);
+    const game: GameId = item.query.game ?? item.game ?? 'poe1';
+    const effectiveLeague = runtime.activeContextByGame[game]?.league ?? undefined;
+    const tradeResult = await runtime.upstream.searchTrade({
+      ...item.query,
+      game,
+      league: effectiveLeague,
+      cacheMode: opts.cacheMode ?? 'prefer_cache',
+      maxAgeSec: opts.maxAgeSec
+    });
+    const summaryText =
+      tradeResult.currencyStats.length > 0
+        ? tradeResult.currencyStats
+            .slice(0, 2)
+            .map((c) => `${c.currency} 最低${c.min}/中位${c.median}`)
+            .join('；')
+        : tradeResult.total > 0
+          ? `共 ${tradeResult.total} 条`
+          : '暂无在售';
+    const updatedItem =
+      runtime.shoppingList.recordScan(id, {
+        tradeUrl: tradeResult.tradeUrl ?? item.tradeUrl ?? null,
+        lastQuote: {
+          total: tradeResult.total,
+          summaryText,
+          fetchedAt: tradeResult.freshness?.fetchedAt ?? new Date().toISOString(),
+          source: tradeResult.freshness?.source ?? 'live'
+        }
+      }) ?? item;
+    return { item: updatedItem, tradeResult };
+  };
+
+  registrar.registerTool(
+    'manage_shopping_list',
+    {
+      title: 'Manage persistent trade shopping list (filters + clickable URLs)',
+      description:
+        'Save, list, toggle, remove, or directly scan saved trade shopping-list items with exact structured filters ' +
+        'and clickable poe.game.qq.com URLs so future checks run with zero LLM query regeneration.',
+      inputSchema: {
+        action: z.enum(['list', 'upsert', 'remove', 'toggle', 'scan']),
+        game: gameEnum,
+        characterName: z.string().optional(),
+        id: z.string().optional(),
+        title: z.string().optional(),
+        priority: z.enum(['P0', 'P1', 'P2']).optional(),
+        status: z.enum(['watching', 'bought']).optional(),
+        targetBudget: z.string().optional(),
+        note: z.string().optional(),
+        query: shoppingQuerySchema.optional(),
+        tradeUrl: z.string().optional(),
+        cacheMode: z.enum(['prefer_cache', 'live', 'cache_only']).optional(),
+        maxAgeSec: z.number().int().min(0).optional()
+      }
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        const charName =
+          args.characterName?.trim() || runtime.activeContextByGame[game]?.characterName || undefined;
+
+        if (args.action === 'list') {
+          const items = runtime.shoppingList.list(game, charName);
+          const lines = items.map(
+            (it) =>
+              `- [${it.status === 'bought' ? '已买' : it.priority}] ${it.title} (${it.id})${it.targetBudget ? ` 预算:${it.targetBudget}` : ''}${it.lastQuote ? ` | 行情:${it.lastQuote.summaryText} (${it.lastQuote.total}件)` : ''}${it.tradeUrl ? ` | ${it.tradeUrl}` : ''}`
+          );
+          return okResult(lines.join('\n') || '采购清单为空。', { items });
+        }
+
+        if (args.action === 'upsert') {
+          if (!args.title || !args.query) throw new Error('upsert 需要提供 title 和 query');
+          const item = runtime.shoppingList.upsert({
+            id: args.id,
+            game,
+            characterName: charName,
+            title: args.title,
+            priority: args.priority,
+            status: args.status,
+            targetBudget: args.targetBudget,
+            note: args.note,
+            query: args.query,
+            tradeUrl: args.tradeUrl
+          });
+          return okResult(`已保存采购项「${item.title}」(${item.id})`, {
+            item,
+            items: runtime.shoppingList.list(game, charName)
+          });
+        }
+
+        if (args.action === 'toggle') {
+          if (!args.id) throw new Error('toggle 需要 id');
+          const item = runtime.shoppingList.toggleStatus(args.id, args.status);
+          if (!item) throw new Error(`未找到采购项：${args.id}`);
+          return okResult(`已更新采购项「${item.title}」→ ${item.status}`, {
+            item,
+            items: runtime.shoppingList.list(game, charName)
+          });
+        }
+
+        if (args.action === 'remove') {
+          if (!args.id) throw new Error('remove 需要 id');
+          const removed = runtime.shoppingList.remove(args.id);
+          return okResult(removed ? `已移除采购项 ${args.id}` : `未找到采购项 ${args.id}`, {
+            removed,
+            items: runtime.shoppingList.list(game, charName)
+          });
+        }
+
+        // scan
+        if (!args.id) throw new Error('scan 需要 id');
+        const { item, tradeResult } = await runShoppingScan(args.id, {
+          cacheMode: args.cacheMode,
+          maxAgeSec: args.maxAgeSec
+        });
+        return okResult(
+          `采购项「${item.title}」扫盘完成：${item.lastQuote?.summaryText ?? '无'}（共 ${tradeResult.total} 件）${item.tradeUrl ? `\n直达链接：${item.tradeUrl}` : ''}`,
+          { item, tradeResult, items: runtime.shoppingList.list(game, charName) }
+        );
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_shopping_list',
+    {
+      title: 'App manage & one-click scan trade shopping list',
+      description: 'Zero-token UI operations for saved trade shopping list items (list, upsert, toggle, remove, scan).',
+      inputSchema: {
+        action: z.enum(['list', 'upsert', 'remove', 'toggle', 'scan']),
+        game: gameEnum,
+        characterName: z.string().optional(),
+        id: z.string().optional(),
+        title: z.string().optional(),
+        priority: z.enum(['P0', 'P1', 'P2']).optional(),
+        status: z.enum(['watching', 'bought']).optional(),
+        targetBudget: z.string().optional(),
+        note: z.string().optional(),
+        query: shoppingQuerySchema.optional(),
+        tradeUrl: z.string().optional(),
+        cacheMode: z.enum(['prefer_cache', 'live', 'cache_only']).optional(),
+        maxAgeSec: z.number().int().min(0).optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        const charName =
+          args.characterName?.trim() || runtime.activeContextByGame[game]?.characterName || undefined;
+
+        if (args.action === 'list') {
+          return okResult('ok', { items: runtime.shoppingList.list(game, charName) });
+        }
+        if (args.action === 'upsert') {
+          if (!args.title || !args.query) throw new Error('upsert 需要 title 与 query');
+          const item = runtime.shoppingList.upsert({
+            id: args.id,
+            game,
+            characterName: charName,
+            title: args.title,
+            priority: args.priority,
+            status: args.status,
+            targetBudget: args.targetBudget,
+            note: args.note,
+            query: args.query,
+            tradeUrl: args.tradeUrl
+          });
+          return okResult('ok', { item, items: runtime.shoppingList.list(game, charName) });
+        }
+        if (args.action === 'toggle') {
+          if (!args.id) throw new Error('toggle 需要 id');
+          const item = runtime.shoppingList.toggleStatus(args.id, args.status);
+          return okResult('ok', { item, items: runtime.shoppingList.list(game, charName) });
+        }
+        if (args.action === 'remove') {
+          if (!args.id) throw new Error('remove 需要 id');
+          runtime.shoppingList.remove(args.id);
+          return okResult('ok', { items: runtime.shoppingList.list(game, charName) });
+        }
+        if (!args.id) throw new Error('scan 需要 id');
+        const { item, tradeResult } = await runShoppingScan(args.id, {
+          cacheMode: args.cacheMode,
+          maxAgeSec: args.maxAgeSec
+        });
+        return okResult('ok', {
+          item,
+          tradeResult,
+          items: runtime.shoppingList.list(game, charName)
+        });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
 }

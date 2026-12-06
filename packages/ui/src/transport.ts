@@ -23,6 +23,8 @@ export interface CopilotStamp {
   annotations: number;
   pinned: number;
   goals: number;
+  dossiers?: number;
+  treeScans?: number;
 }
 
 export interface CopilotTransport {
@@ -80,6 +82,13 @@ export function createAntigravityTransport(): CopilotTransport {
       return caps;
     },
     callTool: (name, args) => app.callServerTool({ name, arguments: args }),
+    async stamp() {
+      const raw = (await app.callServerTool({
+        name: 'app_state_stamp',
+        arguments: {}
+      })) as { structuredContent?: CopilotStamp } | null;
+      return raw?.structuredContent ?? { todos: 0, annotations: 0, pinned: 0, goals: 0 };
+    },
     async sendMessage(text) {
       await app.sendMessage({ role: 'user', content: [{ type: 'text', text }] });
     },

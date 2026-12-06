@@ -10,3 +10,5 @@ export * from './annotations.js';
 export * from './pob-supplements.js';
 export * from './tree-scan-store.js';
 export * from './pinned-benchmark-store.js';
+export * from './dossier-store.js';
+export * from './shopping-list-store.js';

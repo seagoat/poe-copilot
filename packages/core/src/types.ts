@@ -871,6 +871,8 @@ export interface CopilotDashboardState {
   treeScan?: PobTreeScanCacheEntry | null;
   wealth?: WealthSummary | null;
   pinnedBenchmark?: PinnedBenchmark | null;
+  dossier?: CharacterDossier | null;
+  shoppingList?: ShoppingListItem[];
   upstream: UpstreamHealthSummary;
 }
 
@@ -1212,4 +1214,47 @@ export interface PinnedBenchmark {
   tier?: BenchmarkTier | null;
   reason?: string | null;
   pinnedAt: string;
+}
+
+export interface CharacterDecisionNote {
+  id: string;
+  topic: string;
+  summary: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CharacterDossier {
+  game: GameId;
+  characterName: string;
+  direction?: string | null;
+  stageNote?: string | null;
+  decisions: CharacterDecisionNote[];
+  updatedAt: string;
+}
+
+export interface ShoppingListQuote {
+  total: number;
+  summaryText: string;
+  fetchedAt: string;
+  source: 'cache' | 'live';
+}
+
+export interface ShoppingListItem {
+  id: string;
+  game: GameId;
+  characterName?: string | null;
+  title: string;
+  priority: 'P0' | 'P1' | 'P2';
+  status: 'watching' | 'bought';
+  targetBudget?: string | null;
+  note?: string | null;
+  /** Exact structured search parameters passed directly to poe-trade-mcp without LLM regeneration. */
+  query: Omit<TradeQueryHint, 'label'>;
+  /** Cached clickable poe.game.qq.com trade URL (populated automatically on first scan or provided manually). */
+  tradeUrl?: string | null;
+  lastQuote?: ShoppingListQuote | null;
+  priceHistory?: Array<{ fetchedAt: string; total: number; summaryText: string }>;
+  createdAt: string;
+  updatedAt: string;
 }
