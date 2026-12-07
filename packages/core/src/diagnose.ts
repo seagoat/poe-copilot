@@ -264,7 +264,7 @@ function evaluateFlasksPoe1(snapshot: CharacterSnapshot, goal: BuildGoalSpec): D
 
   if (goal.flaskRules.requireAutoUseEnchant) {
     const missingAuto = utilityFlasks.filter(
-      (f) => !f.modsText.some((m) => /充能全满时自动使用|邻近药剂使用|被击中/.test(m))
+      (f) => !f.modsText.some((m) => /自动使用|邻近药剂使用/.test(m))
     );
     if (missingAuto.length > 0) {
       gaps.push({

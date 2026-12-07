@@ -413,7 +413,9 @@ export class CopilotRuntime {
 
     const report = diagnoseBuild(snapshot, activeGoal, pobCalc);
     this.todos.ensureSeeded(activeGoal, snapshot.snapshotId, 'goal-seed');
-    const todos = this.todos.reverifyAgainstReport(report, false);
+    // Diagnostics drive the todo list: every red/yellow gap becomes a todo (keyed by
+    // gap code) and resolved gaps close themselves, so advice does not stay in chat.
+    const todos = this.todos.syncFromReport(report, true);
     const rawWealth: WealthSummary | null = await this.upstream.getWealthSummary(game, snapshot.snapshotId);
     const hasMeaningfulWealth = Boolean(
       rawWealth &&

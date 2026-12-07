@@ -155,6 +155,51 @@ export class TodoStore {
    * Re-verifies all TODO items for a goal against a fresh DiagnosticReport.
    * Items linked to a gapCode whose gap is now green or absent are marked `gap_resolved`.
    */
+  /**
+   * Turn the current diagnostic gaps into TODOs so advice never gets lost in chat.
+   *
+   * One todo per red/yellow gap code (existing codes are left alone), then the
+   * usual re-verify pass auto-closes the ones whose gap has disappeared. Returns
+   * the goal's todo list after syncing.
+   */
+  syncFromReport(report: DiagnosticReport, autoCloseResolved = true): TodoItem[] {
+    this.mutate(() => {
+      const all = this.readAll();
+      const tracked = new Set(
+        all
+          .filter((t) => t.game === report.game && t.goalId === report.goalId && t.gapCode)
+          .map((t) => t.gapCode)
+      );
+      const now = new Date().toISOString();
+      const additions: TodoItem[] = [];
+      for (const gap of report.gaps) {
+        if (gap.severity === 'green') continue;
+        if (tracked.has(gap.code)) continue;
+        tracked.add(gap.code);
+        additions.push({
+          id: `gap-${gap.code.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`,
+          game: report.game,
+          goalId: report.goalId,
+          title: gap.title,
+          detail: `${gap.suggestedAction}（来源：诊断 ${report.snapshotId} · ${gap.code}）`,
+          status: 'open',
+          priority: gap.severity === 'red' ? 'P0' : 'P1',
+          category: gap.category,
+          gapCode: gap.code,
+          boundSnapshotId: report.snapshotId,
+          autoStatus: 'gap_still_open',
+          source: 'diagnose-sync',
+          createdAt: now,
+          updatedAt: now
+        });
+      }
+      if (additions.length > 0) {
+        this.writeAll([...all, ...additions]);
+      }
+    });
+    return this.reverifyAgainstReport(report, autoCloseResolved);
+  }
+
   reverifyAgainstReport(report: DiagnosticReport, autoCloseResolved = false): TodoItem[] {
     return this.mutate(() => {
       const all = this.readAll();

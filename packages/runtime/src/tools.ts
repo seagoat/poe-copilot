@@ -313,7 +313,7 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       title: 'Manage snapshot-bound TODOs',
       description: 'List, toggle, add, remove, or re-verify build TODO items bound to snapshot IDs.',
       inputSchema: {
-        action: z.enum(['list', 'toggle', 'add', 'remove', 'reverify']),
+        action: z.enum(['list', 'toggle', 'add', 'remove', 'reverify', 'sync']),
         game: gameEnum,
         goalId: z.string().optional(),
         id: z.string().optional().describe('TODO item id for toggle/remove'),
@@ -369,6 +369,15 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           goalId: args.goalId,
           includeUpstreamHealth: false
         });
+        if (args.action === 'sync') {
+          // buildDashboardState already creates a todo per unresolved gap code and
+          // auto-closes resolved ones; just report the list.
+          const open = state.todos.filter((t) => t.status === 'open');
+          return okResult(
+            `已按诊断同步待办：${open.length} 项未完成（快照 ${state.snapshot.snapshotId}）`,
+            { snapshotId: state.snapshot.snapshotId, todos: state.todos }
+          );
+        }
         const todos = runtime.todos.reverifyAgainstReport(state.report, Boolean(args.autoCloseResolved));
         return okResult(`已基于快照 ${state.snapshot.snapshotId} 复验 ${todos.length} 条待办。`, {
           snapshotId: state.snapshot.snapshotId,
