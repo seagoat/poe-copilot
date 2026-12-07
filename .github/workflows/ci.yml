@@ -3,7 +3,19 @@ name: ci
 on:
   push:
     branches: [main]
+    # Release/index/docs-only commits do not need the full build matrix; the
+    # release directory is generated locally and verified by tests before push.
+    paths-ignore:
+      - 'market/**'
+      - 'release/**'
+      - '**.md'
   pull_request:
+
+# Supersede older runs on the same ref (the release refactor produced 7 red runs
+# in a row because every intermediate push started a new build).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -17,6 +29,8 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # --frozen-lockfile also runs workspace lifecycle hooks; keep them build-free
+      # (the dsh-bundle prepare hook used to fail here before runtime/dist existed).
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm typecheck
