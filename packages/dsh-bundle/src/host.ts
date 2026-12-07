@@ -15,6 +15,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
@@ -84,25 +85,64 @@ const NATIVE_TOOLS: ReadonlyArray<readonly [modelName: string, tableName: string
   ['poe_meta_overview', 'meta_overview']
 ];
 
+/**
+ * Resolve an MCP entry from the installed package graph.
+ *
+ * Bundle-only installs (DSH plugin market / git-ref) get the MCP servers as npm
+ * dependencies (git pins in release/dsh-bundle/package.json), so node_modules
+ * already holds them — no home config, no clone. Returns null when the package is
+ * not installed (dev checkout relying on ~/.poe-copilot/repos).
+ */
+function resolveInstalled(pkgName: string): string | null {
+  try {
+    return createRequire(import.meta.url).resolve(pkgName);
+  } catch {
+    return null;
+  }
+}
+
+function resolveInstalledFile(pkgName: string, ...parts: string[]): string | null {
+  const main = resolveInstalled(pkgName);
+  if (!main) return null;
+  const target = path.join(path.dirname(main), ...parts);
+  return fs.existsSync(target) ? target : null;
+}
+
+function resolveInstalledPipeline(): string | null {
+  const pkgJson = resolveInstalled('poe1cn-pipeline/package.json');
+  return pkgJson ? path.dirname(pkgJson) : null;
+}
+
 function resolveConfig(config: BundleConfig): ServerConfig & { pipelineRoot: string } {
   // Everything defaults to the shared home (`$POE_COPILOT_HOME` or ~/.poe-copilot)
   // written by scripts/setup.mjs; the bundle row config only overrides.
   const home = resolvePoEHomeConfig({ repoRoot: REPO_ROOT, overrides: config as Record<string, unknown> });
   const dataDir = home.dataDir;
+  // Prefer a usable home-config path, then the installed package, then the default.
+  const entry = (homeValue: string, pkgName: string): string => {
+    if (fs.existsSync(homeValue)) return homeValue;
+    return resolveInstalled(pkgName) ?? homeValue;
+  };
+  let pipelineRoot = home.pipelineRoot;
+  if (!fs.existsSync(path.join(pipelineRoot, 'PoE1CN.ps1'))) {
+    pipelineRoot = resolveInstalledPipeline() ?? pipelineRoot;
+  }
   return {
     repoRoot: REPO_ROOT,
     dataDir,
     bundledGoalsDir: config.goalsDir ?? BUNDLED_GOALS,
     userGoalsDir: path.join(home.dataDir, 'goals'),
     uiHtmlPath: fs.existsSync(home.uiHtml) ? home.uiHtml : BUNDLED_UI,
-    characterMcpEntry: home.characterMcp,
-    tradeMcpEntry: home.tradeMcp,
-    appraisalMcpEntry: home.appraisalMcp,
-    pobCalcMcpEntry: home.pobCalcMcp,
-    ninjaMcpEntry: home.ninjaMcp,
+    characterMcpEntry: entry(home.characterMcp, 'poe-character-mcp'),
+    tradeMcpEntry: entry(home.tradeMcp, 'poe-trade-mcp'),
+    // The appraisal server ships next to the trade entry inside its package.
+    appraisalMcpEntry:
+      fs.existsSync(home.appraisalMcp) ? home.appraisalMcp : (resolveInstalledFile('poe-trade-mcp', 'appraisal.mjs') ?? home.appraisalMcp),
+    pobCalcMcpEntry: entry(home.pobCalcMcp, 'pob-calc-mcp'),
+    ninjaMcpEntry: entry(home.ninjaMcp, 'poe-ninja-mcp'),
     nodeExecutable: process.execPath,
     tradeMinIntervalMs: config.tradeMinIntervalMs ?? 1800,
-    pipelineRoot: home.pipelineRoot,
+    pipelineRoot,
     upstreamTimeoutMs: 120000
   };
 }

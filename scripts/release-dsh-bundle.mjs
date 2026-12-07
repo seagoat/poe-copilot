@@ -18,8 +18,52 @@ const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.re
 const SRC = path.join(REPO_ROOT, 'packages/dsh-bundle');
 const OUT = path.join(REPO_ROOT, 'release/dsh-bundle');
 
+// Upstream MCP servers are installed as git-ref dependencies, so a bundle install
+// pulls them automatically (prebuilt, dependency-free releases — see each repo's
+// scripts/release.mjs). Pins come from the local checkouts when present, otherwise
+// the branch tip is used (less reproducible, but still installable).
+const GH = 'https://github.com/seagoat';
+const MCP_REPOS = [
+  'poe-character-mcp',
+  'poe-trade-mcp',
+  'pob-calc-mcp',
+  'poe-ninja-mcp',
+  'poe1cn-pipeline'
+];
+const LOCAL_CANDIDATES = {
+  'poe-character-mcp': [
+    process.env.POE_CHARACTER_MCP_DIR,
+    'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp',
+    path.join(process.env.USERPROFILE ?? '', '.poe-copilot/repos/poe-character-mcp')
+  ],
+  'poe-trade-mcp': [process.env.POE_TRADE_MCP_DIR, 'E:/worksrc/poe-trade-mcp'],
+  'pob-calc-mcp': [process.env.POB_CALC_MCP_DIR, 'E:/worksrc/pob-calc-mcp'],
+  'poe-ninja-mcp': [process.env.POE_NINJA_MCP_DIR, 'E:/worksrc/poe-ninja-mcp'],
+  'poe1cn-pipeline': [process.env.POE1CN_DIR, 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe1_cn']
+};
+
 const run = (cmd, cwd) => execSync(cmd, { cwd, stdio: 'inherit' });
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
+
+function commitFor(name) {
+  for (const candidate of LOCAL_CANDIDATES[name] ?? []) {
+    if (!candidate || !fs.existsSync(path.join(candidate, '.git'))) continue;
+    try {
+      const sha = execSync('git rev-parse HEAD', { cwd: candidate, encoding: 'utf8' }).trim();
+      if (/^[0-9a-f]{40}$/.test(sha)) {
+        console.log(`  pin ${name} -> ${sha.slice(0, 12)} (${candidate})`);
+        return sha;
+      }
+    } catch {
+      // try the next candidate
+    }
+  }
+  console.log(`  pin ${name} -> main (no local checkout found)`);
+  return 'main';
+}
+
+const dependencies = {};
+for (const name of MCP_REPOS) dependencies[name] = `git+${GH}/${name}.git#${commitFor(name)}`;
 
 // 1. Always build first: lib/host.js, ui/index.html and goals/ must be current.
 run('node scripts/build.mjs', SRC);
@@ -51,6 +95,9 @@ const releasePkg = {
     'ui/index.html',
     'goals'
   ],
+  // Pull the prebuilt MCP servers + pipeline on install; host.js resolves them from
+  // node_modules and falls back to ~/.poe-copilot/repos for dev checkouts.
+  dependencies,
   dsh: pkg.dsh
 };
 fs.writeFileSync(path.join(OUT, 'package.json'), JSON.stringify(releasePkg, null, 2) + '\n', 'utf8');

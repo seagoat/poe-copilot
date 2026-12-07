@@ -15148,6 +15148,7 @@ var require_dist2 = __commonJS({
 // src/host.ts
 import fs17 from "node:fs";
 import path17 from "node:path";
+import { createRequire } from "node:module";
 import { spawn as spawn2 } from "node:child_process";
 
 // ../runtime/dist/home.js
@@ -35798,23 +35799,49 @@ var NATIVE_TOOLS = [
   ["poe_my_market", "my_market"],
   ["poe_meta_overview", "meta_overview"]
 ];
+function resolveInstalled(pkgName) {
+  try {
+    return createRequire(import.meta.url).resolve(pkgName);
+  } catch {
+    return null;
+  }
+}
+function resolveInstalledFile(pkgName, ...parts) {
+  const main = resolveInstalled(pkgName);
+  if (!main) return null;
+  const target = path17.join(path17.dirname(main), ...parts);
+  return fs17.existsSync(target) ? target : null;
+}
+function resolveInstalledPipeline() {
+  const pkgJson = resolveInstalled("poe1cn-pipeline/package.json");
+  return pkgJson ? path17.dirname(pkgJson) : null;
+}
 function resolveConfig(config2) {
   const home = resolvePoEHomeConfig({ repoRoot: REPO_ROOT, overrides: config2 });
   const dataDir = home.dataDir;
+  const entry = (homeValue, pkgName) => {
+    if (fs17.existsSync(homeValue)) return homeValue;
+    return resolveInstalled(pkgName) ?? homeValue;
+  };
+  let pipelineRoot = home.pipelineRoot;
+  if (!fs17.existsSync(path17.join(pipelineRoot, "PoE1CN.ps1"))) {
+    pipelineRoot = resolveInstalledPipeline() ?? pipelineRoot;
+  }
   return {
     repoRoot: REPO_ROOT,
     dataDir,
     bundledGoalsDir: config2.goalsDir ?? BUNDLED_GOALS,
     userGoalsDir: path17.join(home.dataDir, "goals"),
     uiHtmlPath: fs17.existsSync(home.uiHtml) ? home.uiHtml : BUNDLED_UI,
-    characterMcpEntry: home.characterMcp,
-    tradeMcpEntry: home.tradeMcp,
-    appraisalMcpEntry: home.appraisalMcp,
-    pobCalcMcpEntry: home.pobCalcMcp,
-    ninjaMcpEntry: home.ninjaMcp,
+    characterMcpEntry: entry(home.characterMcp, "poe-character-mcp"),
+    tradeMcpEntry: entry(home.tradeMcp, "poe-trade-mcp"),
+    // The appraisal server ships next to the trade entry inside its package.
+    appraisalMcpEntry: fs17.existsSync(home.appraisalMcp) ? home.appraisalMcp : resolveInstalledFile("poe-trade-mcp", "appraisal.mjs") ?? home.appraisalMcp,
+    pobCalcMcpEntry: entry(home.pobCalcMcp, "pob-calc-mcp"),
+    ninjaMcpEntry: entry(home.ninjaMcp, "poe-ninja-mcp"),
     nodeExecutable: process.execPath,
     tradeMinIntervalMs: config2.tradeMinIntervalMs ?? 1800,
-    pipelineRoot: home.pipelineRoot,
+    pipelineRoot,
     upstreamTimeoutMs: 12e4
   };
 }
