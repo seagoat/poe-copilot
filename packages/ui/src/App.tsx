@@ -58,6 +58,7 @@ interface SessionStatusPayload {
   savedAt: string | null;
   sessionFile: string | null;
   pipelineRoot: string | null;
+  targetCharacter: string | null;
   hint: string;
   lastFailure: { snapshotId?: string; at?: string | null; error?: string | null } | null;
 }
@@ -876,13 +877,14 @@ export function AppView() {
     }
   };
 
-  const handleCaptureFreshSnapshot = async (noStash = false) => {
+  const handleCaptureFreshSnapshot = async (noStash = false, characterName?: string) => {
     if (!state) return;
+    const who = characterName ? `（${characterName}）` : '';
     const baseLabel =
       state.game === 'poe1'
         ? noStash
-          ? '正在抓取 PoE1 角色快照（跳过仓库）'
-          : '正在抓取 PoE1 完整快照（约 40-90 秒）'
+          ? `正在抓取 PoE1 角色快照${who}（跳过仓库）`
+          : `正在抓取 PoE1 完整快照${who}（约 40-90 秒）`
         : '正在抓取 PoE2 WeGame 快照（约 2-4 秒）';
     const t0 = Date.now();
     setBusyLabel(`${baseLabel}... 0s`);
@@ -895,7 +897,8 @@ export function AppView() {
       const started = await callServer<{ jobId: string }>('app_start_refresh', {
         game: state.game,
         noStash,
-        goalId: state.activeGoal.id
+        goalId: state.activeGoal.id,
+        ...(characterName ? { characterName } : {})
       });
       const deadline = Date.now() + 200_000;
       while (Date.now() < deadline) {
@@ -1371,6 +1374,7 @@ export function AppView() {
                       : sessionStatus && !sessionStatus.present
                         ? ' · 没有 session.txt'
                         : ''}
+                    {sessionStatus?.targetCharacter ? ` · 配置目标 ${sessionStatus.targetCharacter}` : ''}
                   </span>
                 </div>
                 <div className="actions-row">
@@ -1389,6 +1393,12 @@ export function AppView() {
                   )}
                 </div>
               </div>
+              {sessionStatus?.targetCharacter && sessionStatus.targetCharacter !== snapshot.character.name && (
+                <div className="banner info" style={{ color: '#d29922' }}>
+                  配置目标角色是「{sessionStatus.targetCharacter}」，但当前快照是「{snapshot.character.name}」——POESESSID 是账号级的，
+                  换角色只换 cookie 不会换目标；抓一个新快照（或在流水线配置里改 characterName）才会切过去。
+                </div>
+              )}
               {sessionStatus && (sessionStatus.expired || !sessionStatus.present) && (
                 <div className="banner info" style={{ color: sessionStatus.expired ? '#f08a8a' : '#d29922' }}>
                   {sessionStatus.expired
@@ -1453,6 +1463,35 @@ export function AppView() {
                 ))}
               </div>
             </div>
+
+            {state.availableCharacters && state.availableCharacters.some((c) => !c.hasSnapshot) && (
+              <div className="card">
+                <div className="card-header">
+                  <div>
+                    <strong>其他角色</strong>
+                    <div className="muted">
+                      这些角色还没有本地快照。抓一次快照后，流水线目标角色会一并切过去（POESESSID 是账号级的，切换角色靠抓取）。
+                    </div>
+                  </div>
+                </div>
+                <div className="actions-row">
+                  {state.availableCharacters
+                    .filter((c) => !c.hasSnapshot)
+                    .map((c) => (
+                      <button
+                        key={c.name}
+                        className="btn btn-xs"
+                        disabled={Boolean(busyLabel)}
+                        onClick={() => void handleCaptureFreshSnapshot(false, c.name)}
+                      >
+                        抓快照：{c.name}
+                        {c.level ? ` Lv${c.level}` : ''}
+                        {c.className ? ` ${c.className}` : ''}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
 
             <div className="card">
               <div className="card-header">

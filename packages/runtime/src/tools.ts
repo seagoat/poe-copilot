@@ -852,6 +852,9 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           `登录态：${!status.present ? '未配置' : status.expired ? '已过期' : '正常'}`,
           `session.txt：${status.sessionFile ?? '（未定位）'}`,
           `写入时间：${status.savedAt ?? '（无）'}`,
+          status.targetCharacter
+            ? `配置目标角色：${status.targetCharacter}（POESESSID 是账号级的，不带角色；换角色要改 config 或抓取时指定）`
+            : null,
           status.lastFailure ? `最近失败：${status.lastFailure.snapshotId ?? '?'} · ${status.lastFailure.error ?? ''}` : null,
           probe ? `网络校验：${probe.ok ? '通过' : '失败'} · ${String(probe.message ?? '')}` : null,
           `登录页：${status.loginUrl}`,
@@ -1356,7 +1359,11 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       inputSchema: {
         game: gameEnum,
         noStash: z.boolean().optional(),
-        goalId: z.string().optional()
+        goalId: z.string().optional(),
+        characterName: z
+          .string()
+          .optional()
+          .describe('PoE1：抓这个角色的快照（并把流水线目标角色切到它）；不传则用配置里的角色')
       },
       _meta: APP_ONLY_META
     },

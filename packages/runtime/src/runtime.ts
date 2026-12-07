@@ -60,6 +60,8 @@ interface RefreshJobRecord {
   jobId: string;
   game: GameId;
   noStash: boolean;
+  /** PoE1: fetch this character instead of the pipeline's configured one. */
+  characterName?: string;
   status: 'running' | 'done' | 'error';
   stage?: string;
   startedAtMs: number;
@@ -197,6 +199,7 @@ export class CopilotRuntime {
     game?: GameId;
     noStash?: boolean;
     goalId?: string;
+    characterName?: string;
   }): RefreshJobRecord {
     const game: GameId = params.game ?? 'poe1';
     const noStash = Boolean(params.noStash);
@@ -205,6 +208,7 @@ export class CopilotRuntime {
       jobId,
       game,
       noStash,
+      characterName: params.characterName,
       status: 'running',
       startedAtMs: Date.now()
     };
@@ -219,7 +223,7 @@ export class CopilotRuntime {
     }
 
     void this.upstream
-      .fetchNewSnapshot(game, noStash)
+      .fetchNewSnapshot(game, noStash, params.characterName)
       .then(async (fetchResult) => {
         const snapId =
           typeof fetchResult.snapshotId === 'string' && fetchResult.snapshotId ? fetchResult.snapshotId : undefined;

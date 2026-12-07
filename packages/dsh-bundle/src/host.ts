@@ -549,14 +549,21 @@ var $=function(id){return document.getElementById(id);};
 function setState(text,cls){var el=$('state');el.textContent=text;el.className=cls||'';}
 function refresh(){setState('检测中…','muted');$('meta').textContent='';fetch('/poe/api/session',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
   $('path').textContent=j.sessionFile||'?';
-  var err=String((j.lastFailure&&j.lastFailure.error)||'');
-  if(j.present&&err.indexOf('401')<0){setState('已保存'+(j.savedAt?' · '+new Date(j.savedAt).toLocaleString():''),'ok');}
-  else if(err.indexOf('401')>=0){setState('已过期（最近一次抓取 401）','bad');}
-  else if(!j.present){setState('未配置','warn');}
-  else {setState('已保存（未验证）','warn');}
-  var meta=[];if(j.sessionFile)meta.push('文件：'+j.sessionFile);
+  // Trust the server-side expired flag (it compares the 401 time against the cookie
+  // write time). Deriving it from lastFailure alone made a stale 401 keep the badge
+  // red forever, even right after pasting a fresh cookie.
+  var failAt=j.lastFailure&&j.lastFailure.at?Date.parse(j.lastFailure.at):0;
+  var savedAt=j.savedAt?Date.parse(j.savedAt):0;
+  if(!j.present){setState('未配置','warn');}
+  else if(j.expired){setState('已过期（写入后有抓取返回 401）','bad');}
+  else {setState('已保存'+(j.savedAt?' · '+new Date(j.savedAt).toLocaleString():''),'ok');}
+  var meta=[];
+  if(j.targetCharacter)meta.push('配置目标角色：'+j.targetCharacter);
+  if(j.sessionFile)meta.push('文件：'+j.sessionFile);
   if(j.savedAt)meta.push('写入：'+new Date(j.savedAt).toLocaleString());
-  if(j.lastFailure&&j.lastFailure.snapshotId)meta.push('最近失败快照：'+j.lastFailure.snapshotId);
+  if(j.lastFailure&&j.lastFailure.snapshotId){
+    meta.push('最近失败快照：'+j.lastFailure.snapshotId+(failAt&&savedAt&&failAt<=savedAt?'（早于本次写入，已忽略）':''));
+  }
   meta.push('检测于 '+new Date().toLocaleTimeString());
   $('meta').textContent=meta.join(' · ');
 }).catch(function(e){setState('检测失败：'+e.message,'bad');});}
@@ -565,9 +572,11 @@ $('verify').onclick=function(){
   $('vmsg').textContent='验证中（约 2-4 秒，会真的连一次国服接口）…';
   fetch('/poe/api/session/verify',{method:'POST',headers:{'content-type':'application/json'},body:'{}'})
    .then(function(r){return r.json();}).then(function(j){
-     var tail=((j.lines||[]).slice(-3)).join(' · ');
-     if(j.ok){$('vmsg').innerHTML='<span class="ok">✓ 登录态可用</span> '+(tail||'');}
-     else {$('vmsg').innerHTML='<span class="bad">✗ '+(j.unauthorized?'POESESSID 无效/已过期':'验证失败（exit '+j.exitCode+'）')+'</span> '+(tail||'');}
+     var tail=((j.lines||[]).slice(-4)).join(' · ');
+     var target=j.targetCharacter?'<div class="muted" style="margin-top:4px">当前配置目标角色：<b>'+j.targetCharacter+
+       '</b> —— POESESSID 是账号级凭证，上面列的是账号下全部角色；换了角色后要抓一个新快照才会成为目标。</div>':'';
+     if(j.ok){$('vmsg').innerHTML='<span class="ok">✓ 登录态可用</span> '+(tail||'')+target;}
+     else {$('vmsg').innerHTML='<span class="bad">✗ '+(j.unauthorized?'POESESSID 无效/已过期':'验证失败（exit '+j.exitCode+'）')+'</span> '+(tail||'')+target;}
      refresh();
    }).catch(function(e){$('vmsg').innerHTML='<span class="bad">'+e.message+'</span>';});
 };
@@ -652,7 +661,15 @@ refresh();setInterval(refresh,15000);
       path: '/poe/api/session',
       handler: async (req: IncomingMessage, res: ServerResponse) => {
         if (req.method === 'GET') {
-          writeJson(res, 200, readSessionStatus());
+          // Merge the shared runtime's view (it also reports the pipeline's target
+          // character) with this host's local status reader.
+          const local = readSessionStatus();
+          const shared = runtime.readSessionStatus();
+          writeJson(res, 200, {
+            ...local,
+            expired: shared.expired,
+            targetCharacter: shared.targetCharacter
+          });
           return;
         }
         if (req.method !== 'POST') {
@@ -823,6 +840,10 @@ refresh();setInterval(refresh,15000);
           unauthorized,
           exitCode: result.code,
           ms: Date.now() - started,
+          targetCharacter: runtime.readSessionStatus().targetCharacter,
+          // POESESSID is account-wide, so this list is every character on the
+          // account; "target" only marks the pipeline's configured character.
+          note: 'POESESSID 是账号级凭证：这里列出的是账号下全部角色；目标角色由 config.characterName 决定，切换角色后需要抓取新快照或改配置。',
           lines
         });
       }

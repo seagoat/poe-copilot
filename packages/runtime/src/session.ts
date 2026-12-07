@@ -15,6 +15,8 @@ export interface SessionStatus {
   sessionFile: string | null;
   loginUrl: string;
   expired: boolean;
+  /** Character the pipeline config currently targets (config.json.characterName). */
+  targetCharacter: string | null;
   lastFailure: { snapshotId?: string; at?: string | null; error?: string | null } | null;
   hint: string;
 }
@@ -29,16 +31,21 @@ function resolvePipelineRoot(cfg: { pipelineRoot?: string; repoRoot?: string }):
   return null;
 }
 
-function resolveSessionFile(pipelineRoot: string): string {
+function readPipelineConfig(pipelineRoot: string): { sessionFile?: unknown; characterName?: unknown } {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(pipelineRoot, 'config.json'), 'utf8')) as {
+    return JSON.parse(fs.readFileSync(path.join(pipelineRoot, 'config.json'), 'utf8')) as {
       sessionFile?: unknown;
+      characterName?: unknown;
     };
-    if (typeof raw.sessionFile === 'string' && raw.sessionFile) {
-      return path.join(pipelineRoot, raw.sessionFile);
-    }
   } catch {
-    // fall through to the conventional name
+    return {};
+  }
+}
+
+function resolveSessionFile(pipelineRoot: string): string {
+  const raw = readPipelineConfig(pipelineRoot);
+  if (typeof raw.sessionFile === 'string' && raw.sessionFile) {
+    return path.join(pipelineRoot, raw.sessionFile);
   }
   return path.join(pipelineRoot, 'session.txt');
 }
@@ -56,10 +63,16 @@ export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: strin
       sessionFile: null,
       loginUrl,
       expired: false,
+      targetCharacter: null,
       lastFailure: null,
       hint: '未配置 pipelineRoot（PoE1 流水线目录），无法读取 session.txt'
     };
   }
+  const pipelineConfig = readPipelineConfig(pipelineRoot);
+  const targetCharacter =
+    typeof pipelineConfig.characterName === 'string' && pipelineConfig.characterName.trim()
+      ? pipelineConfig.characterName.trim()
+      : null;
   const file = resolveSessionFile(pipelineRoot);
   let text = '';
   try {
@@ -109,6 +122,7 @@ export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: strin
     sessionFile: file,
     loginUrl,
     expired,
+    targetCharacter,
     lastFailure,
     hint: !present
       ? '还没有 session.txt：在浏览器登录后更新登录态'

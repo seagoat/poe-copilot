@@ -520,9 +520,10 @@ export class UpstreamMcpHub {
     };
   }
 
-  async fetchNewSnapshot(game: GameId, noStash = false): Promise<Record<string, unknown>> {
+  async fetchNewSnapshot(game: GameId, noStash = false, characterName?: string): Promise<Record<string, unknown>> {
     const args: Record<string, unknown> = { game };
     if (game === 'poe1' && noStash) args.noStash = true;
+    if (game === 'poe1' && characterName) args.characterName = characterName;
     // PoE1 full fetch with stash can take 40-90s; allow up to 180s
     return this.callRaw<Record<string, unknown>>(this.character, 'fetch_snapshot', args, 180000);
   }

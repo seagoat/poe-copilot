@@ -337,6 +337,7 @@ function render(s){
   var cls=s.expired?'bad':(s.present?'ok':'warn');
   var label=s.expired?'已过期':(s.present?'正常':'未配置');
   $('status').innerHTML='<div><span class="dot '+cls+'"></span><strong>'+label+'</strong></div>'
+    +(s.targetCharacter?'<div class="muted">配置目标角色：'+esc(s.targetCharacter)+'（POESESSID 是账号级，换角色要抓新快照或改配置）</div>':'')
     +'<div class="muted">session.txt：<code>'+esc(s.sessionFile||'（未定位）')+'</code></div>'
     +'<div class="muted">写入时间：'+esc(s.savedAt||'（无）')+'</div>'
     +(s.lastFailure?'<div class="muted">最近失败：'+esc(s.lastFailure.snapshotId||'?')+' · '+esc(s.lastFailure.error||'')+'</div>':'')
