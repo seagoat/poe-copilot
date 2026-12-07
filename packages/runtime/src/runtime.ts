@@ -494,7 +494,9 @@ export class CopilotRuntime {
         code: 'TRADE_SESSION_MISSING',
         mcp: 'poe-trade-mcp',
         severity: 'red',
-        message: 'poe-trade-mcp 未检测到有效登录凭证（POESESSID），市集搜索与估价可能受限或失败。'
+        message:
+          'poe-trade-mcp 未检测到有效登录凭证（POESESSID），市集搜索与估价可能受限或失败。' +
+          '处理：打开登录态页更新 POESESSID（页面会直接写 session.txt，不经过对话）。'
       });
     }
     if (game === 'poe1' && upstream.appraisalMcp.connected) {
@@ -503,7 +505,9 @@ export class CopilotRuntime {
           code: 'APPRAISAL_SNAPSHOT_DRIFT',
           mcp: 'poe-appraisal-mcp',
           severity: 'yellow',
-          message: `poe_appraisal 当前读取快照「${upstream.appraisalMcp.snapshotId}」，与主视图快照「${snapshot.snapshotId}」不一致。`,
+          message:
+            `poe_appraisal 默认读取最新快照「${upstream.appraisalMcp.snapshotId}」，与主视图快照「${snapshot.snapshotId}」不一致。` +
+            '（Copilot 的估价调用已显式带当前快照，结果不受影响；想让两边默认一致就切到最新快照。）',
           expected: snapshot.snapshotId,
           actual: upstream.appraisalMcp.snapshotId
         });
@@ -513,7 +517,9 @@ export class CopilotRuntime {
           code: 'APPRAISAL_LEAGUE_DRIFT',
           mcp: 'poe-appraisal-mcp',
           severity: 'red',
-          message: `poe_appraisal 估价赛季「${upstream.appraisalMcp.league}」与当前角色赛季「${context.league}」不一致，可能导致跨区误估！`,
+          message:
+            `poe_appraisal 估价赛季「${upstream.appraisalMcp.league}」与当前角色赛季「${context.league}」不一致，可能导致跨区误估！` +
+            '（Copilot 查价已强制透传角色赛季；直接调 appraisal-mcp 时要显式传 league。）',
           expected: context.league,
           actual: upstream.appraisalMcp.league
         });

@@ -1380,6 +1380,25 @@ export function AppView() {
                 • [{w.mcp}] {w.message}
               </div>
             ))}
+            <div className="actions-row" style={{ marginTop: 6 }}>
+              {state.contextWarnings.some((w) => w.code === 'APPRAISAL_SNAPSHOT_DRIFT') && (
+                <button
+                  className="btn btn-xs"
+                  disabled={Boolean(busyLabel)}
+                  onClick={() => void loadState({ game: state.game })}
+                  title="主视图停在旧快照时，重载最新快照让估价 MCP 的默认快照与主视图一致"
+                >
+                  切到最新快照（对齐估价 MCP）
+                </button>
+              )}
+              {state.contextWarnings.some(
+                (w) => w.code === 'TRADE_SESSION_MISSING' || w.code === 'TRADE_LEAGUE_DRIFT'
+              ) && (
+                <button className="btn btn-xs" onClick={() => void loadSession(true)}>
+                  检查登录态
+                </button>
+              )}
+            </div>
           </div>
         )}
         {errorMsg && (
