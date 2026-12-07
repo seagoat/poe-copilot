@@ -59,6 +59,8 @@ interface SessionStatusPayload {
   sessionFile: string | null;
   pipelineRoot: string | null;
   targetCharacter: string | null;
+  accountName: string | null;
+  league: string | null;
   hint: string;
   lastFailure: { snapshotId?: string; at?: string | null; error?: string | null } | null;
 }
@@ -104,6 +106,10 @@ export function AppView() {
   const [sessionStatus, setSessionStatus] = useState<SessionStatusPayload | null>(null);
   const [sessionProbe, setSessionProbe] = useState<{ ok: boolean; message: string } | null>(null);
   const [sessionBusy, setSessionBusy] = useState(false);
+  const [accountDraft, setAccountDraft] = useState('');
+  const [characterDraft, setCharacterDraft] = useState('');
+  const [leagueDraft, setLeagueDraft] = useState('');
+  const [accountBusy, setAccountBusy] = useState(false);
   const [stashCandidates, setStashCandidates] = useState<AppraisalCandidate[]>([]);
   const [appraisals, setAppraisals] = useState<Record<string, AppraisalResult>>({});
   const [appraisingKey, setAppraisingKey] = useState<string | null>(null);
@@ -755,6 +761,37 @@ export function AppView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
+  // 预填账号切换表单
+  useEffect(() => {
+    if (!sessionStatus) return;
+    setAccountDraft((prev) => prev || sessionStatus.accountName || '');
+    setCharacterDraft((prev) => prev || sessionStatus.targetCharacter || '');
+    setLeagueDraft((prev) => prev || sessionStatus.league || '');
+  }, [sessionStatus]);
+
+  const applyAccountSwitch = async () => {
+    if (!accountDraft.trim()) {
+      setErrorMsg('请填账号名（如 PowerOWM#0380）');
+      return;
+    }
+    setAccountBusy(true);
+    setErrorMsg(null);
+    try {
+      await callServer('switch_account', {
+        accountName: accountDraft.trim(),
+        ...(characterDraft.trim() ? { characterName: characterDraft.trim() } : {}),
+        ...(leagueDraft.trim() ? { league: leagueDraft.trim() } : {})
+      });
+      showToast(`已切换账号配置：${accountDraft.trim()}`);
+      await loadSession(false);
+      await loadState({ game: state?.game ?? 'poe1' });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
   // 选中物品；若它在另一个仓库页，顺便切过去让 1:1 网格显示出它的位置
   const selectGearItem = (item: StashLayoutItem, kind: 'equipment' | 'inventory' | 'stash') => {
     setSelectedItemKey(item.itemKey);
@@ -1375,6 +1412,9 @@ export function AppView() {
                         ? ' · 没有 session.txt'
                         : ''}
                     {sessionStatus?.targetCharacter ? ` · 配置目标 ${sessionStatus.targetCharacter}` : ''}
+                    {sessionStatus?.accountName
+                      ? ` · 账号 ${sessionStatus.accountName}${sessionStatus.league ? ` / ${sessionStatus.league}` : ''}`
+                      : ''}
                   </span>
                 </div>
                 <div className="actions-row">
@@ -1415,6 +1455,37 @@ export function AppView() {
                   网络校验：{sessionProbe.ok ? '通过' : '失败'} · {sessionProbe.message}
                 </div>
               )}
+              <details style={{ marginTop: 6 }}>
+                <summary className="muted" style={{ cursor: 'pointer' }}>
+                  切换账号 / 角色（换账号后 cookie 也要换；角色列表接口不校验账号归属，目标是配置决定的）
+                </summary>
+                <div className="form-row" style={{ marginTop: 6 }}>
+                  <input
+                    className="input"
+                    style={{ minWidth: 150 }}
+                    placeholder="账号，如 PowerOWM#0380"
+                    value={accountDraft}
+                    onChange={(event) => setAccountDraft(event.target.value)}
+                  />
+                  <input
+                    className="input"
+                    style={{ minWidth: 130 }}
+                    placeholder="角色（可选）"
+                    value={characterDraft}
+                    onChange={(event) => setCharacterDraft(event.target.value)}
+                  />
+                  <input
+                    className="input"
+                    style={{ minWidth: 100 }}
+                    placeholder="赛季（可选）"
+                    value={leagueDraft}
+                    onChange={(event) => setLeagueDraft(event.target.value)}
+                  />
+                  <button className="btn btn-xs btn-primary" disabled={accountBusy} onClick={() => void applyAccountSwitch()}>
+                    {accountBusy ? '应用中…' : '应用'}
+                  </button>
+                </div>
+              </details>
             </div>
 
             <div className="card">

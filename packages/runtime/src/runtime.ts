@@ -3,7 +3,7 @@
 // DSH bundle, tests) drive it through this class plus the tool table.
 import fs from 'node:fs';
 import path from 'node:path';
-import { readSessionStatus, writeSessionCookie, type SessionStatus } from './session.js';
+import { readSessionStatus, writeSessionCookie, readPipelineAccount, updatePipelineAccount, type SessionStatus } from './session.js';
 import {
   AnnotationStore,
   BuildGoalSpecSchema,
@@ -592,6 +592,22 @@ export class CopilotRuntime {
   /** Persist a pasted cookie into the pipeline's session.txt. */
   writeSessionCookie(raw: string): { ok: boolean; savedAt?: string; sessionFile?: string; error?: string } {
     return writeSessionCookie(this.cfg, raw);
+  }
+
+  /** Pipeline account/character/league currently targeted. */
+  readPipelineAccount(): { accountName: string | null; characterName: string | null; league: string | null; configFile: string | null } {
+    return readPipelineAccount(this.cfg);
+  }
+
+  /** Switch the pipeline to another account (POESESSID itself is account-wide). */
+  updatePipelineAccount(input: { accountName: string; characterName?: string | null; league?: string | null }): {
+    ok: boolean;
+    error?: string;
+    accountName?: string;
+    characterName?: string | null;
+    league?: string | null;
+  } {
+    return updatePipelineAccount(this.cfg, input);
   }
 
   readUiHtml(): string {

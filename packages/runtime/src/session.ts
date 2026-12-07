@@ -17,6 +17,9 @@ export interface SessionStatus {
   expired: boolean;
   /** Character the pipeline config currently targets (config.json.characterName). */
   targetCharacter: string | null;
+  /** Account the pipeline config targets (config.json.accountName). */
+  accountName: string | null;
+  league: string | null;
   lastFailure: { snapshotId?: string; at?: string | null; error?: string | null } | null;
   hint: string;
 }
@@ -31,11 +34,18 @@ function resolvePipelineRoot(cfg: { pipelineRoot?: string; repoRoot?: string }):
   return null;
 }
 
-function readPipelineConfig(pipelineRoot: string): { sessionFile?: unknown; characterName?: unknown } {
+function readPipelineConfig(pipelineRoot: string): {
+  sessionFile?: unknown;
+  characterName?: unknown;
+  accountName?: unknown;
+  league?: unknown;
+} {
   try {
     return JSON.parse(fs.readFileSync(path.join(pipelineRoot, 'config.json'), 'utf8')) as {
       sessionFile?: unknown;
       characterName?: unknown;
+      accountName?: unknown;
+      league?: unknown;
     };
   } catch {
     return {};
@@ -64,6 +74,8 @@ export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: strin
       loginUrl,
       expired: false,
       targetCharacter: null,
+      accountName: null,
+      league: null,
       lastFailure: null,
       hint: '未配置 pipelineRoot（PoE1 流水线目录），无法读取 session.txt'
     };
@@ -73,6 +85,11 @@ export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: strin
     typeof pipelineConfig.characterName === 'string' && pipelineConfig.characterName.trim()
       ? pipelineConfig.characterName.trim()
       : null;
+  const accountName =
+    typeof pipelineConfig.accountName === 'string' && pipelineConfig.accountName.trim()
+      ? pipelineConfig.accountName.trim()
+      : null;
+  const league = typeof pipelineConfig.league === 'string' && pipelineConfig.league.trim() ? pipelineConfig.league.trim() : null;
   const file = resolveSessionFile(pipelineRoot);
   let text = '';
   try {
@@ -123,6 +140,8 @@ export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: strin
     loginUrl,
     expired,
     targetCharacter,
+    accountName,
+    league,
     lastFailure,
     hint: !present
       ? '还没有 session.txt：在浏览器登录后更新登录态'
@@ -133,6 +152,55 @@ export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: strin
 }
 
 const COOKIE_PATTERN = /POESESSID\s*=\s*([0-9a-fA-F]{32})/;
+
+/** The pipeline config's account/character/league (the "target" of every fetch). */
+export function readPipelineAccount(cfg: {
+  pipelineRoot?: string;
+  repoRoot?: string;
+}): { accountName: string | null; characterName: string | null; league: string | null; configFile: string | null } {
+  const pipelineRoot = resolvePipelineRoot(cfg);
+  if (!pipelineRoot) return { accountName: null, characterName: null, league: null, configFile: null };
+  const raw = readPipelineConfig(pipelineRoot);
+  return {
+    accountName: typeof raw.accountName === 'string' ? raw.accountName : null,
+    characterName: typeof raw.characterName === 'string' ? raw.characterName : null,
+    league: typeof raw.league === 'string' ? raw.league : null,
+    configFile: path.join(pipelineRoot, 'config.json')
+  };
+}
+
+/**
+ * Point the pipeline at another account (and optionally its character/league).
+ *
+ * The POESESSID is account-wide and the character-list endpoint accepts any
+ * accountName when a valid session exists, so nothing about the cookie tells the
+ * pipeline which account to read — this config is the only switch.
+ */
+export function updatePipelineAccount(
+  cfg: { pipelineRoot?: string; repoRoot?: string },
+  input: { accountName: string; characterName?: string | null; league?: string | null }
+): { ok: boolean; error?: string; accountName?: string; characterName?: string | null; league?: string | null } {
+  const pipelineRoot = resolvePipelineRoot(cfg);
+  if (!pipelineRoot) return { ok: false, error: '未配置 pipelineRoot' };
+  const accountName = String(input.accountName ?? '').trim();
+  if (!accountName) return { ok: false, error: 'accountName 不能为空' };
+  const configFile = path.join(pipelineRoot, 'config.json');
+  try {
+    const conf = JSON.parse(fs.readFileSync(configFile, 'utf8')) as Record<string, unknown>;
+    conf.accountName = accountName;
+    if (input.characterName) conf.characterName = String(input.characterName).trim();
+    if (input.league) conf.league = String(input.league).trim();
+    fs.writeFileSync(configFile, JSON.stringify(conf, null, 2) + '\n', 'utf8');
+    return {
+      ok: true,
+      accountName,
+      characterName: typeof conf.characterName === 'string' ? conf.characterName : null,
+      league: typeof conf.league === 'string' ? conf.league : null
+    };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
 
 /** Persist a pasted cookie; accepts a full cookie string or the bare 32-char value. */
 export function writeSessionCookie(

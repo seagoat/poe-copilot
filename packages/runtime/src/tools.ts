@@ -855,6 +855,9 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           status.targetCharacter
             ? `配置目标角色：${status.targetCharacter}（POESESSID 是账号级的，不带角色；换角色要改 config 或抓取时指定）`
             : null,
+          status.accountName
+            ? `配置账号：${status.accountName}${status.league ? ` · ${status.league}` : ''}（换账号要改这里；cookie 只决定"登录态是否有效"）`
+            : null,
           status.lastFailure ? `最近失败：${status.lastFailure.snapshotId ?? '?'} · ${status.lastFailure.error ?? ''}` : null,
           probe ? `网络校验：${probe.ok ? '通过' : '失败'} · ${String(probe.message ?? '')}` : null,
           `登录页：${status.loginUrl}`,
@@ -864,6 +867,38 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           .filter(Boolean)
           .join('\n');
         return okResult(lines, { status, probe });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'switch_account',
+    {
+      title: '切换流水线目标账号',
+      description:
+        'PoE1 only：把流水线 config 里的 accountName（可选 characterName/league）切到指定账号。' +
+        'POESESSID 是账号级凭证，而角色列表接口在有效会话下可以查询任意 accountName —— ' +
+        '所以「当前是哪个账号」完全由这个配置决定，换账号必须改它（浏览器换号后重新贴 cookie 不会自动改）。',
+      inputSchema: {
+        accountName: z.string().min(1).describe('目标账号，如 PowerOWM#0380'),
+        characterName: z.string().optional().describe('同时切换目标角色'),
+        league: z.string().optional().describe('同时切换赛季，如 S31赛季 / 永久')
+      }
+    },
+    async (args) => {
+      try {
+        const res = runtime.updatePipelineAccount({
+          accountName: args.accountName,
+          characterName: args.characterName,
+          league: args.league
+        });
+        if (!res.ok) return errResult(new Error(res.error ?? '切换失败'));
+        return okResult(
+          `已切换：账号 ${res.accountName} · 角色 ${res.characterName ?? '（未改）'} · 赛季 ${res.league ?? '（未改）'}`,
+          res
+        );
       } catch (error) {
         return errResult(error);
       }
