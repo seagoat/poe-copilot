@@ -26,9 +26,9 @@ import { LayoutView } from './LayoutView';
 import { PobWorkbench } from './PobWorkbench';
 import { HistoryPanel } from './HistoryView';
 
-type TabKey = 'diagnostics' | 'layout' | 'todos' | 'gear' | 'trade' | 'benchmark' | 'history';
+type TabKey = 'character' | 'diagnostics' | 'benchmark' | 'todos' | 'gear' | 'trade';
 
-const TAB_KEYS: TabKey[] = ['diagnostics', 'layout', 'todos', 'gear', 'trade', 'benchmark', 'history'];
+const TAB_KEYS: TabKey[] = ['character', 'diagnostics', 'benchmark', 'todos', 'gear', 'trade'];
 
 function extractStructured<T>(result: { structuredContent?: unknown; content?: Array<{ type?: string; text?: string }>; isError?: boolean } | null | undefined): { ok: boolean; data?: T; errorText?: string } {
   if (!result) return { ok: false, errorText: '空响应' };
@@ -73,7 +73,7 @@ export function AppView() {
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabKey>('diagnostics');
+  const [tab, setTab] = useState<TabKey>('character');
   const [contextAttached, setContextAttached] = useState<string | null>(null);
 
   // TODO quick add
@@ -82,7 +82,7 @@ export function AppView() {
   const [newTodoPriority, setNewTodoPriority] = useState<'P0' | 'P1' | 'P2'>('P1');
 
   // Gear / Appraisal / 1:1 Layout state
-  const [gearSubTab, setGearSubTab] = useState<'equipped' | 'stash' | 'roadmap'>('equipped');
+  const [gearSubTab, setGearSubTab] = useState<'equipped' | 'stash' | 'roadmap' | 'layout'>('equipped');
   const [stashCandidates, setStashCandidates] = useState<AppraisalCandidate[]>([]);
   const [appraisals, setAppraisals] = useState<Record<string, AppraisalResult>>({});
   const [appraisingKey, setAppraisingKey] = useState<string | null>(null);
@@ -762,7 +762,7 @@ export function AppView() {
           setState(poll.dashboard);
           setAnnotations(poll.dashboard.annotations ?? {});
           setStashLayout(null);
-          if (tab === 'layout') {
+          if (tab === 'gear' && gearSubTab === 'layout') {
             void loadStashLayout(poll.dashboard.game, activeStashTab);
           }
           showToast(`新快照 ${poll.dashboard.snapshot.snapshotId} 已验收`);
@@ -1074,34 +1074,31 @@ export function AppView() {
         </div>
 
         <nav className="tabs">
+          <button className={`tab ${tab === 'character' ? 'active' : ''}`} onClick={() => setTab('character')}>
+            角色
+          </button>
           <button className={`tab ${tab === 'diagnostics' ? 'active' : ''}`} onClick={() => setTab('diagnostics')}>
-            缺口诊断 ({report.summary.red}红/{report.summary.yellow}黄)
-          </button>
-          <button
-            className={`tab ${tab === 'layout' ? 'active' : ''}`}
-            onClick={() => {
-              setTab('layout');
-              if (!stashLayout || stashLayout.game !== state.game) {
-                void loadStashLayout(state.game, activeStashTab);
-              }
-            }}
-          >
-            1:1 布局
-          </button>
-          <button className={`tab ${tab === 'todos' ? 'active' : ''}`} onClick={() => setTab('todos')}>
-            待办 ({openTodoCount})
-          </button>
-          <button className={`tab ${tab === 'gear' ? 'active' : ''}`} onClick={() => setTab('gear')}>
-            装备·估价·路线
-          </button>
-          <button className={`tab ${tab === 'trade' ? 'active' : ''}`} onClick={() => setTab('trade')}>
-            市集速查
+            诊断缺口 ({report.summary.red}红/{report.summary.yellow}黄)
           </button>
           <button className={`tab ${tab === 'benchmark' ? 'active' : ''}`} onClick={() => setTab('benchmark')}>
             参考系
           </button>
-          <button className={`tab ${tab === 'history' ? 'active' : ''}`} onClick={() => setTab('history')}>
-            历史曲线
+          <button className={`tab ${tab === 'todos' ? 'active' : ''}`} onClick={() => setTab('todos')}>
+            待办 ({openTodoCount})
+          </button>
+          <button
+            className={`tab ${tab === 'gear' ? 'active' : ''}`}
+            onClick={() => {
+              setTab('gear');
+              if (gearSubTab === 'layout' && (!stashLayout || stashLayout.game !== state.game)) {
+                void loadStashLayout(state.game, activeStashTab);
+              }
+            }}
+          >
+            装备与布局
+          </button>
+          <button className={`tab ${tab === 'trade' ? 'active' : ''}`} onClick={() => setTab('trade')}>
+            市集速查
           </button>
         </nav>
       </header>
@@ -1109,8 +1106,7 @@ export function AppView() {
       <main className="main">
         {busyLabel && <div className="banner info">{busyLabel}</div>}
         {toastMsg && <div className="banner info">{toastMsg}</div>}
-        {tab === 'history' && <HistoryPanel callServer={callServer} />}
-        {tab === 'diagnostics' && state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0) && (
+        {tab === 'benchmark' && state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0) && (
           <div className="card" style={{ borderLeft: '3px solid var(--accent, #60a5fa)' }}>
             <div className="card-header">
               <strong>📌 角色全局方向与决策备忘（跨对话/双端共享）</strong>
@@ -1163,6 +1159,78 @@ export function AppView() {
         )}
 
         {/* TAB 1: DIAGNOSTICS */}
+        {tab === 'character' && (
+          <>
+            <div className="card">
+              <div className="card-header">
+                <div>
+                  <strong>
+                    {snapshot.character.name} · Lv{snapshot.character.level} {snapshot.character.className}
+                  </strong>
+                  <div className="muted">
+                    快照 {snapshot.snapshotId} · {state.game.toUpperCase()} · 目标「{activeGoal.title}」
+                  </div>
+                </div>
+                {canMessage && (
+                  <button
+                    className="btn btn-xs btn-primary"
+                    onClick={() =>
+                      sendChatPrompt(
+                        `基于最新快照 ${snapshot.snapshotId}（${state.game.toUpperCase()} ${snapshot.character.name}）的属性与身上装备，帮我指出最该优先补的短板（抗性/生存/输出），并按投入产出比排序。`
+                      )
+                    }
+                  >
+                    让 Copilot 解读
+                  </button>
+                )}
+              </div>
+              <div className="grid-4">
+                {report.resistances.map((r) => (
+                  <div key={r.element} className={`res-card sev-${r.severity}`}>
+                    <div className="res-meta">
+                      {r.label} ({r.source === 'pob_calc' ? 'PoB实算' : r.source === 'verified_snapshot' ? '实测' : '估算'})
+                    </div>
+                    <div className="res-val">
+                      {r.current}% <span className="muted">/ {r.cap}%</span>
+                    </div>
+                    <div className="res-meta">{r.delta < 0 ? `差 ${r.delta}%` : `溢出 +${r.delta}%`}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid-4">
+                {report.metrics.map((m) => (
+                  <div key={m.key} className="res-card">
+                    <div className="res-meta">{m.label}</div>
+                    <div style={{ fontWeight: 700 }}>{m.value}</div>
+                    {m.target && <div className="res-meta">{m.source === 'pob_calc' ? m.target : `目标 ${m.target}`}</div>}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="card-header">
+                <strong>身上装备（{snapshot.equipment.length}）</strong>
+                <span className="muted">点「装备与布局」看单件详情/估价</span>
+              </div>
+              {snapshot.equipment.map((item) => (
+                <div key={item.itemKey} className="muted" style={{ padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                  <span className="badge badge-muted" style={{ marginRight: 6, minWidth: 64, display: 'inline-block' }}>
+                    {item.slot ?? '?'}
+                  </span>
+                  <span style={{ color: 'inherit' }}>
+                    {item.name ? `${item.name} · ` : ''}
+                    {item.typeLine}
+                  </span>
+                  {item.rarity === 'rare' ? <span className="muted"> · 稀有</span> : null}
+                </div>
+              ))}
+            </div>
+
+            <HistoryPanel callServer={callServer} collapsible />
+          </>
+        )}
+
         {tab === 'diagnostics' && (
           <>
             <div className="card">
@@ -1185,30 +1253,6 @@ export function AppView() {
                     让 Copilot 排优先级
                   </button>
                 )}
-              </div>
-              <div className="grid-4">
-                {report.resistances.map((r) => (
-                  <div key={r.element} className={`res-card sev-${r.severity}`}>
-                    <div className="res-meta">
-                      {r.label} ({r.source === 'pob_calc' ? 'PoB实算' : r.source === 'verified_snapshot' ? '实测' : '估算'})
-                    </div>
-                    <div className="res-val">
-                      {r.current}% <span className="muted">/ {r.cap}%</span>
-                    </div>
-                    <div className="res-meta">
-                      {r.delta < 0 ? `差 ${r.delta}%` : `溢出 +${r.delta}%`}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="grid-4">
-                {report.metrics.map((m) => (
-                  <div key={m.key} className="res-card">
-                    <div className="res-meta">{m.label}</div>
-                    <div style={{ fontWeight: 700 }}>{m.value}</div>
-                    {m.target && <div className="res-meta">{m.source === 'pob_calc' ? m.target : `目标 ${m.target}`}</div>}
-                  </div>
-                ))}
               </div>
             </div>
 
@@ -1310,32 +1354,6 @@ export function AppView() {
               </div>
             ))}
           </>
-        )}
-
-        {/* TAB 1.5: 1:1 STASH / BAG / PAPERDOLL LAYOUT */}
-        {tab === 'layout' && (
-          <LayoutView
-            game={state.game}
-            goalId={activeGoal.id}
-            layout={stashLayout}
-            loading={layoutLoading}
-            annotations={annotations}
-            appraisals={appraisals}
-            appraisingKey={appraisingKey}
-            appraisingSeconds={appraisingSeconds}
-            canMessage={canMessage}
-            canUpdateContext={canUpdateContext}
-            onSelectTab={(tabIndex) => {
-              setActiveStashTab(tabIndex);
-              void loadStashLayout(state.game, tabIndex);
-            }}
-            onReloadLayout={() => void loadStashLayout(state.game, activeStashTab)}
-            onAnnotate={handleAnnotateItem}
-            onAppraise={handleAppraiseItem}
-            onSearchTrade={(hint) => void runTradeSearch(hint)}
-            onAttachContext={(label, text) => void attachContext(label, text)}
-            onSendMessage={(text) => void sendChatPrompt(text)}
-          />
         )}
 
         {/* TAB 2: TODOS */}
@@ -1465,7 +1483,43 @@ export function AppView() {
               >
                 大件路线 ({report.roadmap.length})
               </button>
+              <button
+                className={`btn btn-xs ${gearSubTab === 'layout' ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  setGearSubTab('layout');
+                  if (!stashLayout || stashLayout.game !== state.game) {
+                    void loadStashLayout(state.game, activeStashTab);
+                  }
+                }}
+              >
+                1:1 布局（可视化联动）
+              </button>
             </div>
+
+            {gearSubTab === 'layout' && (
+              <LayoutView
+                game={state.game}
+                goalId={activeGoal.id}
+                layout={stashLayout}
+                loading={layoutLoading}
+                annotations={annotations}
+                appraisals={appraisals}
+                appraisingKey={appraisingKey}
+                appraisingSeconds={appraisingSeconds}
+                canMessage={canMessage}
+                canUpdateContext={canUpdateContext}
+                onSelectTab={(tabIndex) => {
+                  setActiveStashTab(tabIndex);
+                  void loadStashLayout(state.game, tabIndex);
+                }}
+                onReloadLayout={() => void loadStashLayout(state.game, activeStashTab)}
+                onAnnotate={handleAnnotateItem}
+                onAppraise={handleAppraiseItem}
+                onSearchTrade={(hint) => void runTradeSearch(hint)}
+                onAttachContext={(label, text) => void attachContext(label, text)}
+                onSendMessage={(text) => void sendChatPrompt(text)}
+              />
+            )}
 
             {report.reservedStash.length > 0 && (
               <div className="card">

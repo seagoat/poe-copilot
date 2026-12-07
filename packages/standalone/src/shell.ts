@@ -36,6 +36,7 @@ main{flex:1 1 auto;min-height:0;position:relative}
 iframe{display:block;width:100%;height:100%;border:0;background:#0b0e14}
 #view-chat{display:none;height:100%;flex-direction:column}
 #view-chat.active{display:flex}
+#view-panel{display:none;height:100%}
 #view-panel.active{display:block}
 #view-history{display:none;height:100%;overflow:auto;padding:16px 18px}
 #view-history.active{display:block}

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 /**
- * 历史维度视图：身家曲线 + 天赋/宝石走势 + 快照明细 + 最近一次变化。
+ * 历史维度视图（可折叠、一图多轴）。
  *
- * 数据来自 character-mcp 的 `character_timeline` / `character_diff`（warehouse SQL），
- * 这里只负责取数与渲染——三个宿主（DSH / Antigravity / standalone 外壳）共用这个组件。
+ * 数据来自 character-mcp 的 `character_timeline`（warehouse SQL，含 metrics 缓存）。
+ * 单张图 + 纵轴切换：曲线维度多，但同一时间不应同时占满面板；表格默认折叠。
  */
 
 interface TimelineSnapshot {
@@ -16,7 +16,6 @@ interface TimelineSnapshot {
   gems: number | null;
   divine: number | null;
   chaos: number | null;
-  /** Cached PoB sample (null when that snapshot was never calculated). */
   metrics?: {
     dps?: number | null;
     dpsSource?: string | null;
@@ -52,7 +51,6 @@ interface TimelinePayload {
 
 interface DiffPayload {
   ok?: boolean;
-  characterName?: string;
   from?: string;
   to?: string;
   text?: string;
@@ -61,11 +59,17 @@ interface DiffPayload {
 
 export interface HistoryPanelProps {
   callServer: <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
+  /** 折叠到一行摘要（用于嵌进「角色」页）。 */
+  collapsible?: boolean;
+  defaultOpen?: boolean;
 }
+
+type Series = { label: string; color: string; points: Point[]; unit?: string };
+type Point = { time: string | null; value: number };
 
 function fmt(value: number | null | undefined): string {
   if (value == null) return '—';
-  return Number(value).toLocaleString('en-US');
+  return Number(value).toLocaleString('en-US', { maximumFractionDigits: 1 });
 }
 
 function shortTime(time: string | null | undefined): string {
@@ -74,44 +78,42 @@ function shortTime(time: string | null | undefined): string {
   return text.length >= 16 ? text.slice(5, 16).replace('T', ' ') : text;
 }
 
-interface Point {
-  time: string | null;
-  value: number;
-}
-
-function Sparkline(props: { label: string; points: Point[]; color: string; unit?: string }) {
-  const { label, points, color, unit } = props;
-  const height = 150;
-  const width = 640;
-  const pad = { left: 40, right: 12, top: 12, bottom: 22 };
+/** 单轴多线图：所有 series 共享纵轴，按需切换显示哪几条。 */
+function MultiLineChart(props: { series: Series[]; height?: number }) {
+  const { series } = props;
+  const height = props.height ?? 170;
+  const width = 720;
+  const pad = { left: 48, right: 14, top: 14, bottom: 24 };
+  const all = series.flatMap((item) => item.points.map((point) => point.value));
   const geometry = useMemo(() => {
-    if (points.length < 2) return null;
-    let min = Math.min(...points.map((p) => p.value));
-    let max = Math.max(...points.map((p) => p.value));
+    if (all.length < 2) return null;
+    let min = Math.min(...all);
+    let max = Math.max(...all);
     if (min === max) {
       min -= 1;
       max += 1;
     }
     const innerWidth = width - pad.left - pad.right;
     const innerHeight = height - pad.top - pad.bottom;
-    const x = (index: number) => pad.left + (innerWidth * index) / (points.length - 1);
-    const y = (value: number) => pad.top + innerHeight - ((value - min) / (max - min)) * innerHeight;
-    return { min, max, x, y, innerWidth, innerHeight };
-  }, [points]);
+    const maxPoints = Math.max(...series.map((item) => item.points.length), 1);
+    return {
+      min,
+      max,
+      innerWidth,
+      innerHeight,
+      maxPoints,
+      x: (index: number) => pad.left + (innerWidth * index) / Math.max(1, maxPoints - 1),
+      y: (value: number) => pad.top + innerHeight - ((value - min) / (max - min)) * innerHeight
+    };
+  }, [all.join(','), height, series]);
 
   if (!geometry) {
-    return (
-      <div style={{ flex: '1 1 320px', minWidth: 280 }}>
-        <div style={chartTitle}>{label}</div>
-        <div style={muted}>数据不足（需要至少两个含该维度的快照）</div>
-      </div>
-    );
+    return <div style={muted}>数据不足（需要至少两个含该维度的快照）</div>;
   }
 
   return (
-    <div style={{ flex: '1 1 320px', minWidth: 280 }}>
-      <div style={chartTitle}>{label}</div>
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" style={{ width: '100%', height: 150, display: 'block' }}>
+    <div>
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" style={{ width: '100%', height, display: 'block' }}>
         <line
           x1={pad.left}
           y1={pad.top + geometry.innerHeight}
@@ -126,101 +128,37 @@ function Sparkline(props: { label: string; points: Point[]; color: string; unit?
         <text x={pad.left - 6} y={geometry.y(geometry.min) + 4} textAnchor="end" fontSize={10} fill="#7f8a99">
           {fmt(geometry.min)}
         </text>
-        <polyline
-          points={points.map((p, i) => `${geometry.x(i)},${geometry.y(p.value)}`).join(' ')}
-          fill="none"
-          stroke={color}
-          strokeWidth={2}
-        />
-        {points.map((p, i) => (
-          <circle key={`${p.time ?? i}`} cx={geometry.x(i)} cy={geometry.y(p.value)} r={2.6} fill={color}>
-            <title>{`${shortTime(p.time)}: ${fmt(p.value)}${unit ?? ''}`}</title>
-          </circle>
-        ))}
-        <text x={pad.left} y={height - 6} fontSize={10} fill="#7f8a99">
-          {shortTime(points[0].time)}
-        </text>
-        <text x={width - pad.right} y={height - 6} fontSize={10} fill="#7f8a99" textAnchor="end">
-          {shortTime(points[points.length - 1].time)}
-        </text>
-      </svg>
-      <div style={muted}>
-        {shortTime(points[0].time)} → {shortTime(points[points.length - 1].time)} · {points.length} 个数据点
-      </div>
-    </div>
-  );
-}
-
-interface Series {
-  label: string;
-  color: string;
-  points: Point[];
-}
-
-/** Several series on one scale (e.g. the four resistances, all 0–90). */
-function MultiSparkline(props: { title: string; series: Series[]; unit?: string }) {
-  const { title, series, unit } = props;
-  const height = 150;
-  const width = 640;
-  const pad = { left: 40, right: 12, top: 12, bottom: 22 };
-  const all = series.flatMap((item) => item.points.map((point) => point.value));
-  const geometry = useMemo(() => {
-    if (all.length < 2) return null;
-    let min = Math.min(...all);
-    let max = Math.max(...all);
-    if (min === max) {
-      min -= 1;
-      max += 1;
-    }
-    const innerWidth = width - pad.left - pad.right;
-    const innerHeight = height - pad.top - pad.bottom;
-    return {
-      min,
-      max,
-      innerWidth,
-      innerHeight,
-      x: (index: number, count: number) => pad.left + (innerWidth * index) / Math.max(1, count - 1),
-      y: (value: number) => pad.top + innerHeight - ((value - min) / (max - min)) * innerHeight
-    };
-  }, [all.join(',')]);
-
-  if (!geometry) {
-    return (
-      <div style={{ flex: '1 1 320px', minWidth: 280 }}>
-        <div style={chartTitle}>{title}</div>
-        <div style={muted}>数据不足</div>
-      </div>
-    );
-  }
-
-  return (
-    <div style={{ flex: '1 1 320px', minWidth: 280 }}>
-      <div style={chartTitle}>{title}</div>
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" style={{ width: '100%', height: 150, display: 'block' }}>
-        <line x1={pad.left} y1={pad.top + geometry.innerHeight} x2={width - pad.right} y2={pad.top + geometry.innerHeight} stroke="#2b313d" strokeWidth={1} />
-        <text x={pad.left - 6} y={geometry.y(geometry.max) + 4} textAnchor="end" fontSize={10} fill="#7f8a99">
-          {fmt(geometry.max)}
-        </text>
-        <text x={pad.left - 6} y={geometry.y(geometry.min) + 4} textAnchor="end" fontSize={10} fill="#7f8a99">
-          {fmt(geometry.min)}
-        </text>
         {series.map((item) => (
-          <polyline
-            key={item.label}
-            points={item.points
-              .map((point, index) => `${geometry.x(index, item.points.length)},${geometry.y(point.value)}`)
-              .join(' ')}
-            fill="none"
-            stroke={item.color}
-            strokeWidth={2}
-          />
+          <g key={item.label}>
+            <polyline
+              points={item.points.map((point, index) => `${geometry.x(index)},${geometry.y(point.value)}`).join(' ')}
+              fill="none"
+              stroke={item.color}
+              strokeWidth={2}
+            />
+            {item.points.map((point, index) => (
+              <circle key={`${item.label}-${index}`} cx={geometry.x(index)} cy={geometry.y(point.value)} r={2.2} fill={item.color}>
+                <title>{`${item.label} · ${shortTime(point.time)}: ${fmt(point.value)}${item.unit ?? ''}`}</title>
+              </circle>
+            ))}
+          </g>
         ))}
+        {series[0]?.points.length ? (
+          <>
+            <text x={pad.left} y={height - 6} fontSize={10} fill="#7f8a99">
+              {shortTime(series[0].points[0].time)}
+            </text>
+            <text x={width - pad.right} y={height - 6} fontSize={10} fill="#7f8a99" textAnchor="end">
+              {shortTime(series[0].points[series[0].points.length - 1]?.time)}
+            </text>
+          </>
+        ) : null}
       </svg>
       <div style={muted}>
         {series.map((item) => (
-          <span key={item.label} style={{ marginRight: 10, color: item.color }}>
+          <span key={item.label} style={{ marginRight: 12, color: item.color }}>
             ● {item.label}
-            {item.points.length ? ` ${fmt(item.points[item.points.length - 1].value)}${unit ?? ''}` : ''}
+            {item.points.length ? ` ${fmt(item.points[item.points.length - 1].value)}${item.unit ?? ''}` : ''}
           </span>
         ))}
       </div>
@@ -228,24 +166,46 @@ function MultiSparkline(props: { title: string; series: Series[]; unit?: string 
   );
 }
 
-const chartTitle: React.CSSProperties = { fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#cfd6e3' };const muted: React.CSSProperties = { fontSize: 11, color: '#8a8f98', marginTop: 4 };
+const chartTitle: React.CSSProperties = { fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#cfd6e3' };
+const muted: React.CSSProperties = { fontSize: 11, color: '#8a8f98', marginTop: 4 };
 const card: React.CSSProperties = {
   background: '#171a21',
   border: '1px solid #262b35',
   borderRadius: 10,
-  padding: '12px 14px',
-  marginBottom: 14
+  padding: '10px 12px',
+  marginBottom: 10
 };
 const tableStyle: React.CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: 12 };
-const thStyle: React.CSSProperties = { padding: '5px 8px', borderBottom: '1px solid #222833', textAlign: 'left', color: '#8a8f98', fontWeight: 500, whiteSpace: 'nowrap' };
+const thStyle: React.CSSProperties = {
+  padding: '5px 8px',
+  borderBottom: '1px solid #222833',
+  textAlign: 'left',
+  color: '#8a8f98',
+  fontWeight: 500,
+  whiteSpace: 'nowrap'
+};
 const tdStyle: React.CSSProperties = { padding: '5px 8px', borderBottom: '1px solid #222833', whiteSpace: 'nowrap' };
 const tdNum: React.CSSProperties = { ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
 
-export function HistoryPanel({ callServer }: HistoryPanelProps) {
+const METRIC_OPTIONS = [
+  { key: 'wealth', label: '身家（非绑定 D / C）' },
+  { key: 'nodes', label: '天赋点数 / 宝石数' },
+  { key: 'dps', label: '召唤 DPS' },
+  { key: 'ehp', label: 'EHP / 物理一击线' },
+  { key: 'life', label: '生命 + 护盾' },
+  { key: 'resist', label: '四抗（面板 %）' }
+] as const;
+
+type MetricKey = (typeof METRIC_OPTIONS)[number]['key'];
+
+export function HistoryPanel({ callServer, collapsible = false, defaultOpen = true }: HistoryPanelProps) {
   const [timeline, setTimeline] = useState<TimelinePayload | null>(null);
   const [diff, setDiff] = useState<DiffPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [metric, setMetric] = useState<MetricKey>('wealth');
+  const [showTable, setShowTable] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -265,109 +225,104 @@ export function HistoryPanel({ callServer }: HistoryPanelProps) {
   }, [callServer]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (open) void load();
+  }, [load, open]);
 
   const rows = timeline?.snapshots ?? [];
   const ascending = useMemo(() => [...rows].reverse(), [rows]);
-  const points = useCallback(
-    (pick: (row: TimelineSnapshot) => number | null): Point[] =>
+  const pick = useCallback(
+    (getter: (row: TimelineSnapshot) => number | null | undefined): Point[] =>
       ascending
-        .filter((row) => pick(row) != null)
-        .map((row) => ({ time: row.time, value: Number(pick(row)) })),
+        .filter((row) => getter(row) != null)
+        .map((row) => ({ time: row.time, value: Number(getter(row)) })),
     [ascending]
   );
-  const metricPoints = useCallback(
-    (pick: (metrics: NonNullable<TimelineSnapshot['metrics']>) => number | null | undefined): Point[] =>
+  const metricOf = useCallback(
+    (getter: (metrics: NonNullable<TimelineSnapshot['metrics']>) => number | null | undefined): Point[] =>
       ascending
-        .filter((row) => row.metrics && pick(row.metrics) != null)
-        .map((row) => ({
-          time: row.time,
-          value: Number(pick(row.metrics as NonNullable<TimelineSnapshot['metrics']>))
-        })),
+        .filter((row) => row.metrics && getter(row.metrics) != null)
+        .map((row) => ({ time: row.time, value: Number(getter(row.metrics as NonNullable<TimelineSnapshot['metrics']>)) })),
     [ascending]
   );
-  const cachedCount = ascending.filter((row) => row.metrics).length;
 
-  return (
-    <div style={{ padding: '4px 2px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
-        <div style={{ fontSize: 13, color: '#cfd6e3' }}>
+  const series: Series[] = useMemo(() => {
+    switch (metric) {
+      case 'wealth':
+        return [
+          { label: '神圣石 D', color: '#7fd6a4', points: pick((row) => row.divine), unit: 'D' },
+          { label: '混沌石 C', color: '#f2c46d', points: pick((row) => row.chaos), unit: 'C' }
+        ];
+      case 'nodes':
+        return [
+          { label: '天赋点', color: '#8fb8e0', points: pick((row) => row.passiveNodes) },
+          { label: '宝石数', color: '#c39bf0', points: pick((row) => row.gems) }
+        ];
+      case 'dps':
+        return [{ label: '召唤 DPS', color: '#7fd6a4', points: metricOf((m) => m.dps) }];
+      case 'ehp':
+        return [
+          { label: 'EHP', color: '#8fb8e0', points: metricOf((m) => m.ehp) },
+          { label: '物理一击线', color: '#f2c46d', points: metricOf((m) => m.physMaxHit) }
+        ];
+      case 'life':
+        return [{ label: '生命+护盾', color: '#e08fb8', points: metricOf((m) => (m.life ?? 0) + (m.energyShield ?? 0)) }];
+      case 'resist':
+      default:
+        return [
+          { label: '火抗', color: '#f08a8a', points: metricOf((m) => m.fireRes), unit: '%' },
+          { label: '冰抗', color: '#8fb8e0', points: metricOf((m) => m.coldRes), unit: '%' },
+          { label: '雷抗', color: '#f2c46d', points: metricOf((m) => m.lightRes), unit: '%' },
+          { label: '混抗', color: '#c39bf0', points: metricOf((m) => m.chaosRes), unit: '%' }
+        ];
+    }
+  }, [metric, pick, metricOf]);
+
+  const cachedCount = rows.filter((row) => row.metrics).length;
+
+  const body = (
+    <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 13, color: '#cfd6e3' }}>
           {timeline?.characterName ? `${timeline.characterName} · ${rows.length} 个快照` : '历史维度'}
-        </div>
-        <button className="btn ghost" onClick={() => void load()} disabled={loading} style={{ marginLeft: 'auto' }}>
+        </span>
+        <select
+          value={metric}
+          onChange={(event) => setMetric(event.target.value as MetricKey)}
+          style={{ background: '#0f1115', color: '#e6e6e6', border: '1px solid #2b313d', borderRadius: 6, padding: '3px 8px' }}
+        >
+          {METRIC_OPTIONS.map((option) => (
+            <option key={option.key} value={option.key}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <button className="btn ghost" onClick={() => void load()} disabled={loading}>
           {loading ? '加载中…' : '刷新'}
         </button>
+        <button className="btn ghost" onClick={() => setShowTable((prev) => !prev)}>
+          {showTable ? '收起明细' : '快照明细'}
+        </button>
+        <span style={muted}>PoB 缓存样本 {cachedCount} 个</span>
       </div>
       {error && <div className="banner info" style={{ color: '#f08a8a' }}>{error}</div>}
-
-      <div style={card}>
-        <div style={{ fontSize: 12, color: '#8a8f98', marginBottom: 8 }}>
-          数据来自本地 warehouse（character-mcp）；D/C 只统计非绑定，未抓仓库的快照没有该点。
-        </div>
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-          <Sparkline label="非绑定神圣石 (D)" points={points((row) => row.divine)} color="#7fd6a4" unit="D" />
-          <Sparkline label="非绑定混沌石 (C)" points={points((row) => row.chaos)} color="#f2c46d" unit="C" />
-        </div>
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10 }}>
-          <Sparkline label="天赋点数" points={points((row) => row.passiveNodes)} color="#8fb8e0" />
-          <Sparkline label="身上宝石数" points={points((row) => row.gems)} color="#c39bf0" />
-        </div>
-      </div>
-
-      <div style={card}>
-        <div style={chartTitle}>
-          PoB 实算（缓存）
-          <span style={{ ...muted, marginLeft: 8, fontWeight: 400 }}>
-            {cachedCount > 0
-              ? `${cachedCount} 个快照有缓存样本；每次 sync_pob_calc 会自动落库`
-              : '还没有缓存样本 —— 跑一次 PoB 实算（或对话里问「算一下现在 DPS」）就会开始记录'}
-          </span>
-        </div>
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-          <Sparkline label="召唤 DPS" points={metricPoints((m) => m.dps)} color="#7fd6a4" />
-          <Sparkline label="总 EHP" points={metricPoints((m) => m.ehp)} color="#8fb8e0" />
-        </div>
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10 }}>
-          <Sparkline label="物理一击线" points={metricPoints((m) => m.physMaxHit)} color="#f2c46d" />
-          <Sparkline label="生命 / 护盾" points={metricPoints((m) => (m.life ?? 0) + (m.energyShield ?? 0))} color="#e08fb8" />
-        </div>
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10 }}>
-          <MultiSparkline
-            title="三抗 / 混沌抗（面板值 %）"
-            unit="%"
-            series={[
-              { label: '火', color: '#f08a8a', points: metricPoints((m) => m.fireRes) },
-              { label: '冰', color: '#8fb8e0', points: metricPoints((m) => m.coldRes) },
-              { label: '雷', color: '#f2c46d', points: metricPoints((m) => m.lightRes) },
-              { label: '混', color: '#c39bf0', points: metricPoints((m) => m.chaosRes) }
-            ]}
-          />
-        </div>
-      </div>
-
-      <div style={card}>
-        <div style={chartTitle}>快照明细</div>
-        <div style={{ overflowX: 'auto' }}>
+      <MultiLineChart series={series} />
+      {showTable && (
+        <div style={{ ...card, marginTop: 10, overflowX: 'auto' }}>
           <table style={tableStyle}>
             <thead>
               <tr>
-                <th style={thStyle}>时间</th>
-                <th style={thStyle}>Lv</th>
-                <th style={thStyle}>天赋</th>
-                <th style={thStyle}>宝石</th>
-                <th style={thStyle}>D</th>
-                <th style={thStyle}>C</th>
-                <th style={thStyle}>DPS</th>
-                <th style={thStyle}>EHP</th>
-                <th style={thStyle}>与上一快照的变化</th>
+                {['时间', 'Lv', '天赋', '宝石', 'D', 'C', 'DPS', 'EHP', '与上一快照'].map((label) => (
+                  <th key={label} style={thStyle}>
+                    {label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => {
                 const delta = row.delta ?? {};
                 const bits: string[] = [];
-                if (delta.gearSlots && delta.gearSlots.length) bits.push(`装备 ${delta.gearSlots.join('/')}`);
+                if (delta.gearSlots?.length) bits.push(`装备 ${delta.gearSlots.join('/')}`);
                 if (delta.nodes) bits.push(`天赋 ${delta.nodes > 0 ? '+' : ''}${delta.nodes}`);
                 if (delta.gems) bits.push(`宝石 ${delta.gems > 0 ? '+' : ''}${delta.gems}`);
                 if (delta.divine) bits.push(`D ${delta.divine > 0 ? '+' : ''}${delta.divine}`);
@@ -386,20 +341,12 @@ export function HistoryPanel({ callServer }: HistoryPanelProps) {
                   </tr>
                 );
               })}
-              {rows.length === 0 && !loading && (
-                <tr>
-                  <td style={tdStyle} colSpan={9}>
-                    仓库里还没有这个角色的快照
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
-      </div>
-
+      )}
       {diff?.text && (
-        <div style={card}>
+        <div style={{ ...card, marginTop: 10 }}>
           <div style={chartTitle}>
             最近一次变化（{diff.from ?? '?'} → {diff.to ?? '?'}）
           </div>
@@ -408,6 +355,23 @@ export function HistoryPanel({ callServer }: HistoryPanelProps) {
           </pre>
         </div>
       )}
+    </>
+  );
+
+  if (!collapsible) {
+    return <div style={{ padding: '4px 2px' }}>{body}</div>;
+  }
+
+  return (
+    <div className="card" style={{ padding: '8px 12px', marginBottom: 10 }}>
+      <button
+        className="btn ghost"
+        onClick={() => setOpen((prev) => !prev)}
+        style={{ padding: 0, background: 'transparent', border: 0, color: '#cfd6e3', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+      >
+        {open ? '▾' : '▸'} 历史曲线 {timeline ? `· ${rows.length} 个快照` : ''}
+      </button>
+      {open && <div style={{ marginTop: 10 }}>{body}</div>}
     </div>
   );
 }
