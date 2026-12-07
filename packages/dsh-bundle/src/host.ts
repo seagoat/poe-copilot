@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   CopilotRuntime,
@@ -232,6 +232,23 @@ function structuredOf(result: any): Record<string, unknown> | undefined {
 }
 
 export function apply(ctx: any, config: BundleConfig = {}): void {
+  // Bundle-only installs (market / git-ref) have no home-config MCP paths yet: the
+  // release ships bootstrap.mjs + repos.json, so fetch the pinned prebuilt repos on
+  // first activation. One-time and synchronous on purpose — the runtime cannot be
+  // built before its upstream entries exist, and a half-working panel is worse than
+  // one slow first start (subsequent starts read the written home config).
+  const needsBootstrap = (candidate: ServerConfig): boolean =>
+    [candidate.characterMcpEntry, candidate.tradeMcpEntry, candidate.pobCalcMcpEntry, candidate.ninjaMcpEntry].some(
+      (entry) => !fs.existsSync(entry)
+    );
+  const initial = resolveConfig(config);
+  if (needsBootstrap(initial)) {
+    const script = path.join(PACKAGE_DIR, 'bootstrap.mjs');
+    if (fs.existsSync(script)) {
+      process.stderr.write('[poe-copilot] first run: downloading MCP servers + pipeline (~10-60s)…\n');
+      spawnSync(process.execPath, [script], { stdio: 'inherit', timeout: 240_000 });
+    }
+  }
   const cfg = resolveConfig(config);
   const runtime = new CopilotRuntime(cfg);
 

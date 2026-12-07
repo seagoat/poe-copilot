@@ -7801,7 +7801,7 @@ var require_cross_spawn = __commonJS({
       enoent.hookChildProcess(spawned, parsed);
       return spawned;
     }
-    function spawnSync(command, args, options) {
+    function spawnSync2(command, args, options) {
       const parsed = parse3(command, args, options);
       const result = cp.spawnSync(parsed.command, parsed.args, parsed.options);
       result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
@@ -7809,7 +7809,7 @@ var require_cross_spawn = __commonJS({
     }
     module.exports = spawn3;
     module.exports.spawn = spawn3;
-    module.exports.sync = spawnSync;
+    module.exports.sync = spawnSync2;
     module.exports._parse = parse3;
     module.exports._enoent = enoent;
   }
@@ -15149,7 +15149,7 @@ var require_dist2 = __commonJS({
 import fs17 from "node:fs";
 import path17 from "node:path";
 import { createRequire } from "node:module";
-import { spawn as spawn2 } from "node:child_process";
+import { spawn as spawn2, spawnSync } from "node:child_process";
 
 // ../runtime/dist/home.js
 import fs from "node:fs";
@@ -35907,6 +35907,17 @@ function structuredOf(result) {
   }
 }
 function apply(ctx, config2 = {}) {
+  const needsBootstrap = (candidate) => [candidate.characterMcpEntry, candidate.tradeMcpEntry, candidate.pobCalcMcpEntry, candidate.ninjaMcpEntry].some(
+    (entry) => !fs17.existsSync(entry)
+  );
+  const initial = resolveConfig(config2);
+  if (needsBootstrap(initial)) {
+    const script = path17.join(PACKAGE_DIR, "bootstrap.mjs");
+    if (fs17.existsSync(script)) {
+      process.stderr.write("[poe-copilot] first run: downloading MCP servers + pipeline (~10-60s)\u2026\n");
+      spawnSync(process.execPath, [script], { stdio: "inherit", timeout: 24e4 });
+    }
+  }
   const cfg = resolveConfig(config2);
   const runtime = new CopilotRuntime(cfg);
   const agents = /* @__PURE__ */ new Map();

@@ -62,14 +62,13 @@ function commitFor(name) {
   return 'main';
 }
 
+// The MCP servers are NOT declared as dependencies: pnpm's blockExoticSubdeps
+// refuses non-registry dependencies nested under a git/tarball-installed bundle.
+// The release ships repos.json (name + pinned commit) and host.js/bootstrap.mjs
+// downloads them into ~/.poe-copilot/repos on first use instead.
+const pins = {};
+for (const name of MCP_REPOS) pins[name] = commitFor(name);
 const dependencies = {};
-for (const name of MCP_REPOS) {
-  const pin = commitFor(name);
-  // codeload directly: the github.com/archive URL is a 302 pnpm's fetch chokes on.
-  dependencies[name] = pin === 'main'
-    ? `https://codeload.github.com/seagoat/${name}/tar.gz/refs/heads/main`
-    : `https://codeload.github.com/seagoat/${name}/tar.gz/${pin}`;
-}
 
 // 1. Always build first: lib/host.js, ui/index.html and goals/ must be current.
 run('node scripts/build.mjs', SRC);
@@ -93,6 +92,8 @@ const releasePkg = {
   },
   files: [
     'lib/host.js',
+    'bootstrap.mjs',
+    'repos.json',
     'client.js',
     'cordis.patch.yml',
     'locale/*.json',
@@ -107,6 +108,8 @@ const releasePkg = {
   dsh: pkg.dsh
 };
 fs.writeFileSync(path.join(OUT, 'package.json'), JSON.stringify(releasePkg, null, 2) + '\n', 'utf8');
+// Pinned MCP/pipeline commits for the first-use bootstrap (host.js + bootstrap.mjs).
+fs.writeFileSync(path.join(OUT, 'repos.json'), JSON.stringify({ version: 1, repos: pins }, null, 2) + '\n', 'utf8');
 
 const copy = (rel) => {
   const from = path.join(SRC, rel);
@@ -119,6 +122,7 @@ const copy = (rel) => {
   fs.cpSync(from, to, { recursive: true });
 };
 for (const rel of ['lib/host.js', 'client.js', 'locale', 'docs', 'icon.svg', 'ui', 'goals']) copy(rel);
+fs.copyFileSync(path.join(REPO_ROOT, 'scripts/bootstrap-repos.mjs'), path.join(OUT, 'bootstrap.mjs'));
 
 // 3. Patch with the release package name (it is what DSH will mount).
 const patch = fs.readFileSync(path.join(SRC, 'cordis.patch.yml'), 'utf8').replaceAll('@local/poe-copilot-dsh', 'poe-copilot-dsh');
