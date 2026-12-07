@@ -24,10 +24,11 @@ import { formatShortPrice } from './formatPrice';
 import { BenchmarkView } from './BenchmarkView';
 import { LayoutView } from './LayoutView';
 import { PobWorkbench } from './PobWorkbench';
+import { HistoryPanel } from './HistoryView';
 
-type TabKey = 'diagnostics' | 'layout' | 'todos' | 'gear' | 'trade' | 'benchmark';
+type TabKey = 'diagnostics' | 'layout' | 'todos' | 'gear' | 'trade' | 'benchmark' | 'history';
 
-const TAB_KEYS: TabKey[] = ['diagnostics', 'layout', 'todos', 'gear', 'trade', 'benchmark'];
+const TAB_KEYS: TabKey[] = ['diagnostics', 'layout', 'todos', 'gear', 'trade', 'benchmark', 'history'];
 
 function extractStructured<T>(result: { structuredContent?: unknown; content?: Array<{ type?: string; text?: string }>; isError?: boolean } | null | undefined): { ok: boolean; data?: T; errorText?: string } {
   if (!result) return { ok: false, errorText: '空响应' };
@@ -1099,12 +1100,16 @@ export function AppView() {
           <button className={`tab ${tab === 'benchmark' ? 'active' : ''}`} onClick={() => setTab('benchmark')}>
             参考系
           </button>
+          <button className={`tab ${tab === 'history' ? 'active' : ''}`} onClick={() => setTab('history')}>
+            历史曲线
+          </button>
         </nav>
       </header>
 
       <main className="main">
         {busyLabel && <div className="banner info">{busyLabel}</div>}
         {toastMsg && <div className="banner info">{toastMsg}</div>}
+        {tab === 'history' && <HistoryPanel callServer={callServer} />}
         {tab === 'diagnostics' && state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0) && (
           <div className="card" style={{ borderLeft: '3px solid var(--accent, #60a5fa)' }}>
             <div className="card-header">

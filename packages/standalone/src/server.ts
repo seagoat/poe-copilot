@@ -323,7 +323,7 @@ const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const pathname = url.pathname;
 
-    if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+    if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html' || pathname === '/chat' || pathname === '/history')) {
       try {
         const body = shellHtml({
           title: 'PoE Copilot · standalone',

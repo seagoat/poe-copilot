@@ -94,11 +94,13 @@ ${hint}
 </main>
 <script>
 var chatId=localStorage.getItem('poe-chat-id')||'';
-var view=location.hash==='#chat'?'chat':(location.hash==='#history'?'history':'panel');
+var PATH_VIEW={'/':'panel','/chat':'chat','/history':'history','/panel':'panel'};
+var VIEW_PATH={panel:'/',chat:'/chat',history:'/history'};
+var view=PATH_VIEW[location.pathname]||'panel';
 var historyLoaded=false;
 function $(id){return document.getElementById(id);}
 function esc(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
-function show(which){
+function show(which,push){
   view=which;
   $('tab-panel').className='tab'+(which==='panel'?' active':'');
   $('tab-chat').className='tab'+(which==='chat'?' active':'');
@@ -106,15 +108,15 @@ function show(which){
   $('view-panel').className=which==='panel'?'active':'';
   $('view-chat').className=which==='chat'?'active':'';
   $('view-history').className=which==='history'?'active':'';
-  location.hash=which==='chat'?'#chat':(which==='history'?'#history':'#panel');
+  var target=VIEW_PATH[which]||'/';
+  if(push!==false&&location.pathname!==target){history.pushState({view:which},'',target);}
   if(which==='history')loadHistory();
 }
-$('tab-panel').onclick=function(){show('panel');};
-$('tab-chat').onclick=function(){show('chat');};
-$('tab-history').onclick=function(){show('history');};
-window.addEventListener('hashchange',function(){
-  var h=location.hash;
-  show(h==='#chat'?'chat':(h==='#history'?'history':'panel'));
+$('tab-panel').onclick=function(){show('panel',true);};
+$('tab-chat').onclick=function(){show('chat',true);};
+$('tab-history').onclick=function(){show('history',true);};
+window.addEventListener('popstate',function(){
+  show(PATH_VIEW[location.pathname]||'panel',false);
 });
 function addMsg(who,text){
   var wrap=document.createElement('div');wrap.className='msg '+who;
@@ -253,8 +255,8 @@ function loadHistory(){
    .then(function(data){historyLoaded=true;renderHistory(data);})
    .catch(function(err){body.innerHTML='<div class="h-card">加载失败：'+esc(err&&err.message?err.message:err)+'</div>';});
 }
-$('tab-history') && ($('tab-history').onclick=function(){show('history');});
-show(view);
+$('tab-history') && ($('tab-history').onclick=function(){show('history',true);});
+show(view,false);
 </script>
 </body></html>`;
 }
