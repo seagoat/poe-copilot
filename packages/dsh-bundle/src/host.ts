@@ -547,6 +547,7 @@ ol{margin:6px 0 0 18px;padding:0}
 <script>
 var $=function(id){return document.getElementById(id);};
 function setState(text,cls){var el=$('state');el.textContent=text;el.className=cls||'';}
+function esc(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function refresh(){setState('检测中…','muted');$('meta').textContent='';fetch('/poe/api/session',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
   $('path').textContent=j.sessionFile||'?';
   // Trust the server-side expired flag (it compares the 401 time against the cookie

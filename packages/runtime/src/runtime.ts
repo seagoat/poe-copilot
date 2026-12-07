@@ -200,9 +200,15 @@ export class CopilotRuntime {
     noStash?: boolean;
     goalId?: string;
     characterName?: string;
+    accountName?: string;
   }): RefreshJobRecord {
     const game: GameId = params.game ?? 'poe1';
     const noStash = Boolean(params.noStash);
+    // Switching account/character is a config change, and a fetch with another
+    // account's cookie dies with 401 — so persist the target BEFORE fetching.
+    if (game === 'poe1' && params.accountName) {
+      this.updatePipelineAccount({ accountName: params.accountName, characterName: params.characterName ?? null });
+    }
     const jobId = `ref-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const record: RefreshJobRecord = {
       jobId,

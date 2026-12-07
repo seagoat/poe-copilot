@@ -1182,12 +1182,25 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     },
     async (args) => {
       try {
-        const state = await runtime.buildDashboardState({
-          game: args.game,
-          goalId: args.goalId,
-          snapshot: args.snapshot,
-          includeUpstreamHealth: true
-        });
+        let state: Awaited<ReturnType<typeof runtime.buildDashboardState>>;
+        try {
+          state = await runtime.buildDashboardState({
+            game: args.game,
+            goalId: args.goalId,
+            snapshot: args.snapshot,
+            includeUpstreamHealth: true
+          });
+        } catch (error) {
+          // A snapshot remembered by the UI can disappear (failed fetch, cleanup).
+          // Falling back to the latest snapshot beats an UPSTREAM_ERROR dead end.
+          const message = error instanceof Error ? error.message : String(error);
+          if (!args.snapshot || !/unknown snapshot/i.test(message)) throw error;
+          state = await runtime.buildDashboardState({
+            game: args.game,
+            goalId: args.goalId,
+            includeUpstreamHealth: true
+          });
+        }
         return okResult('ok', state as unknown as Record<string, unknown>);
       } catch (error) {
         return errResult(error);
@@ -1415,6 +1428,10 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         game: gameEnum,
         noStash: z.boolean().optional(),
         goalId: z.string().optional(),
+        accountName: z
+          .string()
+          .optional()
+          .describe('PoE1：抓取前把流水线账号切到这个账号（cookie 必须是该账号的，否则 401）'),
         characterName: z
           .string()
           .optional()

@@ -282,6 +282,21 @@ export function AppView() {
   const handleSelectCharacter = useCallback(
     async (snapshotId: string) => {
       if (!state || !snapshotId || snapshotId === state.snapshot.snapshotId) return;
+      // The pipeline target (account + character) is config, not the cookie: align it
+      // with whichever character the user just picked, otherwise the next fetch uses
+      // the old account and dies with 401.
+      const target = state.availableCharacters?.find((c) => c.latestSnapshotId === snapshotId);
+      if (target?.accountName && target.accountName !== state.snapshot.accountName) {
+        try {
+          await callServer('switch_account', {
+            accountName: target.accountName,
+            characterName: target.name
+          });
+          showToast(`已切到账号 ${target.accountName} / 角色 ${target.name}`);
+        } catch (err) {
+          setErrorMsg(err instanceof Error ? err.message : String(err));
+        }
+      }
       savedSnapshotsByGameRef.current = {
         ...savedSnapshotsByGameRef.current,
         [state.game]: snapshotId
@@ -291,7 +306,7 @@ export function AppView() {
       });
       await loadState({ game: state.game, snapshot: snapshotId });
     },
-    [state, loadState]
+    [state, loadState, callServer, showToast]
   );
 
   const handleExportShareHtml = useCallback(async () => {
@@ -914,7 +929,7 @@ export function AppView() {
     }
   };
 
-  const handleCaptureFreshSnapshot = async (noStash = false, characterName?: string) => {
+  const handleCaptureFreshSnapshot = async (noStash = false, characterName?: string, accountName?: string) => {
     if (!state) return;
     const who = characterName ? `（${characterName}）` : '';
     const baseLabel =
@@ -935,7 +950,8 @@ export function AppView() {
         game: state.game,
         noStash,
         goalId: state.activeGoal.id,
-        ...(characterName ? { characterName } : {})
+        ...(characterName ? { characterName } : {}),
+        ...(accountName ? { accountName } : {})
       });
       const deadline = Date.now() + 200_000;
       while (Date.now() < deadline) {
@@ -1287,8 +1303,18 @@ export function AppView() {
             <button
               className="btn btn-xs btn-primary"
               disabled={Boolean(busyLabel)}
-              onClick={() => handleCaptureFreshSnapshot(false)}
-              title={state.game === 'poe1' ? '异步抓取 PoE1 完整快照（含角色 + 全仓库页，约 40-90 秒）' : '抓取 WeGame 最新 PoE2 快照'}
+              onClick={() =>
+                void handleCaptureFreshSnapshot(
+                  false,
+                  snapshot.character.name,
+                  state.snapshot.accountName ?? undefined
+                )
+              }
+              title={
+                state.game === 'poe1'
+                  ? '异步抓取当前角色的完整快照（先把流水线账号/角色切到面板里这个角色，约 40-90 秒）'
+                  : '抓取 WeGame 最新 PoE2 快照'
+              }
             >
               抓新快照
             </button>
@@ -1296,7 +1322,13 @@ export function AppView() {
               <button
                 className="btn btn-xs"
                 disabled={Boolean(busyLabel)}
-                onClick={() => handleCaptureFreshSnapshot(true)}
+                onClick={() =>
+                  void handleCaptureFreshSnapshot(
+                    true,
+                    snapshot.character.name,
+                    state.snapshot.accountName ?? undefined
+                  )
+                }
                 title="快速抓拍（仅角色与背包，跳过仓库页）"
               >
                 仅抓角色
@@ -1572,7 +1604,7 @@ export function AppView() {
                         key={c.name}
                         className="btn btn-xs"
                         disabled={Boolean(busyLabel)}
-                        onClick={() => void handleCaptureFreshSnapshot(false, c.name)}
+                        onClick={() => void handleCaptureFreshSnapshot(false, c.name, c.accountName ?? undefined)}
                       >
                         抓快照：{c.name}
                         {c.level ? ` Lv${c.level}` : ''}
