@@ -19,7 +19,18 @@ const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z
 const HOME = process.env.POE_COPILOT_HOME || path.join(os.homedir(), '.poe-copilot');
 const REPOS_DIR = path.join(HOME, 'repos');
 const CONFIG_FILE = path.join(HOME, 'config.json');
-const PINS_FILE = path.join(HERE, 'repos.json');
+// Next to the script when run from an installed bundle; in the repo checkout the
+// pins live in the release directory produced by scripts/release-dsh-bundle.mjs.
+const PINS_FILE = [
+  path.join(HERE, 'repos.json'),
+  path.join(HERE, '..', 'release', 'dsh-bundle', 'repos.json')
+].find((candidate) => {
+  try {
+    return fs.existsSync(candidate);
+  } catch {
+    return false;
+  }
+});
 const FORCE = process.argv.includes('--force');
 const GH = 'https://codeload.github.com/seagoat';
 

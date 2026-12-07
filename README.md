@@ -19,11 +19,14 @@ git clone https://github.com/seagoat/poe-copilot.git
 cd poe-copilot
 pnpm install
 pnpm build
-node scripts/setup.mjs      # 克隆 4 个 MCP + PoE1 管线，写 ~/.poe-copilot/config.json，跑 doctor
+node scripts/bootstrap-repos.mjs   # 下载 5 个预编译 MCP/管线（约 10 秒，无需编译）
+node scripts/doctor.mjs
 ```
 
-`setup.mjs` 会把路径统一写进 `~/.poe-copilot/config.json`
-（`POE_COPILOT_HOME` 可改；所有组件都从这里解析，环境变量优先）。
+`bootstrap-repos.mjs` 把 commit 钉死的**预编译产物**下载到 `~/.poe-copilot/repos`
+（每个 MCP 仓库的 `release/` 都是单文件 bundle，不含依赖、不需要构建），并把路径写进
+`~/.poe-copilot/config.json`。所有组件都从该配置解析路径，环境变量优先：
+`POE_COPILOT_HOME` / `POE1CN_ROOT` / `POB_DIR` / `POB2_DIR`。
 
 第一次使用还差两件事：
 
@@ -56,7 +59,7 @@ node scripts/setup.mjs      # 克隆 4 个 MCP + PoE1 管线，写 ~/.poe-copilo
 - `release/dsh-bundle/`：无依赖的发布产物（市场索引安装用）。
 - `scripts/setup.mjs` / `doctor.mjs` / `release-dsh-bundle.mjs` / `gen-market-index.mjs` / `install-antigravity-plugin.mjs`。
 
-上游 MCP 服务器（各自独立仓库，由 `setup.mjs` 克隆）：
+上游 MCP 服务器（各自独立仓库，由 `bootstrap-repos.mjs` 下载预编译发布包）：
 
 - [poe-character-mcp](https://github.com/seagoat/poe-character-mcp)：角色 / 仓库 / 历史 / warehouse SQL（PoE1 + PoE2）
 - [poe-trade-mcp](https://github.com/seagoat/poe-trade-mcp)：国服市集搜索、个人摊位、物品估价
