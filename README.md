@@ -1,61 +1,85 @@
-# PoE Build Copilot (`poe-copilot`)
+# PoE Build Copilot（`poe-copilot`）
 
-PoE1 + PoE2 通用角色构筑优化闭环：游戏无关诊断内核 + 传输无关 runtime + 每 harness 一套 UI 层。
+流放之路（国服腾讯 + PoE2 WeGame）的构筑副驾：**游戏无关的诊断内核 + 传输无关的 runtime + 每个宿主一套 UI**。
+同一套数据与工具，跑在 DSH 侧边栏、Antigravity 插件和独立网页里。
 
-## 快速安装（别人怎么用）
+- 本地快照：角色 / 装备 / 背包 / 全部仓库页 / 天赋树 / 宝石
+- 硬规则诊断：抗性缺口、宝石、药剂、装备槽位、大件路线
+- 真实 PoB 实算：ΔDPS / ΔEHP / 物理一击线 / 四抗（PoB1 + PoB2）
+- 仓库 1:1 可视化（仓库 / 背包 / 纸娃娃）与物品估价、标注、市集在售
+- 历史曲线：身家（D/C）、天赋点、宝石数、DPS/EHP、抗性，按快照累积
+- 待办与决策记录：诊断缺口自动生成待办，聊天建议落库可追溯
 
-前置：Windows + **Node ≥ 22** + **pnpm** + **git**（PowerShell 5.1 自带即可）。
+## 快速安装
+
+前置：**Windows**（PoE1 管线是 PowerShell）、**Node ≥ 22**、**pnpm**、**git**。
 
 ```powershell
 git clone https://github.com/seagoat/poe-copilot.git
 cd poe-copilot
 pnpm install
 pnpm build
-node scripts/setup.mjs   # 克隆 4 个 MCP + PoE1 管线到 ~/.poe-copilot/repos，写配置，跑 doctor
+node scripts/setup.mjs      # 克隆 4 个 MCP + PoE1 管线，写 ~/.poe-copilot/config.json，跑 doctor
 ```
 
-第一次使用只差两件事：
+`setup.mjs` 会把路径统一写进 `~/.poe-copilot/config.json`
+（`POE_COPILOT_HOME` 可改；所有组件都从这里解析，环境变量优先）。
 
-1. **登录态**：浏览器登录 <https://poe.game.qq.com>，F12 → Cookies 复制 `POESESSID`，粘到面板「更新登录态」页（只写本机 `session.txt`）。之后运行 `node scripts/doctor.mjs` 检查。
-2. **PoB（可选，实算需要）**：装 PoeCharm 便携版，或在 `~/.poe-copilot/config.json` 里设 `pobDir`。
+第一次使用还差两件事：
 
-然后按宿主二选一：
+1. **登录态（必需）**：浏览器登录 <https://poe.game.qq.com>，F12 → Cookies 复制 `POESESSID`，
+   粘贴到面板「更新登录态」页（只写本机 `session.txt`，不进对话、不上传）。之后可跑
+   `node scripts/doctor.mjs` 检查。
+2. **PoB（可选，实算需要）**：装 PoeCharm 便携版，或在 `~/.poe-copilot/config.json` 里设置 `pobDir`
+   指向 `Path of Building` 安装目录。
 
-- **DSH**：Plugins → Install from local directory → 选 `packages/dsh-bundle`（或 Settings 里加市场索引
-  `https://raw.githubusercontent.com/seagoat/poe-copilot/main/market/index.json`）。
-- **Antigravity**：`node scripts/install-antigravity-plugin.mjs --install`，或 `/plugin` → Install from local directory → 选 `plugin/`。
-- **独立网页**：`pnpm start:standalone` → <http://127.0.0.1:4719/>。
+然后按宿主安装：
 
-> 需要网络能访问 `poe.game.qq.com`（国服）。历史快照只能从安装后开始积累，脚本无法重建你过去的数据。
-PoE1 + PoE2 閫氱敤瑙掕壊鏋勭瓚浼樺寲闂幆锛氭父鎴忔棤鍏宠瘖鏂唴鏍?+ 浼犺緭鏃犲叧 runtime + 姣?harness 涓€濂?UI 灞傘€?
-## 鏋舵瀯姒傝
+| 宿主 | 安装方式 |
+|---|---|
+| **DSH** | Plugins → Install from local directory → 选 `packages/dsh-bundle`；或在 Settings 添加插件市场索引 `https://raw.githubusercontent.com/seagoat/poe-copilot/main/market/index.json`（Discover 里一键安装 `poe-copilot-dsh`） |
+| **Antigravity** | `node scripts/install-antigravity-plugin.mjs --install`，或 `/plugin` → Install from local directory → 选 `plugin/` |
+| **独立网页** | `pnpm start:standalone` → <http://127.0.0.1:4719/> |
 
-- `packages/core`锛氭父鎴忔棤鍏虫ā鍨嬶紙`CharacterSnapshot` / `BuildGoalSpec` / `DiagnosticReport` / `TodoItem` / `TradeSearchResult` / `AppraisalResult`锛夈€丄DR-04 鍙岃鍏煎灞傦紙`structuredContent ?? JSON.parse(content[0].text)`锛夈€佺‖瑙勫垯璇婃柇寮曟搸涓庡揩鐓х粦瀹?TODO 鎸佷箙鍖栥€?- `packages/runtime`锛?*浼犺緭鏃犲叧**鐨勭紪鎺掓牳蹇?鈥斺€?`CopilotRuntime`锛堜笂娓?MCP hub銆佸揩鐓?鐩爣/寰呭姙/浼颁环缂撳瓨銆乨ashboard 缁勮锛? **鍞竴涓€浠藉伐鍏疯〃** `defineCopilotTools(registrar, runtime)`銆備换浣曞涓诲疄鐜?`ToolRegistrar` 灏辨嬁鍒板叏閮?54 涓伐鍏凤紱鏈寘涓嶈璇?MCP 浼犺緭锛屼篃涓嶈璇嗕换浣?UI銆?  - 涓婃父 hub 鎳掕繛鎺ヤ笁濂?stdio MCP锛歚poe-character-mcp`锛圥oE1 + PoE2 WeGame锛夈€乣poe-trade-mcp`锛堝浗鏈嶇綉椤靛競闆嗭級銆乣poe-appraisal-mcp`锛堜及浠凤紝涓?trade **鍏变韩鍚屼竴鎶婂崟椋炰覆琛岄檺娴侀攣**锛屼弗瀹堝浗鏈?`3 req/5s`锛夛紝鍙︽帴 `pob-calc-mcp`锛堢湡瀹?螖DPS/螖EHP锛変笌 `poe-ninja-mcp`銆?- `packages/server`锛?*MCP (stdio) 浼犺緭澹?* 鈥斺€?鎶?runtime 鐨勫伐鍏疯〃鎺ュ埌 `McpServer`锛屽苟鍙戝竷 MCP App 璧勬簮锛坄ui://poe-copilot/app.html`锛夈€?- `packages/ui`锛歊eact + Vite + `@modelcontextprotocol/ext-apps` 鍗曟枃浠?MCP App锛坄aux_pane` 渚ц竟鏍忓疄鏃惰仈鍔?+ `global` 鍏ㄥ睆锛夈€傚涓昏€﹀悎鏀舵暃鍦?`CopilotTransport`锛欰ntigravity 璧?ext-apps锛孌SH 璧?HTTP銆?- `goals/`锛氭牱鏉?`build-goal.yaml`锛圥oE1 S31 `s31-sigua.yaml` 涓?PoE2 `poe2-huangguabu.yaml`锛夈€?- `plugin/`锛欰ntigravity 鎻掍欢鍖咃紙`plugin.json` / `mcp_config.json` / `assets/logo.svg` / `skills/` / `rules/`锛夈€?
-## 甯哥敤鍛戒护锛圵indows PowerShell锛?
+> 网络必须能访问 `poe.game.qq.com`。历史快照只能从安装后开始累积，脚本无法重建过去的数据。
+
+## 架构概览
+
+- `packages/core`：游戏无关模型（`CharacterSnapshot` / `BuildGoalSpec` / `DiagnosticReport` / `TodoItem` / `TradeSearchResult` / `AppraisalResult`）、双读兼容层（`structuredContent ?? JSON.parse(content[0].text)`）、硬规则诊断、快照绑定的 TODO 持久化。
+- `packages/runtime`：**传输无关**的编排核心 —— `CopilotRuntime`（上游 MCP hub、快照、目标、待办、估值缓存、dashboard 组装）、唯一工具表 `defineCopilotTools(registrar, runtime)`、共享 home 配置解析（`home.ts`）。
+- `packages/server`：MCP（stdio）传输壳 —— 把 runtime 工具表接到 `McpServer`，并暴露 MCP App 资源 `ui://poe-copilot/app.html`（Antigravity 用这个）。
+- `packages/ui`：React + Vite + `@modelcontextprotocol/ext-apps` 单文件 MCP App；宿主差异收敛在 `CopilotTransport`（Antigravity = ext-apps，DSH = HTTP，standalone = 本地 HTTP）。
+- `packages/dsh-bundle`：DSH 原生侧边栏插件（一个 tab + `/poe/api/*` 路由 + 11 个原生 agent 工具）。
+- `packages/standalone`：独立 HTTP 宿主，自带外壳页面（面板 / 对话 / 历史三个路由）与可选的 LLM 对话回路。
+- `goals/`：`build-goal.yaml` 模板（PoE1 S31 与 PoE2）。
+- `plugin/`：Antigravity 插件目录（`plugin.json` / `mcp_config.json` / `skills/` / `rules/` / `assets/`）。
+- `release/dsh-bundle/`：无依赖的发布产物（市场索引安装用）。
+- `scripts/setup.mjs` / `doctor.mjs` / `release-dsh-bundle.mjs` / `gen-market-index.mjs` / `install-antigravity-plugin.mjs`。
+
+上游 MCP 服务器（各自独立仓库，由 `setup.mjs` 克隆）：
+
+- [poe-character-mcp](https://github.com/seagoat/poe-character-mcp)：角色 / 仓库 / 历史 / warehouse SQL（PoE1 + PoE2）
+- [poe-trade-mcp](https://github.com/seagoat/poe-trade-mcp)：国服市集搜索、个人摊位、物品估价
+- [pob-calc-mcp](https://github.com/seagoat/pob-calc-mcp)：无头 PoB1 / PoB2 实算（常驻 LuaJIT worker）
+- [poe-ninja-mcp](https://github.com/seagoat/poe-ninja-mcp)：poe.ninja 元数据与参考系
+- [poe1cn-pipeline](https://github.com/seagoat/poe1cn-pipeline)：PoE1 国服数据管线（PowerShell：登录态 → 抓取 → 快照 → 报告 → PoB 导出 → warehouse）
+
+## 常用命令
+
 ```powershell
-# 1. 鏋勫缓骞惰繍琛屽崟鍏冩祴璇?.\scripts\build.ps1
-
-# 2. 瀹炴満鍐掔儫锛堥獙璇?PoE1 + PoE2 璇诲彇銆佺‖瑙勫垯璇婃柇涓庝笂娓镐笁 MCP 杩為€氭€э級
-.\scripts\selftest.ps1
-
-# 3. 瀹夎/鍚屾 Antigravity 鏈湴鎻掍欢鍒?~/.gemini/config/plugins/poe-copilot
-.\scripts\install-plugin.ps1
-
-# 4. 鏋勫缓 DSH bundle锛坔ost 鍗婅竟鎵撳寘鎴愬崟鏂囦欢 lib/host.js锛?pnpm build:dsh
-#    瀹夎杩?DSH profile锛堜竴娆℃€э紱涔嬪悗鏀逛唬鐮佸彧闇€閲嶅缓 + 鍒锋柊椤甸潰锛夛細
-#    plugin_manager install_bundle锛宼arget = E:\worksrc\poe-copilot\packages\dsh-bundle
+pnpm build          # core / runtime / ui / server / dsh-bundle / standalone
+pnpm test           # core + runtime 单元测试
+pnpm typecheck      # 全仓类型检查
+pnpm start:standalone   # 已构建后直接起独立网页 http://127.0.0.1:4719/
+node scripts/doctor.mjs # 体检：配置 / MCP 入口 / 管线 / 登录态 / 数据 / PoB / UI
 ```
 
-Unix / macOS 绛変环鑴氭湰锛歚./scripts/build.sh`銆乣./scripts/selftest.sh`銆乣./scripts/install-plugin.sh`銆?
-## 涓や釜 harness
+## 数据与隐私
 
-| | Antigravity | DSH |
-| --- | --- | --- |
-| 鍏ュ彛 | `plugin/mcp_config.json` 鈫?`packages/server/dist/index.js`锛坰tdio MCP锛?| `packages/dsh-bundle`锛圚ost 璺敱 + 鍘熺敓渚ц竟鏍?tab锛?|
-| UI | MCP App锛坄ui://` + `aux_pane`锛宔xt-apps postMessage锛?| 鍙充晶鏍?tab锛宨frame `GET /poe/app` |
-| 宸ュ叿鎵ц | MCP `callServerTool` | `POST /poe/api/call` |
-| 鍏变韩 | `packages/runtime` 鐨?`defineCopilotTools`锛堝敮涓€宸ュ叿琛級涓?`.data` | 鍚屽乏 |
+- `POESESSID` 只写本机 `session.txt`，不经过对话、不进日志、不进任何工具参数。
+- 快照、warehouse、报告、PoB 导出都在本地 `~/.poe-copilot`（或你指定的 `pipelineRoot/data`），不随仓库分发。
+- 本仓库只包含代码；`.gitignore` 排除 `session.txt`、`data/`、`*.db`、构建产物与本机配置。
 
-缁嗚妭瑙?`packages/dsh-bundle/docs/DETAIL.md`銆?
-## 闃舵鐘舵€?
-- **Phase 1**锛氶鏋?+ 纭鍒欒瘖鏂?+ 渚ц竟鏍?MCP App + PoE1/PoE2 璇讳晶鍐掔儫 + `poe_appraisal` 鍏变韩涓茶閿佹帴鍏ャ€?- **Phase 2**锛氱嫭绔嬩粨 `E:\worksrc\pob-calc-mcp`锛堝父椹?LuaJIT Worker 姹狅級鎺ュ叆绮剧‘ `螖DPS / 螖EHP / 螖MaxHit`銆?- **Phase 3锛堣繘琛屼腑锛?*锛歳untime / MCP 浼犺緭 / UI 瀹夸富瑙ｈ€?鈥斺€?Antigravity 涓?DSH 鍏辩敤涓€浠藉伐鍏疯〃涓庝竴浠借鍥炬簮鐮併€?
+## 许可
+
+MIT
