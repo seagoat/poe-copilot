@@ -21,11 +21,11 @@
     "goals"
   ],
   "dependencies": {
-    "poe-character-mcp": "git+https://github.com/seagoat/poe-character-mcp.git#c516c4f99e8935957da81188dd726cf3b58c6b4e",
-    "poe-trade-mcp": "git+https://github.com/seagoat/poe-trade-mcp.git#4956c2914c1a048f80431c012a147a32a99f1d01",
-    "pob-calc-mcp": "git+https://github.com/seagoat/pob-calc-mcp.git#eb1ff7b31149e8a49d36ebed360977e1996cedbb",
-    "poe-ninja-mcp": "git+https://github.com/seagoat/poe-ninja-mcp.git#8fbe2ad667b19ad170b0614f743dac6575019a8d",
-    "poe1cn-pipeline": "git+https://github.com/seagoat/poe1cn-pipeline.git#5266b141147415ed3fd794bbf2cd481731c73e89"
+    "poe-character-mcp": "https://github.com/seagoat/poe-character-mcp/archive/c516c4f99e8935957da81188dd726cf3b58c6b4e.tar.gz",
+    "poe-trade-mcp": "https://github.com/seagoat/poe-trade-mcp/archive/4956c2914c1a048f80431c012a147a32a99f1d01.tar.gz",
+    "pob-calc-mcp": "https://github.com/seagoat/pob-calc-mcp/archive/eb1ff7b31149e8a49d36ebed360977e1996cedbb.tar.gz",
+    "poe-ninja-mcp": "https://github.com/seagoat/poe-ninja-mcp/archive/8fbe2ad667b19ad170b0614f743dac6575019a8d.tar.gz",
+    "poe1cn-pipeline": "https://github.com/seagoat/poe1cn-pipeline/archive/5266b141147415ed3fd794bbf2cd481731c73e89.tar.gz"
   },
   "dsh": {
     "bundle": {

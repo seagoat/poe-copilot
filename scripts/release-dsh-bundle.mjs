@@ -18,10 +18,10 @@ const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.re
 const SRC = path.join(REPO_ROOT, 'packages/dsh-bundle');
 const OUT = path.join(REPO_ROOT, 'release/dsh-bundle');
 
-// Upstream MCP servers are installed as git-ref dependencies, so a bundle install
-// pulls them automatically (prebuilt, dependency-free releases — see each repo's
-// scripts/release.mjs). Pins come from the local checkouts when present, otherwise
-// the branch tip is used (less reproducible, but still installable).
+// Upstream MCP servers are installed as commit-pinned tarball dependencies, so a
+// bundle install pulls them automatically (prebuilt, dependency-free releases —
+// see each repo's scripts/release.mjs). Tarballs, not git+https: pnpm's
+// `blockExoticSubdeps` rejects git dependencies nested under another package.
 const GH = 'https://github.com/seagoat';
 const MCP_REPOS = [
   'poe-character-mcp',
@@ -63,7 +63,12 @@ function commitFor(name) {
 }
 
 const dependencies = {};
-for (const name of MCP_REPOS) dependencies[name] = `git+${GH}/${name}.git#${commitFor(name)}`;
+for (const name of MCP_REPOS) {
+  const pin = commitFor(name);
+  dependencies[name] = pin === 'main'
+    ? `https://github.com/seagoat/${name}/archive/refs/heads/main.tar.gz`
+    : `https://github.com/seagoat/${name}/archive/${pin}.tar.gz`;
+}
 
 // 1. Always build first: lib/host.js, ui/index.html and goals/ must be current.
 run('node scripts/build.mjs', SRC);
