@@ -15,14 +15,17 @@
 
 ## 仓库清单
 
-| 目录 | 建议仓库名 | 内容 | 可发布形态 |
+| 目录 | 仓库 | 内容 | 可发布形态 |
 |---|---|---|---|
-| `E:\worksrc\poe-copilot` | `poe-copilot` | core / runtime / ui / MCP App server / DSH bundle / standalone | 源码 + 本地目录安装 |
-| `E:\worksrc\...\poe-character-mcp` | `poe-character-mcp` | 角色/仓库/历史 MCP（PoE1+PoE2） | 源码 + `node src/index.mjs` |
-| `E:\worksrc\poe-trade-mcp` | `poe-trade-mcp` | 交易/估价 MCP | 源码 + bin |
-| `E:\worksrc\pob-calc-mcp` | `pob-calc-mcp` | PoB1/PoB2 headless 实算 MCP | 源码 + bin |
-| `E:\worksrc\poe-ninja-mcp` | `poe-ninja-mcp` | poe.ninja 元数据/参考系 MCP | 源码 + bin |
-| `E:\worksrc\PathOfBuildingCommunity\_bdanalysis\poe1_cn` | 待定 | PowerShell 数据管线（脚本 ~2MB + 缓存数据 153MB） | 只发脚本，`data/` 忽略 |
+| `E:\worksrc\poe-copilot` | [seagoat/poe-copilot](https://github.com/seagoat/poe-copilot) | core / runtime / ui / MCP App server / DSH bundle / standalone | 源码 + 本地目录安装 |
+| `E:\worksrc\...\poe-character-mcp` | [seagoat/poe-character-mcp](https://github.com/seagoat/poe-character-mcp) | 角色/仓库/历史 MCP（PoE1+PoE2） | 源码 + `node src/index.mjs` |
+| `E:\worksrc\poe-trade-mcp` | [seagoat/poe-trade-mcp](https://github.com/seagoat/poe-trade-mcp) | 交易/估价 MCP | 源码 + bin |
+| `E:\worksrc\pob-calc-mcp` | [seagoat/pob-calc-mcp](https://github.com/seagoat/pob-calc-mcp) | PoB1/PoB2 headless 实算 MCP | 源码 + bin |
+| `E:\worksrc\poe-ninja-mcp` | [seagoat/poe-ninja-mcp](https://github.com/seagoat/poe-ninja-mcp) | poe.ninja 元数据/参考系 MCP | 源码 + bin |
+| `E:\worksrc\...\poe1_cn` | [seagoat/poe1cn-pipeline](https://github.com/seagoat/poe1cn-pipeline) | PowerShell 数据管线（脚本 ~2MB；`data/` 153MB 忽略） | 只发脚本，`data/` 全 ignore |
+
+已推送（2026-12-07）：6 个仓库均为 public，分支 `main`。
+
 
 ## 绝不应进入任何包的本地状态
 
@@ -103,8 +106,24 @@ Antigravity 插件是一个目录：`plugin.json`（必填 name/description）+ 
 > 需要的「账号」是**腾讯国服游戏账号的登录 cookie**，不是 GitHub/npm/LLM 账号；需要的「网络」是能访问 `poe.game.qq.com`（国服）以及可选的 `poecdn`/`poe.ninja`/WeGame。海外网络可能因地区限制无法登录国服。
 
 
-## 待你提供 / 确认
+### 管线由谁调用
 
-1. GitHub 用户名（决定仓库 URL 与 README 占位）
-2. 推送授权方式：装 `gh` 并 `gh auth login`，或给一个 PAT（`ghp_…`，只授予 repo 权限）
-3. 是否要 CI（GitHub Actions：build + typecheck + 打包产物）
+```
+DSH / Antigravity / standalone 面板
+   → poe-copilot runtime（upstream MCP hub）
+      → poe-character-mcp（stdio MCP）
+         → spawn powershell PoE1CN.ps1 <verb>   （cwd = pipelineRoot）
+            verb: fetch | report | pob | import | validate | sync-translate
+```
+
+- **主要程序化消费者**：`poe-character-mcp/src/ps.mjs`（`runPipeline`）。
+- **人类消费者**：管线自带的 `.bat`（一键更新并打开报告 / 打开工具 / 生成并打开 PoB 构建）。
+- 结论：**独立仓库**（已建 `seagoat/poe1cn-pipeline`），character-mcp 通过 `pipelineRoot`/`POE1CN_ROOT` 指向它；`doctor` 脚本负责检查并在缺失时提示 `git clone`。
+  - 不并入 character-mcp 的理由：管线本身可独立使用（bat/GUI）、有自己的测试与文档；并入会让 MCP 包背上 153MB 数据与 14MB 测试夹具。
+
+### DSH 的「tag」要求
+
+DSH 没有官方市场管理插件，但支持**自定义 plugin market index**（Settings → 插件市场索引 URL）。index 里 Git 来源的版本必须用 **commit-pinned** 安装目标：
+`git+https://github.com/seagoat/poe-copilot#<commit-sha>`（或语义化版本），这样安装可复现。
+计划：在 `poe-copilot` 仓库生成 `market/index.json`（用 `@deepseek-ai/dsh-plugin-market-index` 校验），用户把 raw URL 加进 DSH 索引即可在 Discover 里安装。
+
