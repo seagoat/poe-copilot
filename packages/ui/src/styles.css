@@ -96,6 +96,30 @@ body,
   color: var(--info);
 }
 
+.char-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.char-select {
+  background: var(--bg-2);
+  color: var(--fg-1);
+  border: 1px solid var(--border-2);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  max-width: 340px;
+  cursor: pointer;
+}
+
+.char-select:focus {
+  outline: none;
+  border-color: var(--info);
+}
+
 .char-title {
   font-weight: 700;
   font-size: 14px;
@@ -183,6 +207,20 @@ body,
   flex-direction: column;
   gap: 12px;
 }
+
+/* 登录态指示点（角色页） */
+.session-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+  background: #7f8a99;
+}
+.session-dot.ok { background: #3fb950; }
+.session-dot.warn { background: #d29922; }
+.session-dot.bad { background: #f85149; }
 
 /* 装备与布局：左侧常驻 1:1 布局，右侧是列表/估价/路线，点选互相联动 */
 .gear-split {

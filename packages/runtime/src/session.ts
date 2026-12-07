@@ -1,0 +1,140 @@
+// Local POESESSID session state, shared by every host (DSH / standalone / Antigravity).
+//
+// The cookie itself is never returned: only presence, mtime and the last 401 marker
+// are exposed. The write helper exists so a host page can persist a pasted cookie
+// without it ever passing through a conversation or a tool argument.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export interface SessionStatus {
+  ok: boolean;
+  present: boolean;
+  savedAt: string | null;
+  bytes: number;
+  pipelineRoot: string | null;
+  sessionFile: string | null;
+  loginUrl: string;
+  expired: boolean;
+  lastFailure: { snapshotId?: string; at?: string | null; error?: string | null } | null;
+  hint: string;
+}
+
+function resolvePipelineRoot(cfg: { pipelineRoot?: string; repoRoot?: string }): string | null {
+  if (cfg.pipelineRoot) return cfg.pipelineRoot;
+  if (process.env.POE_PIPELINE_ROOT) return process.env.POE_PIPELINE_ROOT;
+  if (cfg.repoRoot) {
+    const sibling = path.resolve(cfg.repoRoot, '..', 'PathOfBuildingCommunity', '_bdanalysis', 'poe1_cn');
+    if (fs.existsSync(sibling)) return sibling;
+  }
+  return null;
+}
+
+function resolveSessionFile(pipelineRoot: string): string {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(pipelineRoot, 'config.json'), 'utf8')) as {
+      sessionFile?: unknown;
+    };
+    if (typeof raw.sessionFile === 'string' && raw.sessionFile) {
+      return path.join(pipelineRoot, raw.sessionFile);
+    }
+  } catch {
+    // fall through to the conventional name
+  }
+  return path.join(pipelineRoot, 'session.txt');
+}
+
+export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: string }): SessionStatus {
+  const pipelineRoot = resolvePipelineRoot(cfg);
+  const loginUrl = 'https://poe.game.qq.com/';
+  if (!pipelineRoot) {
+    return {
+      ok: false,
+      present: false,
+      savedAt: null,
+      bytes: 0,
+      pipelineRoot: null,
+      sessionFile: null,
+      loginUrl,
+      expired: false,
+      lastFailure: null,
+      hint: '未配置 pipelineRoot（PoE1 流水线目录），无法读取 session.txt'
+    };
+  }
+  const file = resolveSessionFile(pipelineRoot);
+  let text = '';
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    text = '';
+  }
+  let savedAt: string | null = null;
+  try {
+    savedAt = fs.statSync(file).mtime.toISOString();
+  } catch {
+    savedAt = null;
+  }
+
+  // Newest failed snapshot carries the last 401 (if that is why it failed).
+  let lastFailure: SessionStatus['lastFailure'] = null;
+  try {
+    const dir = path.join(pipelineRoot, 'data', 'failed');
+    const files = fs.readdirSync(dir).filter((name) => name.endsWith('.json')).sort();
+    const newest = files[files.length - 1];
+    if (newest) {
+      const raw = JSON.parse(fs.readFileSync(path.join(dir, newest), 'utf8')) as Record<string, unknown>;
+      const errors = Array.isArray(raw.errors) ? raw.errors.map(String) : [];
+      lastFailure = {
+        snapshotId: typeof raw.snapshotId === 'string' ? raw.snapshotId : newest.replace(/\.json$/, ''),
+        at: typeof raw.startedAt === 'string' ? raw.startedAt : null,
+        error: errors[0] ?? (typeof raw.error === 'string' ? raw.error : null)
+      };
+    }
+  } catch {
+    lastFailure = null;
+  }
+
+  // Only a 401 recorded AFTER the cookie was last written counts: a stale failure
+  // must not keep the badge red once the user refreshed the cookie.
+  const failureAt = lastFailure?.at ? Date.parse(String(lastFailure.at)) : 0;
+  const savedMs = savedAt ? Date.parse(savedAt) : 0;
+  const present = /POESESSID\s*=/.test(text);
+  const expired = Boolean(lastFailure && /401/.test(String(lastFailure.error ?? '')) && failureAt > savedMs);
+
+  return {
+    ok: true,
+    present,
+    savedAt,
+    bytes: text.length,
+    pipelineRoot,
+    sessionFile: file,
+    loginUrl,
+    expired,
+    lastFailure,
+    hint: !present
+      ? '还没有 session.txt：在浏览器登录后更新登录态'
+      : expired
+        ? '登录态已过期（最近一次抓取返回 401），请更新 POESESSID'
+        : '登录态看起来正常'
+  };
+}
+
+const COOKIE_PATTERN = /POESESSID\s*=\s*([0-9a-fA-F]{32})/;
+
+/** Persist a pasted cookie; accepts a full cookie string or the bare 32-char value. */
+export function writeSessionCookie(
+  cfg: { pipelineRoot?: string; repoRoot?: string },
+  raw: string
+): { ok: boolean; savedAt?: string; sessionFile?: string; error?: string } {
+  const pipelineRoot = resolvePipelineRoot(cfg);
+  if (!pipelineRoot) return { ok: false, error: '未配置 pipelineRoot' };
+  const match = raw.match(COOKIE_PATTERN) ?? raw.match(/^\s*([0-9a-fA-F]{32})\s*$/);
+  if (!match) return { ok: false, error: '没找到 32 位 POESESSID（可整段粘贴 cookie）' };
+  const file = resolveSessionFile(pipelineRoot);
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}\n`, 'utf8');
+    return { ok: true, savedAt: fs.statSync(file).mtime.toISOString(), sessionFile: file };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}

@@ -10,6 +10,7 @@ import {
   normalizeTradeSearchResult,
   type AppraisalCandidate,
   type AppraisalResult,
+  type AvailableCharacterSummary,
   type BenchmarkDiffReport,
   type BenchmarkSummary,
   type BenchmarkTier,
@@ -191,6 +192,45 @@ export class UpstreamMcpHub {
     return extracted.data;
   }
 
+  async listCharacters(game: GameId): Promise<AvailableCharacterSummary[]> {
+    try {
+      const raw = await this.callRaw<Record<string, unknown>>(
+        this.character,
+        'characters_list',
+        { game },
+        15000
+      );
+      const list = Array.isArray(raw.characters) ? (raw.characters as Array<Record<string, unknown>>) : [];
+      const fallbackAccount = typeof raw.accountName === 'string' ? raw.accountName : null;
+      return list
+        .filter((c) => c && typeof c.name === 'string' && c.name.trim())
+        .map((c) => ({
+          name: String(c.name).trim(),
+          game,
+          level: typeof c.level === 'number' && Number.isFinite(c.level) ? c.level : null,
+          className:
+            typeof c.class === 'string'
+              ? c.class
+              : typeof c.className === 'string'
+                ? c.className
+                : null,
+          league: typeof c.league === 'string' ? c.league : null,
+          accountName: typeof c.accountName === 'string' ? c.accountName : fallbackAccount,
+          latestSnapshotId: typeof c.latestSnapshotId === 'string' ? c.latestSnapshotId : null,
+          hasSnapshot: Boolean(c.hasSnapshot && c.latestSnapshotId)
+        }))
+        .sort((a, b) => {
+          if (a.hasSnapshot !== b.hasSnapshot) return a.hasSnapshot ? -1 : 1;
+          const sa = a.latestSnapshotId ?? '';
+          const sb = b.latestSnapshotId ?? '';
+          if (sa !== sb) return sb.localeCompare(sa);
+          return a.name.localeCompare(b.name);
+        });
+    } catch {
+      return [];
+    }
+  }
+
   async getCharacterSnapshot(game: GameId, snapshot?: string): Promise<CharacterSnapshot> {
     const charArgs: Record<string, unknown> = { game, includeItems: true };
     if (snapshot) charArgs.snapshot = snapshot;
@@ -274,13 +314,17 @@ export class UpstreamMcpHub {
     const extraWarnings: string[] = [];
 
     // If the active snapshot was captured with -NoStash (0 stash tabs), fall back to the most recent
-    // snapshot that DOES contain stash tabs so the 1:1 stash grid never goes mysteriously blank!
-    if (rawTabs.length === 0 && !opts.snapshot) {
+    // SAME-ACCOUNT snapshot that DOES contain stash tabs so the 1:1 stash grid never goes mysteriously blank
+    // and never leaks another account's stash!
+    if (rawTabs.length === 0) {
       try {
+        const currentChar = await this.getCharacterSnapshot('poe1', opts.snapshot).catch(() => null);
+        const targetAccount = currentChar?.accountName ?? null;
+        const targetLeague = currentChar?.character?.league ?? null;
         const listResp = await this.callRaw<Record<string, unknown>>(
           this.character,
           'snapshots_list',
-          { game: 'poe1', limit: 15 },
+          { game: 'poe1', limit: 20 },
           15000
         );
         const snaps = Array.isArray(listResp.snapshots)
@@ -289,6 +333,10 @@ export class UpstreamMcpHub {
         const withStash = snaps.find((s) => {
           const id = typeof s.snapshotId === 'string' ? s.snapshotId : '';
           const counts = (s.counts && typeof s.counts === 'object' ? s.counts : {}) as Record<string, unknown>;
+          const snapAccount = typeof s.accountName === 'string' ? s.accountName : null;
+          const snapLeague = typeof s.league === 'string' ? s.league : null;
+          if (targetAccount && snapAccount !== targetAccount) return false;
+          if (targetLeague && snapLeague && snapLeague !== targetLeague) return false;
           return (
             id &&
             id !== primarySnapshotId &&

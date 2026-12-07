@@ -13,6 +13,7 @@ import {
   normalizeAppraisalResult,
   normalizeCharacterSnapshot,
   normalizeTradeSearchResult,
+  renderShareableReportHtml,
   selectGoalForCharacter,
   TodoStore,
   TreeScanStore,
@@ -450,4 +451,75 @@ test('TreeScanStore detects initial, cached, level_up, and tree_changed triggers
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('selectGoalForCharacter never binds another character goal to an unknown character', () => {
+  const goals = loadGoalsFromDir(GOALS_DIR);
+  const picked = selectGoalForCharacter(goals, 'poe1', '全新小号角色');
+  assert.equal(picked.id, 'poe1-default');
+  assert.equal(picked.characterName, '全新小号角色');
+});
+
+test('renderShareableReportHtml produces self-contained sanitized HTML', () => {
+  const goals = loadGoalsFromDir(GOALS_DIR);
+  const goal = selectGoalForCharacter(goals, 'poe1', '君不见风起云涌');
+  const snapshot = normalizeCharacterSnapshot(
+    {
+      game: 'poe1',
+      snapshotId: '20261207-133846',
+      accountName: 'PowerOWM#0380',
+      character: { name: '君不见风起云涌', level: 92, className: 'Hierophant', league: 'S31赛季' },
+      equipment: [
+        {
+          slot: 'BodyArmour',
+          itemKey: 'b1',
+          name: '祖灵之约',
+          typeLine: '蛛丝之袍',
+          rarity: 'Unique',
+          links: 6,
+          modsText: ['法术伤害提高 25%']
+        }
+      ],
+      gems: [{ slot: 'BodyArmour', name: '抗拒之裂风雷球', typeLine: '抗拒之裂风雷球', support: false, level: 20, quality: 20 }],
+      passives: { nodeCount: 122, treeJewelCount: 3 }
+    },
+    'poe1'
+  );
+  const report = diagnoseBuild(snapshot, goal);
+  const html = renderShareableReportHtml({
+    game: 'poe1',
+    context: {
+      game: 'poe1',
+      accountName: 'PowerOWM#0380',
+      characterName: '君不见风起云涌',
+      league: 'S31赛季',
+      snapshotId: '20261207-133846',
+      goalId: goal.id,
+      pobXmlPath: null,
+      acquisitionMode: 'poe1_session_or_bundle'
+    },
+    contextWarnings: [],
+    availableGoals: [],
+    activeGoal: goal,
+    snapshot,
+    report,
+    todos: [],
+    annotations: {},
+    upstream: {
+      characterMcp: { connected: true, poe1Latest: '20261207-133846', poe2Latest: null },
+      tradeMcp: {
+        connected: true,
+        poe1League: 'S31赛季',
+        poe2League: null,
+        sessionPresent: true,
+        rateLimit: { inFlight: false, queueLength: 0, minIntervalMs: 1800, nextAvailableAt: null, cooldownRemainingMs: 0, lastError: null }
+      },
+      appraisalMcp: { connected: true, poe1Only: true, snapshotId: null, league: null, itemCount: null }
+    }
+  });
+  assert.ok(html.startsWith('<!doctype html>'));
+  assert.ok(html.includes('君不见风起云涌'));
+  assert.ok(html.includes('祖灵之约'));
+  assert.ok(html.includes('抗拒之裂风雷球'));
+  assert.ok(!html.includes('POESESSID'));
 });

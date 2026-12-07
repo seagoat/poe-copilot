@@ -857,10 +857,22 @@ export interface ContextDriftWarning {
   actual?: string | null;
 }
 
+export interface AvailableCharacterSummary {
+  name: string;
+  game: GameId;
+  level: number | null;
+  className: string | null;
+  league: string | null;
+  accountName: string | null;
+  latestSnapshotId: string | null;
+  hasSnapshot: boolean;
+}
+
 export interface CopilotDashboardState {
   game: GameId;
   context: ActiveContext;
   contextWarnings: ContextDriftWarning[];
+  availableCharacters?: AvailableCharacterSummary[];
   availableGoals: Array<{ id: string; game: GameId; title: string; characterName: string }>;
   activeGoal: BuildGoalSpec;
   snapshot: CharacterSnapshot;

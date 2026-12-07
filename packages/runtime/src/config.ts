@@ -15,6 +15,8 @@ export interface ServerConfig {
   nodeExecutable: string;
   tradeMinIntervalMs: number;
   upstreamTimeoutMs: number;
+  /** PoE1 CN pipeline root (holds session.txt + config.json); optional. */
+  pipelineRoot?: string;
 }
 
 function parseArgValue(argv: string[], flag: string): string | null {

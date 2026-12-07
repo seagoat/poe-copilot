@@ -52,8 +52,22 @@ function extractStructured<T>(result: { structuredContent?: unknown; content?: A
   return { ok: false, errorText: '未收到结构化数据' };
 }
 
-function isDashboardState(val: unknown): val is CopilotDashboardState {
-  return Boolean(
+interface SessionStatusPayload {
+  present: boolean;
+  expired: boolean;
+  savedAt: string | null;
+  sessionFile: string | null;
+  pipelineRoot: string | null;
+  hint: string;
+  lastFailure: { snapshotId?: string; at?: string | null; error?: string | null } | null;
+}
+
+interface SessionCheckPayload {
+  status: SessionStatusPayload | null;
+  probe?: { ok?: boolean; message?: string } | null;
+}
+
+function isDashboardState(val: unknown): val is CopilotDashboardState {  return Boolean(
     val &&
       typeof val === 'object' &&
       'snapshot' in val &&
@@ -86,6 +100,9 @@ export function AppView() {
   const [gearListFilter, setGearListFilter] = useState<'all' | 'equipment' | 'inventory' | 'stash' | 'market'>('all');
   const [gearSearch, setGearSearch] = useState('');
   const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
+  const [sessionStatus, setSessionStatus] = useState<SessionStatusPayload | null>(null);
+  const [sessionProbe, setSessionProbe] = useState<{ ok: boolean; message: string } | null>(null);
+  const [sessionBusy, setSessionBusy] = useState(false);
   const [stashCandidates, setStashCandidates] = useState<AppraisalCandidate[]>([]);
   const [appraisals, setAppraisals] = useState<Record<string, AppraisalResult>>({});
   const [appraisingKey, setAppraisingKey] = useState<string | null>(null);
@@ -116,6 +133,9 @@ export function AppView() {
 
   // PoB export job flag (simulator & structured supplement UI live in PobWorkbench)
   const [pobExportBusy, setPobExportBusy] = useState(false);
+  // Persisted per-game character snapshot selection (for Character Switcher)
+  const savedSnapshotsByGameRef = useRef<Partial<Record<GameId, string>>>({});
+  const [exportShareBusy, setExportShareBusy] = useState(false);
 
   const canMessage = Boolean(caps?.message);
   const canUpdateContext = Boolean(caps?.updateModelContext);
@@ -212,6 +232,10 @@ export function AppView() {
           if (typeof restored === 'string' && TAB_KEYS.includes(restored as TabKey)) {
             setTab(restored as TabKey);
           }
+          const savedSnaps = saved?.ui?.activeSnapshotByGame;
+          if (savedSnaps && typeof savedSnaps === 'object') {
+            savedSnapshotsByGameRef.current = savedSnaps as Partial<Record<GameId, string>>;
+          }
         } catch {
           // UI state is a convenience; never block the panel on it.
         }
@@ -241,11 +265,64 @@ export function AppView() {
     if (!connected || state || !canCallServer) return;
     const timer = setTimeout(() => {
       if (!state) {
-        void loadState({ game: 'poe1' });
+        const savedSnap = savedSnapshotsByGameRef.current.poe1;
+        void loadState({ game: 'poe1', ...(savedSnap ? { snapshot: savedSnap } : {}) });
       }
     }, 600);
     return () => clearTimeout(timer);
   }, [connected, state, canCallServer, loadState]);
+
+  const handleSelectCharacter = useCallback(
+    async (snapshotId: string) => {
+      if (!state || !snapshotId || snapshotId === state.snapshot.snapshotId) return;
+      savedSnapshotsByGameRef.current = {
+        ...savedSnapshotsByGameRef.current,
+        [state.game]: snapshotId
+      };
+      void transportRef.current?.saveUiState?.({
+        activeSnapshotByGame: savedSnapshotsByGameRef.current
+      });
+      await loadState({ game: state.game, snapshot: snapshotId });
+    },
+    [state, loadState]
+  );
+
+  const handleExportShareHtml = useCallback(async () => {
+    if (!state) return;
+    setExportShareBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await callServer<{
+        path: string;
+        fileName: string;
+        bytes: number;
+        html: string;
+      }>('app_export_share_html', {
+        game: state.game,
+        goalId: state.activeGoal.id,
+        snapshot: state.snapshot.snapshotId
+      });
+      // Trigger browser file download when supported, and always show saved disk path
+      try {
+        const blob = new Blob([res.html], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = res.fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      } catch {
+        // sandboxed iframe may disallow anchor downloads; file is already saved on disk
+      }
+      showToast(`已导出分享页 (${(res.bytes / 1024).toFixed(1)}KB)：${res.path}`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExportShareBusy(false);
+    }
+  }, [state, callServer, showToast]);
 
   // Latest dashboard, readable from interval callbacks without re-arming them.
   const stateRef = useRef<CopilotDashboardState | null>(null);
@@ -253,14 +330,15 @@ export function AppView() {
     stateRef.current = state;
   }, [state]);
 
-  /** Reload the dashboard in place, keeping whatever sub-view the user is on. */
+  /** Reload the dashboard in place, keeping whatever character & sub-view the user is on. */
   const refreshInBackground = useCallback(async () => {
     const current = stateRef.current;
     if (!current) return;
     try {
       const next = await callServer<CopilotDashboardState>('app_load_state', {
         game: current.game,
-        goalId: current.activeGoal.id
+        goalId: current.activeGoal.id,
+        snapshot: current.snapshot.snapshotId
       });
       setState(next);
       setAnnotations(next.annotations ?? {});
@@ -599,11 +677,13 @@ export function AppView() {
   };
 
   const loadStashLayout = useCallback(
-    async (game: GameId, tabIndex?: number) => {
+    async (game: GameId, tabIndex?: number, snapshotId?: string) => {
       setLayoutLoading(true);
       setErrorMsg(null);
       try {
+        const snap = snapshotId ?? stateRef.current?.snapshot.snapshotId;
         const args: Record<string, unknown> = { game, allTabs: true };
+        if (snap) args.snapshot = snap;
         if (tabIndex !== undefined) args.tab = tabIndex;
         const res = await callServer<StashLayoutPayload>('app_load_stash_layout', args);
         setStashLayout(res);
@@ -622,10 +702,16 @@ export function AppView() {
   // （包括从 ui-state 恢复到这个 tab 的情况，不依赖点击）。
   useEffect(() => {
     if (tab !== 'gear' || !state) return;
-    if (stashLayout && stashLayout.game === state.game) return;
-    void loadStashLayout(state.game, activeStashTab);
+    if (
+      stashLayout &&
+      stashLayout.game === state.game &&
+      stashLayout.snapshotId === state.snapshot.snapshotId
+    ) {
+      return;
+    }
+    void loadStashLayout(state.game, activeStashTab, state.snapshot.snapshotId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, state?.game]);
+  }, [tab, state?.game, state?.snapshot.snapshotId]);
 
   // 右侧统一物品列表：人物 / 背包 / 全部仓库页（allTabs）三类来源
   const gearItems = useMemo<Array<{ item: StashLayoutItem; kind: 'equipment' | 'inventory' | 'stash' }>>(() => {
@@ -644,6 +730,29 @@ export function AppView() {
     const node = document.querySelector(`[data-gear-key="${selectedItemKey}"]`);
     node?.scrollIntoView({ block: 'nearest' });
   }, [selectedItemKey]);
+
+  // 登录态（POESESSID）：读取本机 session.txt 状态；probe=true 时做一次真实网络校验
+  const loadSession = useCallback(
+    async (probe: boolean) => {
+      setSessionBusy(true);
+      setErrorMsg(null);
+      try {
+        const res = await callServer<SessionCheckPayload>('session_check', { probe });
+        setSessionStatus(res.status ?? null);
+        setSessionProbe(res.probe ? { ok: Boolean(res.probe.ok), message: String(res.probe.message ?? '') } : null);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      } finally {
+        setSessionBusy(false);
+      }
+    },
+    [callServer]
+  );
+
+  useEffect(() => {
+    if (tab === 'character' && !sessionStatus) void loadSession(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
 
   // 选中物品；若它在另一个仓库页，顺便切过去让 1:1 网格显示出它的位置
   const selectGearItem = (item: StashLayoutItem, kind: 'equipment' | 'inventory' | 'stash') => {
@@ -1043,21 +1152,57 @@ export function AppView() {
               <button
                 className={`game-btn ${state.game === 'poe1' ? 'active' : ''}`}
                 disabled={Boolean(busyLabel)}
-                onClick={() => loadState({ game: 'poe1' })}
+                onClick={() => {
+                  const savedSnap = savedSnapshotsByGameRef.current.poe1;
+                  void loadState({ game: 'poe1', ...(savedSnap ? { snapshot: savedSnap } : {}) });
+                }}
               >
                 PoE1
               </button>
               <button
                 className={`game-btn ${state.game === 'poe2' ? 'active' : ''}`}
                 disabled={Boolean(busyLabel)}
-                onClick={() => loadState({ game: 'poe2' })}
+                onClick={() => {
+                  const savedSnap = savedSnapshotsByGameRef.current.poe2;
+                  void loadState({ game: 'poe2', ...(savedSnap ? { snapshot: savedSnap } : {}) });
+                }}
               >
                 PoE2
               </button>
             </div>
-            <div>
-              <div className="char-title">
-                {snapshot.character.name} · Lv{snapshot.character.level} {snapshot.character.className}
+            <div style={{ minWidth: 0 }}>
+              <div className="char-title-row">
+                {state.availableCharacters && state.availableCharacters.filter((c) => c.hasSnapshot).length > 1 ? (
+                  <select
+                    className="char-select"
+                    aria-label="切换本地角色"
+                    disabled={Boolean(busyLabel)}
+                    value={snapshot.snapshotId}
+                    onChange={(e) => void handleSelectCharacter(e.target.value)}
+                  >
+                    {!state.availableCharacters.some((c) => c.latestSnapshotId === snapshot.snapshotId) && (
+                      <option value={snapshot.snapshotId}>
+                        {snapshot.character.name} · Lv{snapshot.character.level} {snapshot.character.className} ({snapshot.snapshotId})
+                      </option>
+                    )}
+                    {state.availableCharacters.map((c) => {
+                      const label = `${c.name}${c.level ? ` · Lv${c.level}` : ''}${c.className ? ` ${c.className}` : ''}${c.accountName ? ` (${c.accountName})` : ''}${!c.hasSnapshot ? ' [未抓快照]' : ''}`;
+                      return (
+                        <option
+                          key={`${c.name}:${c.latestSnapshotId ?? 'none'}`}
+                          value={c.latestSnapshotId ?? ''}
+                          disabled={!c.hasSnapshot || !c.latestSnapshotId}
+                        >
+                          {label}
+                        </option>
+                      );
+                    })}
+                  </select>
+                ) : (
+                  <div className="char-title">
+                    {snapshot.character.name} · Lv{snapshot.character.level} {snapshot.character.className}
+                  </div>
+                )}
               </div>
               <div className="char-sub">
                 {state.context?.league ?? snapshot.character.league ?? '未标注赛季'} · 快照 {snapshot.snapshotId}
@@ -1085,8 +1230,16 @@ export function AppView() {
             )}
             <button
               className="btn btn-xs"
+              disabled={Boolean(busyLabel) || exportShareBusy}
+              onClick={() => void handleExportShareHtml()}
+              title="导出当前角色独立单文件 HTML（含面板/PoB实算/诊断/天赋建议/装备技能，不含登录凭证与仓库，可直接发给朋友）"
+            >
+              {exportShareBusy ? '导出中...' : '导出分享页'}
+            </button>
+            <button
+              className="btn btn-xs"
               disabled={Boolean(busyLabel)}
-              onClick={() => loadState({ game: state.game, goalId: activeGoal.id })}
+              onClick={() => loadState({ game: state.game, goalId: activeGoal.id, snapshot: snapshot.snapshotId })}
               title="0 token 本地重算"
             >
               刷新
@@ -1201,6 +1354,59 @@ export function AppView() {
         {/* TAB 1: DIAGNOSTICS */}
         {tab === 'character' && (
           <>
+            <div className="card">
+              <div className="card-header">
+                <div>
+                  <span
+                    className={`session-dot ${
+                      !sessionStatus?.present ? 'warn' : sessionStatus.expired ? 'bad' : 'ok'
+                    }`}
+                  />
+                  <strong>
+                    登录态 {!sessionStatus ? '读取中…' : !sessionStatus.present ? '未配置' : sessionStatus.expired ? '已过期' : '正常'}
+                  </strong>
+                  <span className="muted">
+                    {sessionStatus?.savedAt
+                      ? ` · session.txt 写入于 ${new Date(sessionStatus.savedAt).toLocaleString()}`
+                      : sessionStatus && !sessionStatus.present
+                        ? ' · 没有 session.txt'
+                        : ''}
+                  </span>
+                </div>
+                <div className="actions-row">
+                  <button className="btn btn-xs" onClick={() => void loadSession(true)} disabled={sessionBusy}>
+                    {sessionBusy ? '检查中…' : '检查登录态'}
+                  </button>
+                  {transportKind === 'dsh' && (
+                    <a className="btn btn-xs btn-primary" href="/poe/session" target="_blank" rel="noreferrer">
+                      更新登录态
+                    </a>
+                  )}
+                  {transportKind === 'standalone' && (
+                    <a className="btn btn-xs btn-primary" href="/session" target="_blank" rel="noreferrer">
+                      更新登录态
+                    </a>
+                  )}
+                </div>
+              </div>
+              {sessionStatus && (sessionStatus.expired || !sessionStatus.present) && (
+                <div className="banner info" style={{ color: sessionStatus.expired ? '#f08a8a' : '#d29922' }}>
+                  {sessionStatus.expired
+                    ? '登录态已过期：市集/官方接口会 401。更新 POESESSID 后点「检查登录态」确认。'
+                    : '还没有登录态：市集与官方数据接口不可用，快照/仓库不受影响（读本地）。'}
+                  {transportKind === 'antigravity' && ' 在 DSH 打开 http://127.0.0.1:3080/poe/session 更新，或直接把 cookie 写进 session.txt。'}
+                  {sessionStatus.lastFailure?.error && (
+                    <span className="muted"> · 最近失败：{sessionStatus.lastFailure.error}</span>
+                  )}
+                </div>
+              )}
+              {sessionProbe && (
+                <div className="muted" style={{ marginTop: 4 }}>
+                  网络校验：{sessionProbe.ok ? '通过' : '失败'} · {sessionProbe.message}
+                </div>
+              )}
+            </div>
+
             <div className="card">
               <div className="card-header">
                 <div>

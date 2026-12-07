@@ -1,6 +1,7 @@
 // The single tool table. Every host (MCP stdio server, DSH HTTP bridge,
 // tests) implements ToolRegistrar and receives exactly these tools.
 import fs from 'node:fs';
+import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
@@ -10,6 +11,7 @@ import {
   extractXmlTreeSignature,
   formatShortPrice,
   parseBuildGoalYaml,
+  renderShareableReportHtml,
   saveGoalToDir,
   selectGoalForCharacter,
   type BuildGoalSpec,
@@ -811,6 +813,61 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
 
   // 11. Character history (data + SQL live in poe-character-mcp; these are entries)
   registrar.registerTool(
+    'session_check',
+    {
+      title: '检查国服登录态（POESESSID）',
+      description:
+        '读取本机 PoE1 流水线的 session.txt 状态：是否已保存、写入时间、最近一次抓取的 401 记录，并给出本机保存页。' +
+        '返回里永远没有 cookie 值。传 probe=true 会做一次真实网络校验（1 次交易 API 请求），确认 cookie 是否仍然有效。',
+      inputSchema: {
+        probe: z.boolean().optional().describe('做一次真实网络校验（市集 API），确认 cookie 是否仍有效')
+      }
+    },
+    async (args) => {
+      try {
+        let status = runtime.readSessionStatus();
+        let probe: Record<string, unknown> | null = null;
+        if (args.probe) {
+          if (!status.present) {
+            probe = { ok: false, message: '没有 session.txt，无法校验' };
+          } else {
+            try {
+              await runtime.upstream.getMyMarket({
+                game: 'poe1',
+                mode: 'listings',
+                limit: 1,
+                cacheMode: 'live'
+              });
+              probe = { ok: true, message: '市集 API 可访问，cookie 有效' };
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              probe = { ok: false, message };
+              if (/AUTH_EXPIRED|HTTP 401|Unauthorized/i.test(message)) {
+                status = { ...status, expired: true, hint: '登录态已过期（网络校验返回 401），请更新 POESESSID' };
+              }
+            }
+          }
+        }
+        const lines = [
+          `登录态：${!status.present ? '未配置' : status.expired ? '已过期' : '正常'}`,
+          `session.txt：${status.sessionFile ?? '（未定位）'}`,
+          `写入时间：${status.savedAt ?? '（无）'}`,
+          status.lastFailure ? `最近失败：${status.lastFailure.snapshotId ?? '?'} · ${status.lastFailure.error ?? ''}` : null,
+          probe ? `网络校验：${probe.ok ? '通过' : '失败'} · ${String(probe.message ?? '')}` : null,
+          `登录页：${status.loginUrl}`,
+          `更新入口：/poe/session（DSH 面板）`,
+          `提示：${status.hint}`
+        ]
+          .filter(Boolean)
+          .join('\n');
+        return okResult(lines, { status, probe });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
     'character_timeline',
     {
       title: '角色快照时间线（含变化摘要）',
@@ -1464,19 +1521,25 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           includeSmall: args.includeSmall
         });
         const xmlSig = extractXmlTreeSignature(xmlPath) ?? scan.treeMeta.treeSignature;
-        const cachedEntry = runtime.treeScans.save({
-          game,
-          characterName: snap.character.name,
-          snapshotId: snap.snapshotId,
-          characterLevel: snap.character.level,
-          treeSignature: xmlSig,
-          sortBy: args.sortBy as PobTreeScanSortBy,
-          maxDist: args.maxDist,
-          triggerReason: 'manual',
-          scan
-        });
+        const isAdHocXml = Boolean(args.xmlPath && !args.snapshot);
+        const cachedEntry = isAdHocXml
+          ? null
+          : runtime.treeScans.save({
+              game,
+              characterName: snap.character.name,
+              snapshotId: snap.snapshotId,
+              characterLevel: snap.character.level,
+              treeSignature: xmlSig,
+              sortBy: args.sortBy as PobTreeScanSortBy,
+              maxDist: args.maxDist,
+              triggerReason: 'manual',
+              scan
+            });
+        const displayLabel = isAdHocXml
+          ? path.basename(xmlPath, '.xml')
+          : `${snap.character.name} Lv${snap.character.level}`;
         const lines: string[] = [
-          `[PoB ${game.toUpperCase()} 天赋扫描 · ${snap.character.name} Lv${snap.character.level} · ${scan.calcMs}ms] 排序=${scan.sortBy} 步数≤${scan.maxDist} 译名=${scan.translationSource ?? 'en'}`
+          `[PoB ${game.toUpperCase()} 天赋扫描 · ${displayLabel} · ${scan.calcMs}ms] 排序=${scan.sortBy} 步数≤${scan.maxDist} 译名=${scan.translationSource ?? 'en'}`
         ];
         if (scan.topAddNodes.length > 0) {
           lines.push('\n## 附近推荐加点（官方简中）');
@@ -2741,6 +2804,93 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           tradeResult,
           items: runtime.shoppingList.list(game, charName)
         });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  // Shareable single-file HTML export (model-callable + UI app button)
+  const buildAndWriteShareHtml = async (args: {
+    game?: GameId;
+    goalId?: string;
+    snapshot?: string;
+    outPath?: string;
+  }) => {
+    const state = await runtime.buildDashboardState({
+      game: args.game,
+      goalId: args.goalId,
+      snapshot: args.snapshot,
+      includeUpstreamHealth: false
+    });
+    const html = renderShareableReportHtml(state);
+    const safeChar = state.snapshot.character.name.replace(/[\\/:*?"<>|]+/g, '_');
+    const fileName = `${safeChar}-${state.snapshot.snapshotId}-share.html`;
+    const targetPath = args.outPath
+      ? path.resolve(args.outPath)
+      : path.join(runtime.cfg.dataDir, 'exports', fileName);
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    fs.writeFileSync(targetPath, html, 'utf8');
+    return {
+      path: targetPath,
+      fileName,
+      bytes: Buffer.byteLength(html, 'utf8'),
+      game: state.game,
+      characterName: state.snapshot.character.name,
+      snapshotId: state.snapshot.snapshotId,
+      html
+    };
+  };
+
+  registrar.registerTool(
+    'export_share_html',
+    {
+      title: 'Export standalone shareable HTML build report',
+      description:
+        'Generate a self-contained single-file HTML report (sheet, PoB metrics, resistances, diagnostics, official zh-rCN tree scan, gear/gems, roadmap/TODOs; no POESESSID or private stash) suitable for sharing with friends.',
+      inputSchema: {
+        game: gameEnum,
+        goalId: z.string().optional(),
+        snapshot: z.string().optional(),
+        outPath: z.string().optional().describe('Optional custom absolute output path for the .html file')
+      }
+    },
+    async (args) => {
+      try {
+        const res = await buildAndWriteShareHtml(args);
+        return okResult(
+          `已导出独立离线分享页：${res.path}（角色：${res.characterName} · 快照 ${res.snapshotId} · ${(res.bytes / 1024).toFixed(1)} KB；已脱敏，不含登录态与私密仓库）`,
+          {
+            path: res.path,
+            fileName: res.fileName,
+            bytes: res.bytes,
+            game: res.game,
+            characterName: res.characterName,
+            snapshotId: res.snapshotId
+          }
+        );
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_export_share_html',
+    {
+      title: 'App export standalone shareable HTML report',
+      description: 'Generate and save a self-contained single-file HTML report from the UI topbar.',
+      inputSchema: {
+        game: gameEnum,
+        goalId: z.string().optional(),
+        snapshot: z.string().optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const res = await buildAndWriteShareHtml(args);
+        return okResult('ok', res);
       } catch (error) {
         return errResult(error);
       }

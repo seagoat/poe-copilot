@@ -300,6 +300,68 @@ async function handleHistory(res: ServerResponse, url: URL): Promise<void> {
   }
 }
 
+/** Local POESESSID status + update page (same contract as the DSH host page). */
+function sessionPage(): string {
+  return `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PoE 登录态（POESESSID）</title>
+<style>
+body{font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;background:#0f1115;color:#e6e6e6;margin:0;padding:22px}
+.wrap{max-width:720px;margin:0 auto}
+h1{font-size:18px;margin:0 0 2px}.muted{color:#8a8f98}
+.card{background:#171a21;border:1px solid #262b35;border-radius:10px;padding:14px 16px;margin:12px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input{flex:1;min-width:260px;background:#0f1115;border:1px solid #2b313d;border-radius:8px;color:#e6e6e6;padding:8px 10px;font:inherit}
+button{background:#2a6df4;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer}
+button.ghost{background:#232833;color:#dfe3ea}
+code{background:#0f1115;padding:1px 5px;border-radius:4px;word-break:break-all}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#7f8a99}
+.dot.ok{background:#3fb950}.dot.warn{background:#d29922}.dot.bad{background:#f85149}
+</style></head>
+<body><div class="wrap">
+<h1>PoE 登录态（POESESSID）</h1>
+<div class="muted">cookie 只写到本机 session.txt，不经过对话、不写日志。更新后回面板点「检查登录态」。</div>
+<div class="card" id="status">读取中…</div>
+<div class="card">
+  <div class="muted" style="margin-bottom:8px">支持整段 <code>POESESSID=…; POETOKEN=…</code>，也支持只粘贴 32 位值。</div>
+  <div class="row"><input id="cookie" placeholder="POESESSID=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false">
+  <button id="save">保存</button><button class="ghost" id="verify">网络校验</button></div>
+  <div class="muted" id="msg" style="margin-top:8px"></div>
+</div>
+<div class="card muted">浏览器登录：<a href="https://poe.game.qq.com/" target="_blank" rel="noreferrer">poe.game.qq.com</a> →
+F12 → Application → Cookies 复制 POESESSID 的值。</div>
+<script>
+var $=function(id){return document.getElementById(id)};
+function esc(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function render(s){
+  var cls=s.expired?'bad':(s.present?'ok':'warn');
+  var label=s.expired?'已过期':(s.present?'正常':'未配置');
+  $('status').innerHTML='<div><span class="dot '+cls+'"></span><strong>'+label+'</strong></div>'
+    +'<div class="muted">session.txt：<code>'+esc(s.sessionFile||'（未定位）')+'</code></div>'
+    +'<div class="muted">写入时间：'+esc(s.savedAt||'（无）')+'</div>'
+    +(s.lastFailure?'<div class="muted">最近失败：'+esc(s.lastFailure.snapshotId||'?')+' · '+esc(s.lastFailure.error||'')+'</div>':'')
+    +'<div class="muted">'+esc(s.hint||'')+'</div>';
+}
+function load(probe){
+  var url='/api/session'+(probe?'?probe=1':'');
+  return fetch(url,{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+    render(d.status||d); if(d.probe) $('msg').textContent='网络校验：'+(d.probe.ok?'通过':'失败')+' · '+(d.probe.message||'');
+    return d;
+  });
+}
+$('save').onclick=function(){
+  var raw=$('cookie').value.trim(); if(!raw) return;
+  fetch('/api/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cookie:raw})})
+   .then(function(r){return r.json()}).then(function(d){
+      if(!d.ok){$('msg').textContent='保存失败：'+(d.error||'');return;}
+      $('cookie').value='';$('msg').textContent='已保存到 session.txt，正在做网络校验…';load(true);
+   }).catch(function(e){$('msg').textContent='保存失败：'+e});
+};
+$('verify').onclick=function(){ $('msg').textContent='校验中…'; load(true); };
+load(false);
+</script></div></body></html>`;
+}
+
 async function handleUiState(req: IncomingMessage, res: ServerResponse): Promise<void> {  if (req.method === 'GET') {
     writeJson(res, 200, { ok: true, ...runtime.uiState.read() });
     return;
@@ -323,6 +385,54 @@ const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const pathname = url.pathname;
 
+    if (req.method === 'GET' && pathname === '/session') {
+      const html = sessionPage();
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(html)
+      });
+      res.end(html);
+      return;
+    }
+    if (pathname === '/api/session') {
+      if (req.method === 'GET') {
+        const probe = url.searchParams.get('probe') === '1';
+        const status = runtime.readSessionStatus();
+        let probeResult: Record<string, unknown> | null = null;
+        if (probe && status.present) {
+          try {
+            await runtime.upstream.getMyMarket({ game: 'poe1', mode: 'listings', limit: 1, cacheMode: 'live' });
+            probeResult = { ok: true, message: '市集 API 可访问，cookie 有效' };
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            probeResult = { ok: false, message };
+            if (/AUTH_EXPIRED|HTTP 401|Unauthorized/i.test(message)) {
+              status.expired = true;
+              status.hint = '登录态已过期（网络校验返回 401），请更新 POESESSID';
+            }
+          }
+        }
+        writeJson(res, 200, { ok: true, status: runtime.readSessionStatus(), ...(probeResult ? { probe: probeResult } : {}) });
+        return;
+      }
+      if (req.method === 'POST') {
+        try {
+          const payload = JSON.parse(await readBody(req, 64 * 1024)) as { cookie?: unknown };
+          const raw = typeof payload.cookie === 'string' ? payload.cookie : '';
+          if (!raw) {
+            writeJson(res, 400, { ok: false, error: 'cookie is required' });
+            return;
+          }
+          const saved = runtime.writeSessionCookie(raw);
+          const { ok: savedOk, ...rest } = saved;
+          writeJson(res, savedOk ? 200 : 400, { ok: savedOk, ...rest, status: runtime.readSessionStatus() });
+        } catch {
+          writeJson(res, 400, { ok: false, error: 'invalid JSON' });
+        }
+        return;
+      }
+    }
     if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html' || pathname === '/chat' || pathname === '/history')) {
       try {
         const body = shellHtml({

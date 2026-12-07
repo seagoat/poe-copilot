@@ -3,6 +3,7 @@
 // DSH bundle, tests) drive it through this class plus the tool table.
 import fs from 'node:fs';
 import path from 'node:path';
+import { readSessionStatus, writeSessionCookie, type SessionStatus } from './session.js';
 import {
   AnnotationStore,
   BuildGoalSpecSchema,
@@ -409,7 +410,19 @@ export class CopilotRuntime {
     const report = diagnoseBuild(snapshot, activeGoal, pobCalc);
     this.todos.ensureSeeded(activeGoal, snapshot.snapshotId, 'goal-seed');
     const todos = this.todos.reverifyAgainstReport(report, false);
-    const wealth: WealthSummary | null = await this.upstream.getWealthSummary(game, snapshot.snapshotId);
+    const rawWealth: WealthSummary | null = await this.upstream.getWealthSummary(game, snapshot.snapshotId);
+    const hasMeaningfulWealth = Boolean(
+      rawWealth &&
+        ((rawWealth as unknown as { stashTabCount?: number }).stashTabCount ||
+          rawWealth.stashTabsScanned ||
+          rawWealth.liquidUnbound.divine > 0 ||
+          rawWealth.liquidUnbound.chaos > 0 ||
+          rawWealth.liquidUnbound.exalted > 0 ||
+          rawWealth.accountBound.divine > 0 ||
+          rawWealth.accountBound.chaos > 0)
+    );
+    const wealth: WealthSummary | null = hasMeaningfulWealth ? rawWealth : null;
+    const availableCharacters = await this.upstream.listCharacters(game);
     const pinnedBenchmark: PinnedBenchmark | null = this.pinnedBenchmarks.get(game, snapshot.character.name);
     const upstream =
       opts.includeUpstreamHealth !== false
@@ -509,6 +522,7 @@ export class CopilotRuntime {
       game,
       context,
       contextWarnings,
+      availableCharacters,
       availableGoals: goals.map((g) => ({
         id: g.id,
         game: g.game,
@@ -564,6 +578,16 @@ export class CopilotRuntime {
     }
     layout.counts.annotated = annotatedCounts;
     return layout;
+  }
+
+  /** Local POESESSID state (never the cookie itself). */
+  readSessionStatus(): SessionStatus {
+    return readSessionStatus(this.cfg);
+  }
+
+  /** Persist a pasted cookie into the pipeline's session.txt. */
+  writeSessionCookie(raw: string): { ok: boolean; savedAt?: string; sessionFile?: string; error?: string } {
+    return writeSessionCookie(this.cfg, raw);
   }
 
   readUiHtml(): string {

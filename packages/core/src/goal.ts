@@ -231,6 +231,8 @@ export function selectGoalForCharacter(
   if (characterName) {
     const byChar = sameGame.find((g) => g.characterName === characterName);
     if (byChar) return byChar;
+    // Strict character isolation: never bind another character's goal to a new character
+    return createDefaultFallbackGoal(game, characterName);
   }
   if (sameGame.length > 0) return sameGame[0];
   return createDefaultFallbackGoal(game, characterName ?? `${game}-hero`);
