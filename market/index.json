@@ -44,11 +44,11 @@
       "versions": [
         {
           "version": "0.1.0",
-          "publishTimestamp": 1796638391,
+          "publishTimestamp": 1796639605,
           "source": {
             "type": "git",
             "url": "https://github.com/seagoat/poe-copilot",
-            "commit": "a2127b00e1ef468bc42bc6881b86df7b30135910",
+            "commit": "d04be22ee4250bd7ee133e9e24067968e88e518c",
             "path": "release/dsh-bundle"
           },
           "engines": {
