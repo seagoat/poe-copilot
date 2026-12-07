@@ -65,9 +65,10 @@ function commitFor(name) {
 const dependencies = {};
 for (const name of MCP_REPOS) {
   const pin = commitFor(name);
+  // codeload directly: the github.com/archive URL is a 302 pnpm's fetch chokes on.
   dependencies[name] = pin === 'main'
-    ? `https://github.com/seagoat/${name}/archive/refs/heads/main.tar.gz`
-    : `https://github.com/seagoat/${name}/archive/${pin}.tar.gz`;
+    ? `https://codeload.github.com/seagoat/${name}/tar.gz/refs/heads/main`
+    : `https://codeload.github.com/seagoat/${name}/tar.gz/${pin}`;
 }
 
 // 1. Always build first: lib/host.js, ui/index.html and goals/ must be current.
