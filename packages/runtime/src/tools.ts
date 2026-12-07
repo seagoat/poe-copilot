@@ -1,5 +1,7 @@
 // The single tool table. Every host (MCP stdio server, DSH HTTP bridge,
 // tests) implements ToolRegistrar and receives exactly these tools.
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
@@ -651,10 +653,20 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           throw new Error('PoE2 暂未支持 poe-character-mcp pob_export（契约 C-02 排期中）');
         }
         const snap = await runtime.upstream.getCharacterSnapshot(game, args.snapshot);
-        const xmlPath = await runtime.resolveSnapshotPobXml(game, snap.snapshotId, true, {
-          characterName: snap.character.name,
-          snapshotGeneratedAt: snap.generatedAt
-        });
+        // A historical snapshot must be exported fresh: the PoB file name is the
+        // character's, so resolveSnapshotPobXml would happily return today's XML
+        // and we would record today's numbers against an old snapshot id.
+        const explicitSnapshot = Boolean(args.snapshot && args.snapshot !== 'latest');
+        let xmlPath: string | null;
+        if (explicitSnapshot) {
+          const exported = await runtime.upstream.exportCharacterPobXml(snap.snapshotId);
+          xmlPath = exported.ok ? exported.path : null;
+        } else {
+          xmlPath = await runtime.resolveSnapshotPobXml(game, snap.snapshotId, true, {
+            characterName: snap.character.name,
+            snapshotGeneratedAt: snap.generatedAt
+          });
+        }
         if (!xmlPath) {
           throw new Error(`未能从 poe-character-mcp 导出快照 ${snap.snapshotId} 的 PoB XML`);
         }
@@ -665,14 +677,53 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           includeUpstreamHealth: true
         });
         const pm = dashboard.report.pobCalc?.metrics;
+        // Opportunistic metric cache: every real calculation lands in the warehouse
+        // so the history curves read the numbers instead of recomputing them.
+        let metricsCached: string | null = null;
+        if (pm) {
+          try {
+            let xmlHash: string | undefined;
+            try {
+              xmlHash = createHash('sha256').update(fs.readFileSync(xmlPath)).digest('hex').slice(0, 16);
+            } catch {
+              xmlHash = undefined;
+            }
+            const recorded = await runtime.upstream.recordPobMetrics({
+              snapshot: snap.snapshotId,
+              characterName: snap.character.name,
+              source: 'synced_calc',
+              ...(xmlHash ? { xmlHash } : {}),
+              metrics: {
+                dps: pm.primaryDps,
+                dpsSource: pm.primaryDpsSource,
+                ehp: pm.defence.totalEhp,
+                life: pm.defence.life,
+                energyShield: pm.defence.energyShield,
+                physMaxHit: pm.defence.physMaxHit,
+                resistances: {
+                  fire: pm.resistances.fire,
+                  cold: pm.resistances.cold,
+                  lightning: pm.resistances.lightning,
+                  chaos: pm.resistances.chaos
+                }
+              }
+            });
+            metricsCached = recorded && recorded.ok ? 'cached' : 'record failed';
+          } catch (error) {
+            metricsCached = `record failed: ${error instanceof Error ? error.message : String(error)}`;
+          }
+        }
         const summary = pm
           ? [
               `[PoB 实算已同步快照 ${snap.snapshotId}] XML=${xmlPath}`,
               `抗性(面板/总计)：火 ${pm.resistances.fire}(${pm.resistances.fireTotal ?? '?'}) / 冰 ${pm.resistances.cold}(${pm.resistances.coldTotal ?? '?'}) / 雷 ${pm.resistances.lightning}(${pm.resistances.lightningTotal ?? '?'}) / 混 ${pm.resistances.chaos}(${pm.resistances.chaosTotal ?? '?'})`,
-              `血盾 ${pm.defence.life}/${pm.defence.energyShield} | EHP ${pm.defence.totalEhp.toLocaleString()} | 物承伤 ${pm.defence.physMaxHit.toLocaleString()} | DPS(${pm.primaryDpsSource}) ${pm.primaryDps.toLocaleString()}`
-            ].join('\n')
+              `血盾 ${pm.defence.life}/${pm.defence.energyShield} | EHP ${pm.defence.totalEhp.toLocaleString()} | 物承伤 ${pm.defence.physMaxHit.toLocaleString()} | DPS(${pm.primaryDpsSource}) ${pm.primaryDps.toLocaleString()}`,
+              metricsCached ? `历史指标：${metricsCached}` : ''
+            ]
+              .filter(Boolean)
+              .join('\n')
           : `已导出 ${xmlPath}，但 pob-calc-mcp 未返回结果`;
-        return okResult(summary, { xmlPath, dashboard });
+        return okResult(summary, { xmlPath, dashboard, metricsCached });
       } catch (error) {
         return errResult(error);
       }

@@ -905,6 +905,34 @@ export class UpstreamMcpHub {
     return this.callRaw<PobCalcSnapshotSummary>(this.pobCalc, 'pob_load_build', args, 45000);
   }
 
+  /** Cache a PoB calculation sample for one snapshot (warehouse `metrics` table). */
+  async recordPobMetrics(input: {
+    snapshot: string;
+    characterName?: string;
+    source?: string;
+    pobVersion?: string;
+    xmlHash?: string;
+    metrics: {
+      dps?: number;
+      dpsSource?: string;
+      ehp?: number;
+      life?: number;
+      energyShield?: number;
+      physMaxHit?: number;
+      resistances?: { fire?: number; cold?: number; lightning?: number; chaos?: number };
+    };
+  }): Promise<{ ok: boolean }> {
+    const args: Record<string, unknown> = {
+      snapshot: input.snapshot,
+      metrics: input.metrics
+    };
+    if (input.characterName) args.characterName = input.characterName;
+    if (input.source) args.source = input.source;
+    if (input.pobVersion) args.pobVersion = input.pobVersion;
+    if (input.xmlHash) args.xmlHash = input.xmlHash;
+    return this.callRaw(this.character, 'pob_metrics_record', args, 60000);
+  }
+
   /** Warehouse snapshot timeline (PoE1) — character-mcp owns the SQL/report. */
   async getCharacterTimeline(opts: {
     characterName?: string;

@@ -211,6 +211,21 @@ function renderHistory(data){
   var cha=asc.filter(function(r){return r.chaos!=null;}).map(function(r){return {time:r.time,value:r.chaos};});
   var nod=asc.filter(function(r){return r.passiveNodes!=null;}).map(function(r){return {time:r.time,value:r.passiveNodes};});
   var gem=asc.filter(function(r){return r.gems!=null;}).map(function(r){return {time:r.time,value:r.gems};});
+  function mp(pick){
+    var out=[];
+    asc.forEach(function(r){
+      if(!r.metrics)return;
+      var v=pick(r.metrics);
+      if(v==null)return;
+      out.push({time:r.time,value:Number(v)});
+    });
+    return out;
+  }
+  var dpsPts=mp(function(m){return m.dps;});
+  var ehpPts=mp(function(m){return m.ehp;});
+  var physPts=mp(function(m){return m.physMaxHit;});
+  var hpPts=mp(function(m){return (Number(m.life)||0)+(Number(m.energyShield)||0);});
+  var cachedCount=asc.filter(function(r){return r.metrics;}).length;
   var html='';
   html+='<div class="h-card"><h3>'+esc(data.characterName||'角色')+' · 共 '+rows.length+' 个快照</h3>';
   html+='<div class="muted">数据来自 warehouse（character-mcp）；D/C 只统计非绑定，未抓仓库的快照没有该点。</div>';
@@ -221,9 +236,15 @@ function renderHistory(data){
     +mkChart(nod,'#8fb8e0','天赋点数')
     +mkChart(gem,'#c39bf0','身上宝石数')
     +'</div></div>';
+  html+='<div class="h-card"><h3>PoB 实算（缓存）</h3>'
+    +'<div class="muted">'+(cachedCount>0
+      ? esc(cachedCount+' 个快照有缓存样本；每次 sync_pob_calc 自动落库')
+      : '还没有缓存样本 —— 跑一次 PoB 实算就会开始记录')+'</div>'
+    +'<div class="h-row">'+mkChart(dpsPts,'#7fd6a4','召唤 DPS')+mkChart(ehpPts,'#8fb8e0','总 EHP')+'</div>'
+    +'<div class="h-row">'+mkChart(physPts,'#f2c46d','物理一击线')+mkChart(hpPts,'#e08fb8','生命+护盾')+'</div></div>';
   // snapshot table
   html+='<div class="h-card"><h3>快照明细</h3><table class="h-table"><thead><tr>'
-    +'<th>时间</th><th>Lv</th><th>天赋</th><th>宝石</th><th>D</th><th>C</th><th>与上一快照的变化</th></tr></thead><tbody>';
+    +'<th>时间</th><th>Lv</th><th>天赋</th><th>宝石</th><th>D</th><th>C</th><th>DPS</th><th>EHP</th><th>与上一快照的变化</th></tr></thead><tbody>';
   rows.forEach(function(r){
     var d=r.delta||{};
     var bits=[];
@@ -236,6 +257,7 @@ function renderHistory(data){
       +'<td class="num">'+esc(r.passiveNodes==null?'—':r.passiveNodes)+'</td>'
       +'<td class="num">'+esc(r.gems==null?'—':r.gems)+'</td>'
       +'<td class="num">'+fmtNum(r.divine)+'</td><td class="num">'+fmtNum(r.chaos)+'</td>'
+      +'<td class="num">'+fmtNum(r.metrics?r.metrics.dps:null)+'</td><td class="num">'+fmtNum(r.metrics?r.metrics.ehp:null)+'</td>'
       +'<td>'+esc(bits.length?bits.join('，'):'—')+'</td></tr>';
   });
   html+='</tbody></table></div>';

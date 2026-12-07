@@ -16,6 +16,21 @@ interface TimelineSnapshot {
   gems: number | null;
   divine: number | null;
   chaos: number | null;
+  /** Cached PoB sample (null when that snapshot was never calculated). */
+  metrics?: {
+    dps?: number | null;
+    dpsSource?: string | null;
+    ehp?: number | null;
+    life?: number | null;
+    energyShield?: number | null;
+    physMaxHit?: number | null;
+    fireRes?: number | null;
+    coldRes?: number | null;
+    lightRes?: number | null;
+    chaosRes?: number | null;
+    pobVersion?: string | null;
+    source?: string | null;
+  } | null;
   delta?: {
     level?: number | null;
     nodes?: number | null;
@@ -186,6 +201,17 @@ export function HistoryPanel({ callServer }: HistoryPanelProps) {
         .map((row) => ({ time: row.time, value: Number(pick(row)) })),
     [ascending]
   );
+  const metricPoints = useCallback(
+    (pick: (metrics: NonNullable<TimelineSnapshot['metrics']>) => number | null | undefined): Point[] =>
+      ascending
+        .filter((row) => row.metrics && pick(row.metrics) != null)
+        .map((row) => ({
+          time: row.time,
+          value: Number(pick(row.metrics as NonNullable<TimelineSnapshot['metrics']>))
+        })),
+    [ascending]
+  );
+  const cachedCount = ascending.filter((row) => row.metrics).length;
 
   return (
     <div style={{ padding: '4px 2px' }}>
@@ -214,6 +240,25 @@ export function HistoryPanel({ callServer }: HistoryPanelProps) {
       </div>
 
       <div style={card}>
+        <div style={chartTitle}>
+          PoB 实算（缓存）
+          <span style={{ ...muted, marginLeft: 8, fontWeight: 400 }}>
+            {cachedCount > 0
+              ? `${cachedCount} 个快照有缓存样本；每次 sync_pob_calc 会自动落库`
+              : '还没有缓存样本 —— 跑一次 PoB 实算（或对话里问「算一下现在 DPS」）就会开始记录'}
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+          <Sparkline label="召唤 DPS" points={metricPoints((m) => m.dps)} color="#7fd6a4" />
+          <Sparkline label="总 EHP" points={metricPoints((m) => m.ehp)} color="#8fb8e0" />
+        </div>
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10 }}>
+          <Sparkline label="物理一击线" points={metricPoints((m) => m.physMaxHit)} color="#f2c46d" />
+          <Sparkline label="生命 / 护盾" points={metricPoints((m) => (m.life ?? 0) + (m.energyShield ?? 0))} color="#e08fb8" />
+        </div>
+      </div>
+
+      <div style={card}>
         <div style={chartTitle}>快照明细</div>
         <div style={{ overflowX: 'auto' }}>
           <table style={tableStyle}>
@@ -225,6 +270,8 @@ export function HistoryPanel({ callServer }: HistoryPanelProps) {
                 <th style={thStyle}>宝石</th>
                 <th style={thStyle}>D</th>
                 <th style={thStyle}>C</th>
+                <th style={thStyle}>DPS</th>
+                <th style={thStyle}>EHP</th>
                 <th style={thStyle}>与上一快照的变化</th>
               </tr>
             </thead>
@@ -245,13 +292,15 @@ export function HistoryPanel({ callServer }: HistoryPanelProps) {
                     <td style={tdNum}>{row.gems ?? '—'}</td>
                     <td style={tdNum}>{fmt(row.divine)}</td>
                     <td style={tdNum}>{fmt(row.chaos)}</td>
+                    <td style={tdNum}>{fmt(row.metrics?.dps ?? null)}</td>
+                    <td style={tdNum}>{fmt(row.metrics?.ehp ?? null)}</td>
                     <td style={tdStyle}>{bits.length ? bits.join('，') : '—'}</td>
                   </tr>
                 );
               })}
               {rows.length === 0 && !loading && (
                 <tr>
-                  <td style={tdStyle} colSpan={7}>
+                  <td style={tdStyle} colSpan={9}>
                     仓库里还没有这个角色的快照
                   </td>
                 </tr>
