@@ -184,6 +184,41 @@ body,
   gap: 12px;
 }
 
+/* 装备与布局：左侧常驻 1:1 布局，右侧是列表/估价/路线，点选互相联动 */
+.gear-split {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.gear-split-left {
+  flex: 1 1 58%;
+  min-width: 0;
+  position: sticky;
+  top: 8px;
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+}
+
+.gear-split-right {
+  flex: 1 1 42%;
+  min-width: 320px;
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+}
+
+@media (max-width: 1100px) {
+  .gear-split {
+    flex-direction: column;
+  }
+  .gear-split-left,
+  .gear-split-right {
+    width: 100%;
+    max-height: none;
+    position: static;
+  }
+}
+
 .banner {
   padding: 8px 10px;
   border-radius: 6px;

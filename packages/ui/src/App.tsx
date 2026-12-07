@@ -82,7 +82,7 @@ export function AppView() {
   const [newTodoPriority, setNewTodoPriority] = useState<'P0' | 'P1' | 'P2'>('P1');
 
   // Gear / Appraisal / 1:1 Layout state
-  const [gearSubTab, setGearSubTab] = useState<'equipped' | 'stash' | 'roadmap' | 'layout'>('equipped');
+  const [gearSubTab, setGearSubTab] = useState<'equipped' | 'stash' | 'roadmap'>('equipped');
   const [stashCandidates, setStashCandidates] = useState<AppraisalCandidate[]>([]);
   const [appraisals, setAppraisals] = useState<Record<string, AppraisalResult>>({});
   const [appraisingKey, setAppraisingKey] = useState<string | null>(null);
@@ -615,6 +615,15 @@ export function AppView() {
     [callServer]
   );
 
+  // 左侧 1:1 布局常驻在「装备与布局」tab，所以该 tab 一出现就要有布局数据
+  // （包括从 ui-state 恢复到这个 tab 的情况，不依赖点击）。
+  useEffect(() => {
+    if (tab !== 'gear' || !state) return;
+    if (stashLayout && stashLayout.game === state.game) return;
+    void loadStashLayout(state.game, activeStashTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, state?.game]);
+
   const handleAnnotateItem = useCallback(
     async (input: {
       itemKey: string;
@@ -762,7 +771,7 @@ export function AppView() {
           setState(poll.dashboard);
           setAnnotations(poll.dashboard.annotations ?? {});
           setStashLayout(null);
-          if (tab === 'gear' && gearSubTab === 'layout') {
+          if (tab === 'gear') {
             void loadStashLayout(poll.dashboard.game, activeStashTab);
           }
           showToast(`新快照 ${poll.dashboard.snapshot.snapshotId} 已验收`);
@@ -1090,7 +1099,8 @@ export function AppView() {
             className={`tab ${tab === 'gear' ? 'active' : ''}`}
             onClick={() => {
               setTab('gear');
-              if (gearSubTab === 'layout' && (!stashLayout || stashLayout.game !== state.game)) {
+              // 左侧 1:1 布局常驻，所以进 tab 就确保布局数据在手
+              if (!stashLayout || stashLayout.game !== state.game) {
                 void loadStashLayout(state.game, activeStashTab);
               }
             }}
@@ -1458,7 +1468,33 @@ export function AppView() {
 
         {/* TAB 3: GEAR, APPRAISAL & ROADMAP */}
         {tab === 'gear' && (
-          <>
+          <div className="gear-split">
+            <div className="gear-split-left">
+              <LayoutView
+                game={state.game}
+                goalId={activeGoal.id}
+                layout={stashLayout}
+                loading={layoutLoading}
+                annotations={annotations}
+                appraisals={appraisals}
+                appraisingKey={appraisingKey}
+                appraisingSeconds={appraisingSeconds}
+                canMessage={canMessage}
+                canUpdateContext={canUpdateContext}
+                onSelectTab={(tabIndex) => {
+                  setActiveStashTab(tabIndex);
+                  void loadStashLayout(state.game, tabIndex);
+                }}
+                onReloadLayout={() => void loadStashLayout(state.game, activeStashTab)}
+                onAnnotate={handleAnnotateItem}
+                onAppraise={handleAppraiseItem}
+                onSearchTrade={(hint) => void runTradeSearch(hint)}
+                onAttachContext={(label, text) => void attachContext(label, text)}
+                onSendMessage={(text) => void sendChatPrompt(text)}
+              />
+            </div>
+
+            <div className="gear-split-right">
             <div className="actions-row">
               <button
                 className={`btn btn-xs ${gearSubTab === 'equipped' ? 'btn-primary' : ''}`}
@@ -1483,43 +1519,7 @@ export function AppView() {
               >
                 大件路线 ({report.roadmap.length})
               </button>
-              <button
-                className={`btn btn-xs ${gearSubTab === 'layout' ? 'btn-primary' : ''}`}
-                onClick={() => {
-                  setGearSubTab('layout');
-                  if (!stashLayout || stashLayout.game !== state.game) {
-                    void loadStashLayout(state.game, activeStashTab);
-                  }
-                }}
-              >
-                1:1 布局（可视化联动）
-              </button>
             </div>
-
-            {gearSubTab === 'layout' && (
-              <LayoutView
-                game={state.game}
-                goalId={activeGoal.id}
-                layout={stashLayout}
-                loading={layoutLoading}
-                annotations={annotations}
-                appraisals={appraisals}
-                appraisingKey={appraisingKey}
-                appraisingSeconds={appraisingSeconds}
-                canMessage={canMessage}
-                canUpdateContext={canUpdateContext}
-                onSelectTab={(tabIndex) => {
-                  setActiveStashTab(tabIndex);
-                  void loadStashLayout(state.game, tabIndex);
-                }}
-                onReloadLayout={() => void loadStashLayout(state.game, activeStashTab)}
-                onAnnotate={handleAnnotateItem}
-                onAppraise={handleAppraiseItem}
-                onSearchTrade={(hint) => void runTradeSearch(hint)}
-                onAttachContext={(label, text) => void attachContext(label, text)}
-                onSendMessage={(text) => void sendChatPrompt(text)}
-              />
-            )}
 
             {report.reservedStash.length > 0 && (
               <div className="card">
@@ -1705,7 +1705,8 @@ export function AppView() {
                 )}
               </>
             )}
-          </>
+            </div>
+          </div>
         )}
 
         {/* TAB 4: TRADE */}
