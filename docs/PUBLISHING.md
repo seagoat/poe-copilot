@@ -37,14 +37,17 @@
 
 ## 发布前必须做的代码改造
 
-1. **去掉硬编码绝对路径**（目前 `packages/dsh-bundle/cordis.patch.yml`、`packages/standalone/config.json`、`pob-calc-mcp/src/config.ts`、`poe-character-mcp/src/config.mjs` 都有 `E:/…`、`D:/…`、`C:/Users/Brian/…`）：
-   - 默认值由**包自身位置**推导（repo root = packageDir/../..）+ 数据目录默认 `$DSH_HOME/poe-copilot`（DSH）或 `~/.poe-copilot`（standalone/MCP）
-   - 所有外部依赖（MCP 入口路径、pipelineRoot、PoB 目录）都能用 env 覆盖
-2. **`scripts/doctor.mjs`**：检查 node/pnpm、MCP 入口是否存在、pipelineRoot 是否可读、PoB 目录是否可用、session 状态；输出缺什么、怎么配。
-3. **`scripts/install-antigravity-plugin.mjs`**：生成/安装 Antigravity 插件目录（`.agents/plugins/poe-copilot/` 或用户指定位置），写 `plugin.json` + `mcp_config.json`（4 个 MCP server 的 stdio 配置），打印安装后验证步骤。
-4. **`scripts/install-dsh-bundle.mjs`**（可选）：用 `plugin_manager install_bundle` 之外的 fallback 方式装本地目录；推荐用户直接用 DSH 的 Plugins 页安装目录。
-5. **DSH bundle 元数据**：`locale/*.json` 的 `meta.title/description/detail`、`icon.svg`、`files` 已基本具备，发布前补齐英文标题 + 细节文档（`docs/DETAIL.md`）。
-6. **MCP package.json 补齐**：`files`、`prepare`（tsc build）、`private` 按需保留、版本号语义化。
+1. ~~去掉硬编码绝对路径~~ ✅ 已完成：
+   - `packages/runtime/src/home.ts` 统一解析 `~/.poe-copilot/config.json`（`POE_COPILOT_HOME`），优先级 override > env > home > 推导默认
+   - DSH bundle patch 已清空；standalone config 只剩端口/LLM
+   - `pob-calc-mcp`：`POB_DIR/POB_DIR/POB2_DIR/POB_TRANSLATE_ZH_DIR` env + home config.pobDir/pob2Dir/translateZhDir + 旧候选兜底
+   - `poe-character-mcp`：pipelineRoot/cache/poe2 路径优先读 home config
+2. ~~`scripts/doctor.mjs`~~ ✅
+3. ~~`scripts/install-antigravity-plugin.mjs` + `plugin/mcp_config.example.json`~~ ✅
+4. ~~`market/index.json` + 校验~~ ✅（官方 `parseMarketIndex` 通过，raw 已上线）
+5. DSH bundle 元数据 ✅（locale 中英文、detail、icon、files、prepare）
+6. 待办：包名从 `@local/poe-copilot-dsh` 改为 `poe-copilot-dsh`（要重装 bundle），可选 CI
+
 
 ## 安装形态（发布后用户视角）
 
