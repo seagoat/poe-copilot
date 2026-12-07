@@ -170,6 +170,38 @@ $('chat-form').onsubmit=function(e){
    })
    .catch(function(err){addMsg('assistant','请求失败：'+(err&&err.message?err.message:err));finish();});
 };
+function mkMultiChart(series,title,unit){
+  var all=[];
+  series.forEach(function(s){s.points.forEach(function(p){all.push(p.value);});});
+  var W=640,H=150,ml=40,mr=12,mt=12,mb=22;
+  if(all.length<2){
+    return '<div class="h-chart"><h3>'+esc(title)+'</h3><div class="muted">数据不足</div></div>';
+  }
+  var min=Math.min.apply(null,all),max=Math.max.apply(null,all);
+  if(min===max){min=min-1;max=max+1;}
+  var iw=W-ml-mr,ih=H-mt-mb;
+  function y(v){return mt+ih-((v-min)/(max-min))*ih;}
+  var lines=series.map(function(s){
+    if(s.points.length<2)return '';
+    var poly=s.points.map(function(p,i){return (ml+(iw*i/(s.points.length-1)))+','+y(p.value);}).join(' ');
+    return '<polyline points="'+poly+'" fill="none" stroke="'+s.color+'" stroke-width="2"/>';
+  }).join('');
+  var legend=series.map(function(s){
+    return '<span style="margin-right:10px;color:'+s.color+'">● '+esc(s.label)
+      +(s.points.length?' '+fmtNum(s.points[s.points.length-1].value)+(unit||''):'')+'</span>';
+  }).join('');
+  var yLabels='<text x="'+(ml-6)+'" y="'+(y(max)+4)+'" text-anchor="end" font-size="10" fill="#7f8a99">'+fmtNum(max)+'</text>'
+    +'<text x="'+(ml-6)+'" y="'+(y(min)+4)+'" text-anchor="end" font-size="10" fill="#7f8a99">'+fmtNum(min)+'</text>';
+  var first=null,last=null;
+  series.forEach(function(s){
+    if(s.points.length){ if(!first)first=s.points[0]; last=s.points[s.points.length-1]; }
+  });
+  return '<div class="h-chart"><h3>'+esc(title)+'</h3>'
+    +'<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'
+    +'<line x1="'+ml+'" y1="'+(mt+ih)+'" x2="'+(W-mr)+'" y2="'+(mt+ih)+'" stroke="#2b313d" stroke-width="1"/>'
+    +yLabels+lines+'</svg>'
+    +'<div class="h-legend">'+legend+'</div></div>';
+}
 function fmtNum(v){if(v==null)return '—';return Number(v).toLocaleString('en-US');}
 function shortTime(t){
   if(!t)return '?';
@@ -225,6 +257,12 @@ function renderHistory(data){
   var ehpPts=mp(function(m){return m.ehp;});
   var physPts=mp(function(m){return m.physMaxHit;});
   var hpPts=mp(function(m){return (Number(m.life)||0)+(Number(m.energyShield)||0);});
+  var resSeries=[
+    {label:'火',color:'#f08a8a',points:mp(function(m){return m.fireRes;})},
+    {label:'冰',color:'#8fb8e0',points:mp(function(m){return m.coldRes;})},
+    {label:'雷',color:'#f2c46d',points:mp(function(m){return m.lightRes;})},
+    {label:'混',color:'#c39bf0',points:mp(function(m){return m.chaosRes;})}
+  ];
   var cachedCount=asc.filter(function(r){return r.metrics;}).length;
   var html='';
   html+='<div class="h-card"><h3>'+esc(data.characterName||'角色')+' · 共 '+rows.length+' 个快照</h3>';
@@ -241,7 +279,8 @@ function renderHistory(data){
       ? esc(cachedCount+' 个快照有缓存样本；每次 sync_pob_calc 自动落库')
       : '还没有缓存样本 —— 跑一次 PoB 实算就会开始记录')+'</div>'
     +'<div class="h-row">'+mkChart(dpsPts,'#7fd6a4','召唤 DPS')+mkChart(ehpPts,'#8fb8e0','总 EHP')+'</div>'
-    +'<div class="h-row">'+mkChart(physPts,'#f2c46d','物理一击线')+mkChart(hpPts,'#e08fb8','生命+护盾')+'</div></div>';
+    +'<div class="h-row">'+mkChart(physPts,'#f2c46d','物理一击线')+mkChart(hpPts,'#e08fb8','生命+护盾')+'</div>'
+    +'<div class="h-row">'+mkMultiChart(resSeries,'三抗 / 混沌抗（面板值 %）','%')+'</div></div>';
   // snapshot table
   html+='<div class="h-card"><h3>快照明细</h3><table class="h-table"><thead><tr>'
     +'<th>时间</th><th>Lv</th><th>天赋</th><th>宝石</th><th>D</th><th>C</th><th>DPS</th><th>EHP</th><th>与上一快照的变化</th></tr></thead><tbody>';

@@ -151,8 +151,84 @@ function Sparkline(props: { label: string; points: Point[]; color: string; unit?
   );
 }
 
-const chartTitle: React.CSSProperties = { fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#cfd6e3' };
-const muted: React.CSSProperties = { fontSize: 11, color: '#8a8f98', marginTop: 4 };
+interface Series {
+  label: string;
+  color: string;
+  points: Point[];
+}
+
+/** Several series on one scale (e.g. the four resistances, all 0–90). */
+function MultiSparkline(props: { title: string; series: Series[]; unit?: string }) {
+  const { title, series, unit } = props;
+  const height = 150;
+  const width = 640;
+  const pad = { left: 40, right: 12, top: 12, bottom: 22 };
+  const all = series.flatMap((item) => item.points.map((point) => point.value));
+  const geometry = useMemo(() => {
+    if (all.length < 2) return null;
+    let min = Math.min(...all);
+    let max = Math.max(...all);
+    if (min === max) {
+      min -= 1;
+      max += 1;
+    }
+    const innerWidth = width - pad.left - pad.right;
+    const innerHeight = height - pad.top - pad.bottom;
+    return {
+      min,
+      max,
+      innerWidth,
+      innerHeight,
+      x: (index: number, count: number) => pad.left + (innerWidth * index) / Math.max(1, count - 1),
+      y: (value: number) => pad.top + innerHeight - ((value - min) / (max - min)) * innerHeight
+    };
+  }, [all.join(',')]);
+
+  if (!geometry) {
+    return (
+      <div style={{ flex: '1 1 320px', minWidth: 280 }}>
+        <div style={chartTitle}>{title}</div>
+        <div style={muted}>数据不足</div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ flex: '1 1 320px', minWidth: 280 }}>
+      <div style={chartTitle}>{title}</div>
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" style={{ width: '100%', height: 150, display: 'block' }}>
+        <line x1={pad.left} y1={pad.top + geometry.innerHeight} x2={width - pad.right} y2={pad.top + geometry.innerHeight} stroke="#2b313d" strokeWidth={1} />
+        <text x={pad.left - 6} y={geometry.y(geometry.max) + 4} textAnchor="end" fontSize={10} fill="#7f8a99">
+          {fmt(geometry.max)}
+        </text>
+        <text x={pad.left - 6} y={geometry.y(geometry.min) + 4} textAnchor="end" fontSize={10} fill="#7f8a99">
+          {fmt(geometry.min)}
+        </text>
+        {series.map((item) => (
+          <polyline
+            key={item.label}
+            points={item.points
+              .map((point, index) => `${geometry.x(index, item.points.length)},${geometry.y(point.value)}`)
+              .join(' ')}
+            fill="none"
+            stroke={item.color}
+            strokeWidth={2}
+          />
+        ))}
+      </svg>
+      <div style={muted}>
+        {series.map((item) => (
+          <span key={item.label} style={{ marginRight: 10, color: item.color }}>
+            ● {item.label}
+            {item.points.length ? ` ${fmt(item.points[item.points.length - 1].value)}${unit ?? ''}` : ''}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const chartTitle: React.CSSProperties = { fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#cfd6e3' };const muted: React.CSSProperties = { fontSize: 11, color: '#8a8f98', marginTop: 4 };
 const card: React.CSSProperties = {
   background: '#171a21',
   border: '1px solid #262b35',
@@ -255,6 +331,18 @@ export function HistoryPanel({ callServer }: HistoryPanelProps) {
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10 }}>
           <Sparkline label="物理一击线" points={metricPoints((m) => m.physMaxHit)} color="#f2c46d" />
           <Sparkline label="生命 / 护盾" points={metricPoints((m) => (m.life ?? 0) + (m.energyShield ?? 0))} color="#e08fb8" />
+        </div>
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 10 }}>
+          <MultiSparkline
+            title="三抗 / 混沌抗（面板值 %）"
+            unit="%"
+            series={[
+              { label: '火', color: '#f08a8a', points: metricPoints((m) => m.fireRes) },
+              { label: '冰', color: '#8fb8e0', points: metricPoints((m) => m.coldRes) },
+              { label: '雷', color: '#f2c46d', points: metricPoints((m) => m.lightRes) },
+              { label: '混', color: '#c39bf0', points: metricPoints((m) => m.chaosRes) }
+            ]}
+          />
         </div>
       </div>
 
