@@ -1,9 +1,30 @@
 // Bundles the Host half (runtime + core + MCP SDK) into one self-contained
 // ESM file so the installed profile needs no extra packages.
+//
+// It also copies the single-file UI build (and the bundled goals) into this
+// package, so installing the bundle from a git ref (DSH plugin market) or from a
+// packed tarball works without the rest of the checkout.
 import { build } from 'esbuild';
 import fs from 'node:fs';
+import path from 'node:path';
+
+const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const repoRoot = path.resolve(here, '..', '..', '..');
 
 fs.mkdirSync('lib', { recursive: true });
+
+// Package-local assets for installs that do not have the repo checkout.
+const uiSrc = path.join(repoRoot, 'packages/ui/dist/index.html');
+if (fs.existsSync(uiSrc)) {
+  fs.mkdirSync('ui', { recursive: true });
+  fs.copyFileSync(uiSrc, path.join('ui', 'index.html'));
+  console.log('ui: copied packages/ui/dist/index.html -> packages/dsh-bundle/ui/index.html');
+}
+const goalsSrc = path.join(repoRoot, 'goals');
+if (fs.existsSync(goalsSrc)) {
+  fs.cpSync(goalsSrc, 'goals', { recursive: true });
+  console.log('goals: copied');
+}
 
 await build({
   entryPoints: ['src/host.ts'],

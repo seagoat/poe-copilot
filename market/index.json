@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "title": {
+    "en": "PoE Copilot plugins",
+    "zh": "PoE Copilot 插件"
+  },
+  "description": {
+    "en": "Build copilot for Path of Exile: snapshots, PoB math, trade, diagnostics and TODOs.",
+    "zh": "流放之路构筑副驾：快照、PoB 实算、市集、诊断与待办。"
+  },
+  "metadata": {
+    "categories": {},
+    "labels": {},
+    "sortKeys": {}
+  },
+  "plugins": [
+    {
+      "name": "@local/poe-copilot-dsh",
+      "title": {
+        "en": "PoE Build Copilot",
+        "zh": "PoE 构筑 Copilot"
+      },
+      "description": {
+        "en": "Right-sidebar copilot: character diagnostics, TODOs, 1:1 stash layout, item appraisal and real PoB ΔDPS/ΔEHP.",
+        "zh": "右侧栏构筑副驾：角色诊断、待办、1:1 仓库布局、物品估价与 PoB 实算 ΔDPS/ΔEHP。"
+      },
+      "author": "seagoat",
+      "homepage": "https://github.com/seagoat/poe-copilot",
+      "repository": {
+        "url": "https://github.com/seagoat/poe-copilot",
+        "directory": "packages/dsh-bundle"
+      },
+      "metadata": {
+        "keywords": [
+          "poe",
+          "path of exile",
+          "build",
+          "copilot",
+          "pob"
+        ],
+        "labels": [],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1796635947,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/seagoat/poe-copilot",
+            "commit": "63d5f6123ddc0bb57b573f730ce1c1f73ee04a65",
+            "path": "packages/dsh-bundle"
+          },
+          "engines": {
+            "dsh": ">=0.2.0"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -2,20 +2,10 @@
 # /poe/api routes that drive it. The runtime is bundled into lib/host.js, so
 # this row needs no npm dependency beyond the DSH installation itself.
 #
-# dataDir is deliberately the directory the running Antigravity plugin uses
-# (its `${PLUGIN_DATA}`), so TODOs, annotations, PoB supplements, tree scans,
-# custom goals and pinned benchmarks are ONE journal shared by both harnesses.
-# repo .data only ever holds selftest/smoke leftovers.
+# Paths are resolved at startup from `$POE_COPILOT_HOME/config.json`
+# (default ~/.poe-copilot/config.json, written by scripts/setup.mjs) and from
+# POE_COPILOT_* environment variables. Set fields here only to override that.
 - insert:
     - id: poe-copilot
       name: '@local/poe-copilot-dsh'
-      config:
-        dataDir: 'C:/Users/Brian/.gemini/antigravity/plugin_data/poe-copilot'
-        goalsDir: 'E:/worksrc/poe-copilot/goals'
-        uiHtml: 'E:/worksrc/poe-copilot/packages/ui/dist/index.html'
-        characterMcp: 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/index.mjs'
-        tradeMcp: 'E:/worksrc/poe-trade-mcp/src/index.mjs'
-        appraisalMcp: 'E:/worksrc/poe-trade-mcp/appraisal/index.mjs'
-        pobCalcMcp: 'E:/worksrc/pob-calc-mcp/dist/index.js'
-        ninjaMcp: 'E:/worksrc/poe-ninja-mcp/dist/index.js'
-        pipelineRoot: 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe1_cn'
+      config: {}

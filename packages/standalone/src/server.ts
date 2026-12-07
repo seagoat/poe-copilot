@@ -25,13 +25,14 @@ import http from 'node:http';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { CopilotRuntime, defineCopilotTools, type ServerConfig } from '@poe-copilot/runtime';
+import { CopilotRuntime, defineCopilotTools, resolvePoEHomeConfig, type ServerConfig } from '@poe-copilot/runtime';
 import { describeLlm, resolveLlmConfig, runChat, type ChatMessage } from './llm.js';
 import { shellHtml } from './shell.js';
 
-const REPO_ROOT = process.env.POE_COPILOT_ROOT ?? 'E:/worksrc/poe-copilot';
 const PACKAGE_DIR = path.dirname(new URL('.', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
-const CONFIG_FILE = process.env.POE_STANDALONE_CONFIG ?? path.join(PACKAGE_DIR, 'config.json');
+// lib/server.js → <repo>/packages/standalone/lib → three levels up is the checkout.
+const REPO_ROOT = process.env.POE_COPILOT_ROOT ?? path.resolve(PACKAGE_DIR, '..', '..', '..');
+const CONFIG_FILE = process.env.POE_STANDALONE_CONFIG ?? path.join(PACKAGE_DIR, '..', 'config.json');
 
 function readJson(file: string): Record<string, unknown> {
   try {
@@ -50,24 +51,23 @@ interface StandaloneConfig extends ServerConfig {
 }
 
 function resolveConfig(): StandaloneConfig {
-  const dataDir = str(process.env.POE_STANDALONE_DATA, str(fileConfig.dataDir, `${REPO_ROOT}/.data-standalone`));
+  // Defaults come from $POE_COPILOT_HOME (~/.poe-copilot) written by setup; the
+  // optional packages/standalone/config.json and env vars only override.
+  const home = resolvePoEHomeConfig({ repoRoot: REPO_ROOT, overrides: fileConfig });
   return {
     repoRoot: REPO_ROOT,
-    dataDir,
-    bundledGoalsDir: str(fileConfig.goalsDir, `${REPO_ROOT}/goals`),
-    userGoalsDir: `${dataDir}/goals`,
-    uiHtmlPath: str(process.env.POE_STANDALONE_UI, str(fileConfig.uiHtml, `${REPO_ROOT}/packages/ui/dist/index.html`)),
-    characterMcpEntry: str(
-      fileConfig.characterMcp,
-      'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/index.mjs'
-    ),
-    tradeMcpEntry: str(fileConfig.tradeMcp, 'E:/worksrc/poe-trade-mcp/src/index.mjs'),
-    appraisalMcpEntry: str(fileConfig.appraisalMcp, 'E:/worksrc/poe-trade-mcp/appraisal/index.mjs'),
-    pobCalcMcpEntry: str(fileConfig.pobCalcMcp, 'E:/worksrc/pob-calc-mcp/dist/index.js'),
-    ninjaMcpEntry: str(fileConfig.ninjaMcp, 'E:/worksrc/poe-ninja-mcp/dist/index.js'),
+    dataDir: str(process.env.POE_STANDALONE_DATA, home.dataDir),
+    bundledGoalsDir: str(fileConfig.goalsDir, path.join(REPO_ROOT, 'goals')),
+    userGoalsDir: path.join(home.dataDir, 'goals'),
+    uiHtmlPath: str(process.env.POE_STANDALONE_UI, home.uiHtml),
+    characterMcpEntry: home.characterMcp,
+    tradeMcpEntry: home.tradeMcp,
+    appraisalMcpEntry: home.appraisalMcp,
+    pobCalcMcpEntry: home.pobCalcMcp,
+    ninjaMcpEntry: home.ninjaMcp,
     nodeExecutable: process.execPath,
     tradeMinIntervalMs: Number(fileConfig.tradeMinIntervalMs) || 1800,
-    pipelineRoot: str(fileConfig.pipelineRoot, 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe1_cn'),
+    pipelineRoot: home.pipelineRoot,
     upstreamTimeoutMs: Number(fileConfig.upstreamTimeoutMs) || 120000
   };
 }

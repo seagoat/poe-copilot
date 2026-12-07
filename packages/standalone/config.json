@@ -1,8 +1,6 @@
 {
   "port": 4719,
   "host": "127.0.0.1",
-  "dataDir": "C:/Users/Brian/.gemini/antigravity/plugin_data/poe-copilot",
-  "pipelineRoot": "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe1_cn",
   "llm": {
     "model": "deepseek-chat",
     "maxRounds": 6

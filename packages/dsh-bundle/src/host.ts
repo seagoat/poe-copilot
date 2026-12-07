@@ -20,6 +20,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   CopilotRuntime,
   defineCopilotTools,
+  resolvePoEHomeConfig,
   toolInputJsonSchema,
   type ServerConfig
 } from '@poe-copilot/runtime';
@@ -27,7 +28,24 @@ import {
 export const name = 'poe-copilot-dsh';
 export const inject = ['webServer', 'tools'];
 
-const REPO_ROOT = 'E:/worksrc/poe-copilot';
+// This file is built to <repo>/packages/dsh-bundle/lib/host.js. Two layouts exist:
+//   * repo checkout  → three levels up is the checkout (packages/ui/dist is here)
+//   * installed pkg  → the profile's node_modules copy, which ships ui/index.html
+//     and goals/ inside the package (see scripts/build.mjs).
+const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const PACKAGE_DIR = path.resolve(HERE, '..');
+function detectRepoRoot(): string {
+  const candidate = path.resolve(HERE, '..', '..', '..');
+  if (fs.existsSync(path.join(candidate, 'packages', 'ui', 'dist', 'index.html'))) return candidate;
+  return PACKAGE_DIR;
+}
+const REPO_ROOT = process.env.POE_COPILOT_ROOT ?? detectRepoRoot();
+const BUNDLED_UI = fs.existsSync(path.join(REPO_ROOT, 'packages', 'ui', 'dist', 'index.html'))
+  ? path.join(REPO_ROOT, 'packages', 'ui', 'dist', 'index.html')
+  : path.join(PACKAGE_DIR, 'ui', 'index.html');
+const BUNDLED_GOALS = fs.existsSync(path.join(REPO_ROOT, 'goals'))
+  ? path.join(REPO_ROOT, 'goals')
+  : path.join(PACKAGE_DIR, 'goals');
 
 export interface BundleConfig {
   /** Persisted copilot state (todos, custom goals, annotations). Share it with Antigravity. */
@@ -67,23 +85,24 @@ const NATIVE_TOOLS: ReadonlyArray<readonly [modelName: string, tableName: string
 ];
 
 function resolveConfig(config: BundleConfig): ServerConfig & { pipelineRoot: string } {
-  const dataDir = config.dataDir ?? `${REPO_ROOT}/.data`;
+  // Everything defaults to the shared home (`$POE_COPILOT_HOME` or ~/.poe-copilot)
+  // written by scripts/setup.mjs; the bundle row config only overrides.
+  const home = resolvePoEHomeConfig({ repoRoot: REPO_ROOT, overrides: config as Record<string, unknown> });
+  const dataDir = home.dataDir;
   return {
     repoRoot: REPO_ROOT,
     dataDir,
-    bundledGoalsDir: config.goalsDir ?? `${REPO_ROOT}/goals`,
-    userGoalsDir: `${dataDir}/goals`,
-    uiHtmlPath: config.uiHtml ?? `${REPO_ROOT}/packages/ui/dist/index.html`,
-    characterMcpEntry:
-      config.characterMcp ??
-      'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe-character-mcp/src/index.mjs',
-    tradeMcpEntry: config.tradeMcp ?? 'E:/worksrc/poe-trade-mcp/src/index.mjs',
-    appraisalMcpEntry: config.appraisalMcp ?? 'E:/worksrc/poe-trade-mcp/appraisal/index.mjs',
-    pobCalcMcpEntry: config.pobCalcMcp ?? 'E:/worksrc/pob-calc-mcp/dist/index.js',
-    ninjaMcpEntry: config.ninjaMcp ?? 'E:/worksrc/poe-ninja-mcp/dist/index.js',
+    bundledGoalsDir: config.goalsDir ?? BUNDLED_GOALS,
+    userGoalsDir: path.join(home.dataDir, 'goals'),
+    uiHtmlPath: fs.existsSync(home.uiHtml) ? home.uiHtml : BUNDLED_UI,
+    characterMcpEntry: home.characterMcp,
+    tradeMcpEntry: home.tradeMcp,
+    appraisalMcpEntry: home.appraisalMcp,
+    pobCalcMcpEntry: home.pobCalcMcp,
+    ninjaMcpEntry: home.ninjaMcp,
     nodeExecutable: process.execPath,
     tradeMinIntervalMs: config.tradeMinIntervalMs ?? 1800,
-    pipelineRoot: config.pipelineRoot ?? 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/poe1_cn',
+    pipelineRoot: home.pipelineRoot,
     upstreamTimeoutMs: 120000
   };
 }

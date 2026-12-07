@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "poe_copilot": {
+      "command": "node",
+      "args": ["<repo>/packages/server/dist/index.js", "--data_dir=${PLUGIN_DATA}"],
+      "env": {
+        "POE_COPILOT_APP_HTML": "<repo>/packages/ui/dist/index.html",
+        "POE_COPILOT_GOALS_DIR": "<repo>/goals",
+        "POE_CHARACTER_MCP_ENTRY": "<home>/repos/poe-character-mcp/src/index.mjs",
+        "POE_TRADE_MCP_ENTRY": "<home>/repos/poe-trade-mcp/src/index.mjs",
+        "POE_APPRAISAL_MCP_ENTRY": "<home>/repos/poe-trade-mcp/appraisal/index.mjs",
+        "POE_CALC_MCP_ENTRY": "<home>/repos/pob-calc-mcp/dist/index.js",
+        "POE_NINJA_MCP_ENTRY": "<home>/repos/poe-ninja-mcp/dist/index.js"
+      }
+    }
+  }
+}

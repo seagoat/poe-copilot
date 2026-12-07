@@ -1,0 +1,84 @@
+id: poe2-huangguabu
+game: poe2
+title: PoE2 榴弹/火焰异常（黄瓜不）
+characterName: 黄瓜不
+league: 周年庆巅峰挑战
+archetype: 宝石军团（Gemling Legionnaire）· 黏油榴弹 + 龙卷旋风 + 黑焰混沌点燃
+referenceBuild: WeGame 实时角色档案（poe2_cn）
+
+strategy:
+  budgetTier: 终局 T16 进阶调优期
+  contentTarget: 异界 T16 速刷与终局首领
+  craftPreference: hybrid
+  survivalVsDps: balanced
+  notes:
+    - 重点核查元素抗/混沌抗、增幅插槽（符文/魂核）完整性与主力技能等级
+    - PoE2 暂无公开仓库 API，仓库物资以游戏内盘点为准；市集支持走 poe-trade-mcp game=poe2
+
+resistTargets:
+  fire:
+    cap: 75
+    baselineOffset: -25
+    recommendedFix: 核查剧情抗性书（+15%）与异界惩罚后的实际火抗面板，缺口可用装备符文或戒指补足。
+  cold:
+    cap: 75
+    baselineOffset: -25
+    recommendedFix: 核查冰抗面板，优先通过鞋/护手符文插槽低成本补满。
+  lightning:
+    cap: 75
+    baselineOffset: -25
+    recommendedFix: 核查电抗面板，优先通过符文或戒指补满。
+  chaos:
+    cap: 75
+    baselineOffset: 0
+    recommendedFix: 当前胸甲「无生之辱」4 槽提供高额混沌抗，保持混沌抗 >= 75%。
+
+poe2Rules:
+  minSpirit: 220
+  checkAugmentSockets: true
+  minSkillLevel: 19
+
+upgradeRoadmap:
+  - id: poe2-upgrade-skills
+    order: 1
+    title: 补齐主力技能宝石等级至 Lv19~20
+    slot: Skills
+    estimatedCost: 低~中（未切割技能宝石）
+    priority: P0
+    craftOrBuy: farm
+    rationale: 黏油榴弹（Lv17）、震地战吼/震波图腾（Lv15）等仍有等级提升空间。
+    tradeHint:
+      label: 查 PoE2 20 级未切割技能宝石
+      game: poe2
+      term: 未切割技能宝石
+      status: securable
+      limit: 8
+  - id: poe2-upgrade-talents
+    order: 2
+    title: 核对武器套装 1/2 专精与未分配天赋点
+    slot: Passives
+    estimatedCost: 0（洗点金币）
+    priority: P1
+    craftOrBuy: farm
+    rationale: 确认双武器切换（摧城弩 vs 鸣谐长杖）专精点收益最大化。
+
+reservedStash: []
+
+mechanicsNotes:
+  - PoE2 无公开仓库 API（WeGame 助手仅返回角色、装备、技能、珠宝与天赋树）。
+  - PoE2 装备增幅插槽（符文/魂核）与羁绊词缀可显著影响抗性与精魂总量。
+  - 物品估价 MCP（poe_appraisal）目前仅支持 PoE1，PoE2 查价请直接使用市集搜索（game=poe2）。
+
+initialTodos:
+  - id: poe2-check-skill-levels
+    title: 评估黏油榴弹（Lv17）等核心技能升至 Lv19/20
+    detail: 检查魔力与属性需求后升级主力输出技能宝石。
+    priority: P0
+    category: 技能等级
+    gapCode: POE2_LOW_SKILL_LEVEL
+  - id: poe2-check-talents
+    title: 复核天赋树与武器套装 1/2 专精分配
+    detail: WeGame 档案显示 totalTalentCount 与 assignedTalentCount 存在差值，游戏内确认是否漏领剧情天赋书或专精点。
+    priority: P1
+    category: 天赋专精
+    gapCode: POE2_UNASSIGNED_TALENTS

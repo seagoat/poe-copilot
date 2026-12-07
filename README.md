@@ -2,49 +2,60 @@
 
 PoE1 + PoE2 通用角色构筑优化闭环：游戏无关诊断内核 + 传输无关 runtime + 每 harness 一套 UI 层。
 
-## 架构概览
+## 快速安装（别人怎么用）
 
-- `packages/core`：游戏无关模型（`CharacterSnapshot` / `BuildGoalSpec` / `DiagnosticReport` / `TodoItem` / `TradeSearchResult` / `AppraisalResult`）、ADR-04 双读兼容层（`structuredContent ?? JSON.parse(content[0].text)`）、硬规则诊断引擎与快照绑定 TODO 持久化。
-- `packages/runtime`：**传输无关**的编排核心 —— `CopilotRuntime`（上游 MCP hub、快照/目标/待办/估价缓存、dashboard 组装）+ **唯一一份工具表** `defineCopilotTools(registrar, runtime)`。任何宿主实现 `ToolRegistrar` 就拿到全部 54 个工具；本包不认识 MCP 传输，也不认识任何 UI。
-  - 上游 hub 懒连接三套 stdio MCP：`poe-character-mcp`（PoE1 + PoE2 WeGame）、`poe-trade-mcp`（国服网页市集）、`poe-appraisal-mcp`（估价，与 trade **共享同一把单飞串行限流锁**，严守国服 `3 req/5s`），另接 `pob-calc-mcp`（真实 ΔDPS/ΔEHP）与 `poe-ninja-mcp`。
-- `packages/server`：**MCP (stdio) 传输壳** —— 把 runtime 的工具表接到 `McpServer`，并发布 MCP App 资源（`ui://poe-copilot/app.html`）。
-- `packages/ui`：React + Vite + `@modelcontextprotocol/ext-apps` 单文件 MCP App（`aux_pane` 侧边栏实时联动 + `global` 全屏）。宿主耦合收敛在 `CopilotTransport`：Antigravity 走 ext-apps，DSH 走 HTTP。
-- `goals/`：样板 `build-goal.yaml`（PoE1 S31 `s31-sigua.yaml` 与 PoE2 `poe2-huangguabu.yaml`）。
-- `plugin/`：Antigravity 插件包（`plugin.json` / `mcp_config.json` / `assets/logo.svg` / `skills/` / `rules/`）。
-
-## 常用命令（Windows PowerShell）
+前置：Windows + **Node ≥ 22** + **pnpm** + **git**（PowerShell 5.1 自带即可）。
 
 ```powershell
-# 1. 构建并运行单元测试
-.\scripts\build.ps1
-
-# 2. 实机冒烟（验证 PoE1 + PoE2 读取、硬规则诊断与上游三 MCP 连通性）
-.\scripts\selftest.ps1
-
-# 3. 安装/同步 Antigravity 本地插件到 ~/.gemini/config/plugins/poe-copilot
-.\scripts\install-plugin.ps1
-
-# 4. 构建 DSH bundle（host 半边打包成单文件 lib/host.js）
-pnpm build:dsh
-#    安装进 DSH profile（一次性；之后改代码只需重建 + 刷新页面）：
-#    plugin_manager install_bundle，target = E:\worksrc\poe-copilot\packages\dsh-bundle
+git clone https://github.com/seagoat/poe-copilot.git
+cd poe-copilot
+pnpm install
+pnpm build
+node scripts/setup.mjs   # 克隆 4 个 MCP + PoE1 管线到 ~/.poe-copilot/repos，写配置，跑 doctor
 ```
 
-Unix / macOS 等价脚本：`./scripts/build.sh`、`./scripts/selftest.sh`、`./scripts/install-plugin.sh`。
+第一次使用只差两件事：
 
-## 两个 harness
+1. **登录态**：浏览器登录 <https://poe.game.qq.com>，F12 → Cookies 复制 `POESESSID`，粘到面板「更新登录态」页（只写本机 `session.txt`）。之后运行 `node scripts/doctor.mjs` 检查。
+2. **PoB（可选，实算需要）**：装 PoeCharm 便携版，或在 `~/.poe-copilot/config.json` 里设 `pobDir`。
+
+然后按宿主二选一：
+
+- **DSH**：Plugins → Install from local directory → 选 `packages/dsh-bundle`（或 Settings 里加市场索引
+  `https://raw.githubusercontent.com/seagoat/poe-copilot/main/market/index.json`）。
+- **Antigravity**：`node scripts/install-antigravity-plugin.mjs --install`，或 `/plugin` → Install from local directory → 选 `plugin/`。
+- **独立网页**：`pnpm start:standalone` → <http://127.0.0.1:4719/>。
+
+> 需要网络能访问 `poe.game.qq.com`（国服）。历史快照只能从安装后开始积累，脚本无法重建你过去的数据。
+PoE1 + PoE2 閫氱敤瑙掕壊鏋勭瓚浼樺寲闂幆锛氭父鎴忔棤鍏宠瘖鏂唴鏍?+ 浼犺緭鏃犲叧 runtime + 姣?harness 涓€濂?UI 灞傘€?
+## 鏋舵瀯姒傝
+
+- `packages/core`锛氭父鎴忔棤鍏虫ā鍨嬶紙`CharacterSnapshot` / `BuildGoalSpec` / `DiagnosticReport` / `TodoItem` / `TradeSearchResult` / `AppraisalResult`锛夈€丄DR-04 鍙岃鍏煎灞傦紙`structuredContent ?? JSON.parse(content[0].text)`锛夈€佺‖瑙勫垯璇婃柇寮曟搸涓庡揩鐓х粦瀹?TODO 鎸佷箙鍖栥€?- `packages/runtime`锛?*浼犺緭鏃犲叧**鐨勭紪鎺掓牳蹇?鈥斺€?`CopilotRuntime`锛堜笂娓?MCP hub銆佸揩鐓?鐩爣/寰呭姙/浼颁环缂撳瓨銆乨ashboard 缁勮锛? **鍞竴涓€浠藉伐鍏疯〃** `defineCopilotTools(registrar, runtime)`銆備换浣曞涓诲疄鐜?`ToolRegistrar` 灏辨嬁鍒板叏閮?54 涓伐鍏凤紱鏈寘涓嶈璇?MCP 浼犺緭锛屼篃涓嶈璇嗕换浣?UI銆?  - 涓婃父 hub 鎳掕繛鎺ヤ笁濂?stdio MCP锛歚poe-character-mcp`锛圥oE1 + PoE2 WeGame锛夈€乣poe-trade-mcp`锛堝浗鏈嶇綉椤靛競闆嗭級銆乣poe-appraisal-mcp`锛堜及浠凤紝涓?trade **鍏变韩鍚屼竴鎶婂崟椋炰覆琛岄檺娴侀攣**锛屼弗瀹堝浗鏈?`3 req/5s`锛夛紝鍙︽帴 `pob-calc-mcp`锛堢湡瀹?螖DPS/螖EHP锛変笌 `poe-ninja-mcp`銆?- `packages/server`锛?*MCP (stdio) 浼犺緭澹?* 鈥斺€?鎶?runtime 鐨勫伐鍏疯〃鎺ュ埌 `McpServer`锛屽苟鍙戝竷 MCP App 璧勬簮锛坄ui://poe-copilot/app.html`锛夈€?- `packages/ui`锛歊eact + Vite + `@modelcontextprotocol/ext-apps` 鍗曟枃浠?MCP App锛坄aux_pane` 渚ц竟鏍忓疄鏃惰仈鍔?+ `global` 鍏ㄥ睆锛夈€傚涓昏€﹀悎鏀舵暃鍦?`CopilotTransport`锛欰ntigravity 璧?ext-apps锛孌SH 璧?HTTP銆?- `goals/`锛氭牱鏉?`build-goal.yaml`锛圥oE1 S31 `s31-sigua.yaml` 涓?PoE2 `poe2-huangguabu.yaml`锛夈€?- `plugin/`锛欰ntigravity 鎻掍欢鍖咃紙`plugin.json` / `mcp_config.json` / `assets/logo.svg` / `skills/` / `rules/`锛夈€?
+## 甯哥敤鍛戒护锛圵indows PowerShell锛?
+```powershell
+# 1. 鏋勫缓骞惰繍琛屽崟鍏冩祴璇?.\scripts\build.ps1
+
+# 2. 瀹炴満鍐掔儫锛堥獙璇?PoE1 + PoE2 璇诲彇銆佺‖瑙勫垯璇婃柇涓庝笂娓镐笁 MCP 杩為€氭€э級
+.\scripts\selftest.ps1
+
+# 3. 瀹夎/鍚屾 Antigravity 鏈湴鎻掍欢鍒?~/.gemini/config/plugins/poe-copilot
+.\scripts\install-plugin.ps1
+
+# 4. 鏋勫缓 DSH bundle锛坔ost 鍗婅竟鎵撳寘鎴愬崟鏂囦欢 lib/host.js锛?pnpm build:dsh
+#    瀹夎杩?DSH profile锛堜竴娆℃€э紱涔嬪悗鏀逛唬鐮佸彧闇€閲嶅缓 + 鍒锋柊椤甸潰锛夛細
+#    plugin_manager install_bundle锛宼arget = E:\worksrc\poe-copilot\packages\dsh-bundle
+```
+
+Unix / macOS 绛変环鑴氭湰锛歚./scripts/build.sh`銆乣./scripts/selftest.sh`銆乣./scripts/install-plugin.sh`銆?
+## 涓や釜 harness
 
 | | Antigravity | DSH |
 | --- | --- | --- |
-| 入口 | `plugin/mcp_config.json` → `packages/server/dist/index.js`（stdio MCP） | `packages/dsh-bundle`（Host 路由 + 原生侧边栏 tab） |
-| UI | MCP App（`ui://` + `aux_pane`，ext-apps postMessage） | 右侧栏 tab，iframe `GET /poe/app` |
-| 工具执行 | MCP `callServerTool` | `POST /poe/api/call` |
-| 共享 | `packages/runtime` 的 `defineCopilotTools`（唯一工具表）与 `.data` | 同左 |
+| 鍏ュ彛 | `plugin/mcp_config.json` 鈫?`packages/server/dist/index.js`锛坰tdio MCP锛?| `packages/dsh-bundle`锛圚ost 璺敱 + 鍘熺敓渚ц竟鏍?tab锛?|
+| UI | MCP App锛坄ui://` + `aux_pane`锛宔xt-apps postMessage锛?| 鍙充晶鏍?tab锛宨frame `GET /poe/app` |
+| 宸ュ叿鎵ц | MCP `callServerTool` | `POST /poe/api/call` |
+| 鍏变韩 | `packages/runtime` 鐨?`defineCopilotTools`锛堝敮涓€宸ュ叿琛級涓?`.data` | 鍚屽乏 |
 
-细节见 `packages/dsh-bundle/docs/DETAIL.md`。
-
-## 阶段状态
-
-- **Phase 1**：骨架 + 硬规则诊断 + 侧边栏 MCP App + PoE1/PoE2 读侧冒烟 + `poe_appraisal` 共享串行锁接入。
-- **Phase 2**：独立仓 `E:\worksrc\pob-calc-mcp`（常驻 LuaJIT Worker 池）接入精确 `ΔDPS / ΔEHP / ΔMaxHit`。
-- **Phase 3（进行中）**：runtime / MCP 传输 / UI 宿主解耦 —— Antigravity 与 DSH 共用一份工具表与一份视图源码。
+缁嗚妭瑙?`packages/dsh-bundle/docs/DETAIL.md`銆?
+## 闃舵鐘舵€?
+- **Phase 1**锛氶鏋?+ 纭鍒欒瘖鏂?+ 渚ц竟鏍?MCP App + PoE1/PoE2 璇讳晶鍐掔儫 + `poe_appraisal` 鍏变韩涓茶閿佹帴鍏ャ€?- **Phase 2**锛氱嫭绔嬩粨 `E:\worksrc\pob-calc-mcp`锛堝父椹?LuaJIT Worker 姹狅級鎺ュ叆绮剧‘ `螖DPS / 螖EHP / 螖MaxHit`銆?- **Phase 3锛堣繘琛屼腑锛?*锛歳untime / MCP 浼犺緭 / UI 瀹夸富瑙ｈ€?鈥斺€?Antigravity 涓?DSH 鍏辩敤涓€浠藉伐鍏疯〃涓庝竴浠借鍥炬簮鐮併€?
