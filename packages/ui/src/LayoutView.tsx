@@ -34,6 +34,9 @@ export interface LayoutViewProps {
   onSearchTrade: (hint: Partial<TradeQueryHint>) => void;
   onAttachContext: (label: string, text: string) => void;
   onSendMessage: (text: string) => void;
+  /** 受控选中：外部点列表时高亮网格里的同一件物品 */
+  selectedItemKey?: string | null;
+  onSelectItem?: (item: StashLayoutItem | null) => void;
 }
 
 function stripSuperior(text: string): string {
@@ -237,9 +240,27 @@ export function LayoutView(props: LayoutViewProps) {
   const [showUnevalCorner, setShowUnevalCorner] = useState(true);
   const [search, setSearch] = useState('');
   const [compactSpecial, setCompactSpecial] = useState(true);
-  const [selected, setSelected] = useState<StashLayoutItem | null>(null);
+  const [internalSelected, setInternalSelected] = useState<StashLayoutItem | null>(null);
   const [reasonDraft, setReasonDraft] = useState('');
   const [savingTag, setSavingTag] = useState(false);
+
+  // 选中状态可以受控（左右分栏联动）：外部传 selectedItemKey 时以外部为准，
+  // 否则退回组件内部状态（独立使用 LayoutView 的场景）。
+  const selected = useMemo<StashLayoutItem | null>(() => {
+    if (props.selectedItemKey === undefined) return internalSelected;
+    if (!props.selectedItemKey) return null;
+    const pool = [
+      ...(layout?.equipment ?? []),
+      ...(layout?.inventory.items ?? []),
+      ...(layout?.activeTab?.items ?? [])
+    ];
+    return pool.find((item) => item.itemKey === props.selectedItemKey) ?? null;
+  }, [props.selectedItemKey, internalSelected, layout]);
+
+  const selectItem = (item: StashLayoutItem | null) => {
+    setInternalSelected(item);
+    props.onSelectItem?.(item);
+  };
 
   const effectiveSurface: SubSurface = game === 'poe2' ? 'equipment' : surface;
 
@@ -299,7 +320,7 @@ export function LayoutView(props: LayoutViewProps) {
       }
       return;
     }
-    setSelected(item);
+    selectItem(item);
     const ann = getItemAnnotation(item, annotations);
     setReasonDraft(ann?.build?.reason ?? '');
   };
@@ -924,7 +945,7 @@ export function LayoutView(props: LayoutViewProps) {
                 {selected.corrupted ? ' · 已腐化' : ''}
               </div>
             </div>
-            <button className="btn btn-xs" onClick={() => setSelected(null)}>
+            <button className="btn btn-xs" onClick={() => selectItem(null)}>
               关闭
             </button>
           </div>

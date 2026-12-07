@@ -14,6 +14,7 @@ import type {
   PobSpectreEntry,
   PobVisceraEntry,
   ShoppingListItem,
+  StashLayoutItem,
   StashLayoutPayload,
   TodoItem,
   TradeCacheMode,
@@ -82,7 +83,9 @@ export function AppView() {
   const [newTodoPriority, setNewTodoPriority] = useState<'P0' | 'P1' | 'P2'>('P1');
 
   // Gear / Appraisal / 1:1 Layout state
-  const [gearSubTab, setGearSubTab] = useState<'equipped' | 'stash' | 'roadmap'>('equipped');
+  const [gearListFilter, setGearListFilter] = useState<'all' | 'equipment' | 'inventory' | 'stash'>('all');
+  const [gearSearch, setGearSearch] = useState('');
+  const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
   const [stashCandidates, setStashCandidates] = useState<AppraisalCandidate[]>([]);
   const [appraisals, setAppraisals] = useState<Record<string, AppraisalResult>>({});
   const [appraisingKey, setAppraisingKey] = useState<string | null>(null);
@@ -623,6 +626,23 @@ export function AppView() {
     void loadStashLayout(state.game, activeStashTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, state?.game]);
+
+  // 右侧统一物品列表：人物 / 背包 / 当前仓库页 三类来源
+  const gearItems = useMemo<Array<{ item: StashLayoutItem; kind: 'equipment' | 'inventory' | 'stash' }>>(() => {
+    if (!stashLayout) return [];
+    return [
+      ...stashLayout.equipment.map((item) => ({ item, kind: 'equipment' as const })),
+      ...stashLayout.inventory.items.map((item) => ({ item, kind: 'inventory' as const })),
+      ...(stashLayout.activeTab?.items ?? []).map((item) => ({ item, kind: 'stash' as const }))
+    ];
+  }, [stashLayout]);
+
+  // 左栏点选后，让右侧列表滚到对应行（否则选中了但看不到）
+  useEffect(() => {
+    if (!selectedItemKey) return;
+    const node = document.querySelector(`[data-gear-key="${selectedItemKey}"]`);
+    node?.scrollIntoView({ block: 'nearest' });
+  }, [selectedItemKey]);
 
   const handleAnnotateItem = useCallback(
     async (input: {
@@ -1369,6 +1389,62 @@ export function AppView() {
         {/* TAB 2: TODOS */}
         {tab === 'todos' && (
           <>
+            {report.roadmap.length > 0 && (
+              <div className="card">
+                <div className="card-header">
+                  <div>
+                    <strong>大件路线（未来装备 · {report.roadmap.length} 步）</strong>
+                    <div className="muted">还没买/还没做的大件，和普通待办一起推进</div>
+                  </div>
+                </div>
+                {report.roadmap.map((step) => (
+                  <div key={step.id} style={{ padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                    <div className="card-header" style={{ padding: 0 }}>
+                      <div>
+                        <span className="badge badge-info" style={{ marginRight: 6 }}>
+                          #{step.order} · {step.priority}
+                        </span>
+                        <strong>{step.title}</strong>
+                        <span className="badge badge-muted" style={{ marginLeft: 8 }}>
+                          {step.craftOrBuy} · {step.estimatedCost}
+                        </span>
+                      </div>
+                      <div className="actions-row">
+                        {step.tradeHint && (
+                          <button className="btn btn-xs btn-primary" onClick={() => runTradeSearch(step.tradeHint!)}>
+                            {step.tradeHint.label}
+                          </button>
+                        )}
+                        {canMessage && (
+                          <button
+                            className="btn btn-xs"
+                            onClick={() =>
+                              sendChatPrompt(
+                                `准备推进大件 #${step.order}「${step.title}」（预算 ${step.estimatedCost}，方式 ${step.craftOrBuy}）。请给我细化采购/自制步骤与防踩坑清单。`
+                              )
+                            }
+                          >
+                            聊推进方案
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="muted">{step.rationale}</div>
+                  </div>
+                ))}
+                {report.mechanicsNotes.length > 0 && (
+                  <>
+                    <div className="section-title">已验证机制防踩坑备忘</div>
+                    <ul className="evidence">
+                      {report.mechanicsNotes.map((note, index) => (
+                        <li key={index}>{note}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
+
             <form className="card" onSubmit={handleAddTodo}>
               <div className="section-title">新增待办（自动绑定快照 {snapshot.snapshotId}）</div>
               <div className="form-row">
@@ -1491,219 +1567,199 @@ export function AppView() {
                 onSearchTrade={(hint) => void runTradeSearch(hint)}
                 onAttachContext={(label, text) => void attachContext(label, text)}
                 onSendMessage={(text) => void sendChatPrompt(text)}
+                selectedItemKey={selectedItemKey}
+                onSelectItem={(item) => setSelectedItemKey(item?.itemKey ?? null)}
               />
             </div>
 
             <div className="gear-split-right">
             <div className="actions-row">
-              <button
-                className={`btn btn-xs ${gearSubTab === 'equipped' ? 'btn-primary' : ''}`}
-                onClick={() => setGearSubTab('equipped')}
-              >
-                已穿装备 ({snapshot.equipment.length})
-              </button>
-              <button
-                className={`btn btn-xs ${gearSubTab === 'stash' ? 'btn-primary' : ''}`}
-                onClick={() => {
-                  setGearSubTab('stash');
-                  if (state.game === 'poe1' && stashCandidates.length === 0) {
-                    void handleLoadStashCandidates();
-                  }
-                }}
-              >
-                仓库估价 {state.game === 'poe2' ? '(PoE1专属)' : ''}
-              </button>
-              <button
-                className={`btn btn-xs ${gearSubTab === 'roadmap' ? 'btn-primary' : ''}`}
-                onClick={() => setGearSubTab('roadmap')}
-              >
-                大件路线 ({report.roadmap.length})
+              {(
+                [
+                  ['all', `全部 ${gearItems.length}`],
+                  ['equipment', `人物 ${gearItems.filter((x) => x.kind === 'equipment').length}`],
+                  ['inventory', `背包 ${gearItems.filter((x) => x.kind === 'inventory').length}`],
+                  ['stash', `仓库 ${gearItems.filter((x) => x.kind === 'stash').length}`]
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  className={`btn btn-xs ${gearListFilter === key ? 'btn-primary' : ''}`}
+                  onClick={() => setGearListFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="actions-row">
+              <input
+                className="input"
+                style={{ flex: 1, minWidth: 120 }}
+                placeholder="搜索名称 / 底子 / 词缀"
+                value={gearSearch}
+                onChange={(event) => setGearSearch(event.target.value)}
+              />
+              <button className="btn btn-xs" onClick={() => void handleLoadStashCandidates()}>
+                扫描仓库稀有件
               </button>
             </div>
+            <div className="muted" style={{ marginBottom: 6 }}>
+              左栏点选物品会同步到这里（高亮同一件）
+              {state.game === 'poe2' ? ' · PoE2 估价暂不可用' : ' · 估价走共享串行市集锁'}
+            </div>
 
-            {report.reservedStash.length > 0 && (
-              <div className="card">
-                <div className="section-title">仓库保留底子护栏（切勿误卖）</div>
-                {report.reservedStash.map((r, i) => (
-                  <div key={i} className="muted">
-                    <strong style={{ color: 'var(--yellow)' }}>{r.location}</strong> · {r.item} — {r.purpose}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {gearSubTab === 'equipped' && (
-              <>
-                {state.game === 'poe2' && (
-                  <div className="banner info">
-                    物品估价 MCP (`poe_appraisal`) 当前仅支持 PoE1，PoE2 估价后续追加；PoE2 查价请使用「市集速查」。
-                  </div>
-                )}
-                {snapshot.equipment.map((item) => {
-                  const canAppraise = state.game === 'poe1' && item.rarity === 'rare';
-                  const appRes = appraisals[item.itemKey];
-                  const ann = annotations[item.itemKey];
-                  const annPrice = formatShortPrice(ann?.market ?? null);
-                  return (
-                    <div key={item.itemKey} className={`item-card rarity-${item.rarity}`}>
-                      <div className="card-header">
-                        <div>
-                          <span className="badge badge-muted" style={{ marginRight: 6 }}>
-                            {item.slot ?? '?'}
+            {gearItems
+              .filter((entry) => (gearListFilter === 'all' ? true : entry.kind === gearListFilter))
+              .filter((entry) => {
+                const query = gearSearch.trim().toLowerCase();
+                if (!query) return true;
+                const hay = [entry.item.name, entry.item.typeLine, entry.item.slot ?? '', ...(entry.item.modsText ?? [])]
+                  .join('\n')
+                  .toLowerCase();
+                return hay.includes(query);
+              })
+              .map(({ item, kind }) => {
+                const ann = annotations[item.itemKey];
+                const appRes = appraisals[item.itemKey];
+                const annPrice = formatShortPrice(ann?.market ?? null);
+                const isSelected = selectedItemKey === item.itemKey;
+                return (
+                  <div
+                    key={item.itemKey}
+                    data-gear-key={item.itemKey}
+                    className={`item-card rarity-${item.rarity}`}
+                    style={isSelected ? { borderColor: 'var(--accent, #60a5fa)', boxShadow: '0 0 0 1px var(--accent, #60a5fa)' } : undefined}
+                  >
+                    <div
+                      className="card-header"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => setSelectedItemKey(isSelected ? null : item.itemKey)}
+                    >
+                      <div>
+                        <span className="badge badge-muted" style={{ marginRight: 6 }}>
+                          {kind === 'equipment' ? item.slot ?? '人物' : kind === 'inventory' ? '背包' : '仓库'}
+                        </span>
+                        <strong>
+                          {item.name ? `${item.name} · ` : ''}
+                          {item.typeLine}
+                        </strong>
+                        {ann && ann.status !== 'unevaluated' && (
+                          <span
+                            className={`badge ${
+                              ann.status === 'high_price'
+                                ? 'badge-gold'
+                                : ann.status === 'useful'
+                                  ? 'badge-green'
+                                  : 'badge-muted'
+                            }`}
+                            style={{ marginLeft: 6 }}
+                          >
+                            {ann.status === 'high_price' ? '💰 高价格' : ann.status === 'useful' ? '★ 有用' : '✕ 可清仓'}
+                            {annPrice ? ` · ${annPrice}` : ''}
                           </span>
-                          <strong>{item.name ? `${item.name} · ` : ''}{item.typeLine}</strong>
-                          {ann && ann.status !== 'unevaluated' && (
-                            <span
-                              className={`badge ${
-                                ann.status === 'high_price'
-                                  ? 'badge-gold'
-                                  : ann.status === 'useful'
-                                    ? 'badge-green'
-                                    : 'badge-muted'
-                              }`}
-                              style={{ marginLeft: 6 }}
-                            >
-                              {ann.status === 'high_price' ? '💰 高价格' : ann.status === 'useful' ? '★ 有用' : '✕ 可清仓'}
-                              {annPrice ? ` · ${annPrice}` : ''}
-                            </span>
-                          )}
-                          <span className="muted">
-                            {' '}
-                            (ilvl {item.ilvl ?? '?'}
-                            {item.links ? ` · ${item.links}L` : ''}
-                            {item.socketCount ? ` · 槽 ${item.socketedCount ?? 0}/${item.socketCount}` : ''}
-                            {item.corrupted ? ' · 已腐化' : ''})
-                          </span>
+                        )}
+                        <span className="muted">
+                          {' '}
+                          (ilvl {item.ilvl ?? '?'}
+                          {item.links ? ` · ${item.links}L` : ''})
+                        </span>
+                      </div>
+                      <div className="actions-row">
+                        {state.game === 'poe1' && item.rarity === 'rare' && (
+                          <button
+                            className="btn btn-xs btn-primary"
+                            disabled={appraisingKey !== null}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void handleAppraiseItem(item.itemKey, item.slot, 'lift');
+                            }}
+                          >
+                            {appraisingKey === item.itemKey ? `估价中 ${appraisingSeconds}s...` : '估价'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {isSelected && (
+                      <>
+                        <div className="mod-list">
+                          {(item.modsText ?? []).map((mod, index) => (
+                            <div key={index}>{mod}</div>
+                          ))}
                         </div>
                         <div className="actions-row">
-                          {canAppraise && (
-                            <button
-                              className="btn btn-xs btn-primary"
-                              disabled={appraisingKey !== null}
-                              onClick={() => handleAppraiseItem(item.itemKey, item.slot, 'lift')}
-                            >
-                              {appraisingKey === item.itemKey ? `估价中 ${appraisingSeconds}s...` : '快速估价'}
-                            </button>
-                          )}
+                          <button className="btn btn-xs" onClick={() => void handleAnnotateItem({ itemKey: item.itemKey, status: 'useful' })}>
+                            ★ 有用
+                          </button>
+                          <button className="btn btn-xs" onClick={() => void handleAnnotateItem({ itemKey: item.itemKey, status: 'high_price' })}>
+                            💰 高价
+                          </button>
+                          <button className="btn btn-xs" onClick={() => void handleAnnotateItem({ itemKey: item.itemKey, status: 'useless' })}>
+                            ✕ 可清仓
+                          </button>
                           {canUpdateContext && (
                             <button
                               className="btn btn-xs"
                               onClick={() =>
                                 attachContext(
-                                  `${item.slot}:${item.typeLine}`,
-                                  `[${state.game.toUpperCase()} 装备] ${item.slot} ${item.name} ${item.typeLine} (ilvl ${item.ilvl})\n词缀：\n${item.modsText.join('\n')}`
+                                  `${item.slot ?? kind}:${item.typeLine}`,
+                                  `[${state.game.toUpperCase()} 物品] ${item.locationText} · ${item.name} ${item.typeLine} (ilvl ${item.ilvl})\n词缀：\n${(item.modsText ?? []).join('\n')}`
                                 )
                               }
                             >
                               挂上下文
                             </button>
                           )}
+                          {canMessage && (
+                            <button
+                              className="btn btn-xs"
+                              onClick={() =>
+                                sendChatPrompt(
+                                  `帮我看这件物品：${item.name ? item.name + ' · ' : ''}${item.typeLine}（ilvl ${item.ilvl ?? '?'}，${item.locationText}）。词缀：${(item.modsText ?? []).join(' / ')}。值不值得留/换/卖？`
+                                )
+                              }
+                            >
+                              让 Copilot 看
+                            </button>
+                          )}
                         </div>
-                      </div>
-                      <div className="mod-list">
-                        {item.modsText.map((m, idx) => (
-                          <div key={idx}>{m}</div>
-                        ))}
+                        {appRes && renderAppraisalCard(appRes)}
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+
+            {stashCandidates.length > 0 && (
+              <details style={{ marginTop: 8 }}>
+                <summary className="muted">仓库稀有候选（{stashCandidates.length}）</summary>
+                {stashCandidates.map((candidate) => {
+                  const appRes = appraisals[candidate.itemKey];
+                  return (
+                    <div key={candidate.itemKey} className="item-card rarity-rare">
+                      <div className="card-header">
+                        <div>
+                          <strong>
+                            {candidate.name ? `${candidate.name} · ` : ''}
+                            {candidate.baseType}
+                          </strong>
+                          <span className="muted">
+                            {' '}
+                            (ilvl {candidate.ilvl ?? '?'} · {candidate.modCount} 条词缀 · {candidate.slot ?? '仓库'})
+                          </span>
+                        </div>
+                        <button
+                          className="btn btn-xs btn-primary"
+                          disabled={appraisingKey !== null}
+                          onClick={() => handleAppraiseItem(candidate.itemKey, undefined, 'lift')}
+                        >
+                          {appraisingKey === candidate.itemKey ? `估价中 ${appraisingSeconds}s...` : '快速估价'}
+                        </button>
                       </div>
                       {appRes && renderAppraisalCard(appRes)}
                     </div>
                   );
                 })}
-              </>
-            )}
-
-            {gearSubTab === 'stash' && (
-              <>
-                {state.game === 'poe2' ? (
-                  <div className="card">
-                    <strong>PoE2 暂无公开仓库 API 与估价支持</strong>
-                    <div className="muted">WeGame 助手仅返回角色与装备；PoE2 估价将在后续 `poe_appraisal` 追加 PoE2 支持后自动启用。</div>
-                  </div>
-                ) : (
-                  <>
-                    <div className="actions-row">
-                      <button className="btn btn-xs" onClick={handleLoadStashCandidates}>
-                        重新扫描仓库稀有件
-                      </button>
-                      <span className="muted">点击估价将走共享串行市集锁（不与市集搜索抢限流）</span>
-                    </div>
-                    {stashCandidates.map((cand) => {
-                      const appRes = appraisals[cand.itemKey];
-                      return (
-                        <div key={cand.itemKey} className="item-card rarity-rare">
-                          <div className="card-header">
-                            <div>
-                              <strong>{cand.name ? `${cand.name} · ` : ''}{cand.baseType}</strong>
-                              <span className="muted">
-                                {' '}
-                                (ilvl {cand.ilvl ?? '?'} · {cand.modCount} 条词缀 · {cand.slot ?? '仓库'})
-                              </span>
-                            </div>
-                            <button
-                              className="btn btn-xs btn-primary"
-                              disabled={appraisingKey !== null}
-                              onClick={() => handleAppraiseItem(cand.itemKey, undefined, 'lift')}
-                            >
-                              {appraisingKey === cand.itemKey ? `估价中 ${appraisingSeconds}s...` : '快速估价'}
-                            </button>
-                          </div>
-                          {appRes && renderAppraisalCard(appRes)}
-                        </div>
-                      );
-                    })}
-                  </>
-                )}
-              </>
-            )}
-
-            {gearSubTab === 'roadmap' && (
-              <>
-                {report.roadmap.map((step) => (
-                  <div key={step.id} className="card">
-                    <div className="card-header">
-                      <div>
-                        <span className="badge badge-info" style={{ marginRight: 6 }}>
-                          #{step.order} · {step.priority}
-                        </span>
-                        <strong>{step.title}</strong>
-                      </div>
-                      <span className="badge badge-muted">
-                        {step.craftOrBuy} · {step.estimatedCost}
-                      </span>
-                    </div>
-                    <div className="muted">{step.rationale}</div>
-                    <div className="actions-row">
-                      {step.tradeHint && (
-                        <button className="btn btn-xs btn-primary" onClick={() => runTradeSearch(step.tradeHint!)}>
-                          {step.tradeHint.label}
-                        </button>
-                      )}
-                      {canMessage && (
-                        <button
-                          className="btn btn-xs"
-                          onClick={() =>
-                            sendChatPrompt(
-                              `准备推进大件 #${step.order}「${step.title}」（预算 ${step.estimatedCost}，方式 ${step.craftOrBuy}）。请给我细化采购/自制步骤与防踩坑清单。`
-                            )
-                          }
-                        >
-                          聊推进方案
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-                {report.mechanicsNotes.length > 0 && (
-                  <div className="card">
-                    <div className="section-title">已验证机制防踩坑备忘</div>
-                    <ul className="evidence">
-                      {report.mechanicsNotes.map((n, i) => (
-                        <li key={i}>{n}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </>
+              </details>
             )}
             </div>
           </div>
