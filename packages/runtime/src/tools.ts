@@ -1354,7 +1354,8 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         game: gameEnum,
         snapshot: z.string().optional(),
         tab: z.union([z.string(), z.number()]).optional(),
-        includeEmpty: z.boolean().optional()
+        includeEmpty: z.boolean().optional(),
+        allTabs: z.boolean().optional().describe('同时返回所有仓库页的物品（用于跨页列表与跳转）')
       },
       _meta: APP_ONLY_META
     },

@@ -535,6 +535,7 @@ export class CopilotRuntime {
     snapshot?: string;
     tab?: string | number;
     includeEmpty?: boolean;
+    allTabs?: boolean;
   } = {}): Promise<StashLayoutPayload> {
     const game: GameId = opts.game ?? 'poe1';
     const layout = await this.upstream.getStashLayout(opts);
@@ -547,6 +548,9 @@ export class CopilotRuntime {
 
     if (layout.activeTab) {
       layout.activeTab.items = layout.activeTab.items.map(attach);
+    }
+    if (layout.allTabs) {
+      layout.allTabs = layout.allTabs.map((grid) => ({ ...grid, items: grid.items.map(attach) }));
     }
     layout.inventory.items = layout.inventory.items.map(attach);
     layout.equipment = layout.equipment.map(attach);

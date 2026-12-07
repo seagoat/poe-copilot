@@ -949,6 +949,8 @@ export interface StashLayoutPayload {
   generatedAt: string | null;
   tabsMeta: StashTabMeta[];
   activeTab: StashTabGrid | null;
+  /** 所有仓库页的物品（allTabs=true 时返回），用于跨页列表与跳转 */
+  allTabs?: StashTabGrid[];
   inventory: {
     rows: number;
     cols: number;

@@ -216,6 +216,7 @@ export class UpstreamMcpHub {
     snapshot?: string;
     tab?: string | number;
     includeEmpty?: boolean;
+    allTabs?: boolean;
   } = {}): Promise<StashLayoutPayload> {
     const game: GameId = opts.game ?? 'poe1';
 
@@ -359,7 +360,9 @@ export class UpstreamMcpHub {
       includeEmpty: opts.includeEmpty ?? true
     };
     if (stashSourceSnapshot) mapArgs.snapshot = stashSourceSnapshot;
-    if (selectedTabQuery != null) mapArgs.tab = selectedTabQuery;
+    // allTabs: ask stash_map without a tab filter so it returns every tab's items;
+    // the selected tab is then picked out of that array (enables cross-tab lists).
+    if (!opts.allTabs && selectedTabQuery != null) mapArgs.tab = selectedTabQuery;
 
     const rawMap = await this.callRaw<Record<string, unknown>>(this.character, 'stash_map', mapArgs, 30000);
 
@@ -390,24 +393,21 @@ export class UpstreamMcpHub {
     });
 
     const mapTabs = Array.isArray(rawMap.tabs) ? (rawMap.tabs as Array<Record<string, unknown>>) : [];
-    const firstTab = mapTabs[0];
-    let activeTab: StashTabGrid | null = null;
-    if (firstTab) {
-      const boundsObj = (firstTab.bounds && typeof firstTab.bounds === 'object'
-        ? firstTab.bounds
-        : {}) as Record<string, unknown>;
-      const layoutType = firstTab.layoutType === 'special' ? 'special' : 'grid';
-      const quad = Boolean(firstTab.quad);
-      const rows = Number(firstTab.rows) || (quad ? 24 : 12);
-      const cols = Number(firstTab.cols) || (quad ? 24 : 12);
-      const items = Array.isArray(firstTab.items)
-        ? (firstTab.items as Array<Record<string, unknown>>).map((it) => normalizeGridItem(it, 'stash'))
+
+    const buildGrid = (raw: Record<string, unknown>): StashTabGrid => {
+      const boundsObj = (raw.bounds && typeof raw.bounds === 'object' ? raw.bounds : {}) as Record<string, unknown>;
+      const layoutType = raw.layoutType === 'special' ? 'special' : 'grid';
+      const quad = Boolean(raw.quad);
+      const rows = Number(raw.rows) || (quad ? 24 : 12);
+      const cols = Number(raw.cols) || (quad ? 24 : 12);
+      const items = Array.isArray(raw.items)
+        ? (raw.items as Array<Record<string, unknown>>).map((it) => normalizeGridItem(it, 'stash'))
         : [];
-      activeTab = {
-        index: Number(firstTab.index) || 0,
-        name: firstTab.name != null ? String(firstTab.name) : null,
-        type: firstTab.type != null ? String(firstTab.type) : null,
-        colourHex: typeof firstTab.colourHex === 'string' ? firstTab.colourHex : null,
+      return {
+        index: Number(raw.index) || 0,
+        name: raw.name != null ? String(raw.name) : null,
+        type: raw.type != null ? String(raw.type) : null,
+        colourHex: typeof raw.colourHex === 'string' ? raw.colourHex : null,
         quad,
         rows,
         cols,
@@ -419,6 +419,16 @@ export class UpstreamMcpHub {
         itemCount: items.length,
         items
       };
+    };
+
+    const grids = mapTabs.map(buildGrid);
+    const allTabs = opts.allTabs ? grids : undefined;
+    let activeTab: StashTabGrid | null = null;
+    if (grids.length > 0) {
+      activeTab =
+        (opts.allTabs && selectedTabQuery != null
+          ? grids.find((grid) => grid.index === Number(selectedTabQuery))
+          : undefined) ?? grids[0];
     }
 
     const rawInv = (rawMap.inventory && typeof rawMap.inventory === 'object'
@@ -442,6 +452,7 @@ export class UpstreamMcpHub {
       generatedAt: rawMap.generatedAt != null ? String(rawMap.generatedAt) : null,
       tabsMeta,
       activeTab,
+      ...(allTabs ? { allTabs } : {}),
       inventory: {
         rows: Number(rawInv.rows) || 5,
         cols: Number(rawInv.cols) || 12,

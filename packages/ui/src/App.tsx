@@ -83,7 +83,7 @@ export function AppView() {
   const [newTodoPriority, setNewTodoPriority] = useState<'P0' | 'P1' | 'P2'>('P1');
 
   // Gear / Appraisal / 1:1 Layout state
-  const [gearListFilter, setGearListFilter] = useState<'all' | 'equipment' | 'inventory' | 'stash'>('all');
+  const [gearListFilter, setGearListFilter] = useState<'all' | 'equipment' | 'inventory' | 'stash' | 'market'>('all');
   const [gearSearch, setGearSearch] = useState('');
   const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
   const [stashCandidates, setStashCandidates] = useState<AppraisalCandidate[]>([]);
@@ -603,7 +603,7 @@ export function AppView() {
       setLayoutLoading(true);
       setErrorMsg(null);
       try {
-        const args: Record<string, unknown> = { game };
+        const args: Record<string, unknown> = { game, allTabs: true };
         if (tabIndex !== undefined) args.tab = tabIndex;
         const res = await callServer<StashLayoutPayload>('app_load_stash_layout', args);
         setStashLayout(res);
@@ -627,13 +627,14 @@ export function AppView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, state?.game]);
 
-  // 右侧统一物品列表：人物 / 背包 / 当前仓库页 三类来源
+  // 右侧统一物品列表：人物 / 背包 / 全部仓库页（allTabs）三类来源
   const gearItems = useMemo<Array<{ item: StashLayoutItem; kind: 'equipment' | 'inventory' | 'stash' }>>(() => {
     if (!stashLayout) return [];
+    const stashGrids = stashLayout.allTabs ?? (stashLayout.activeTab ? [stashLayout.activeTab] : []);
     return [
       ...stashLayout.equipment.map((item) => ({ item, kind: 'equipment' as const })),
       ...stashLayout.inventory.items.map((item) => ({ item, kind: 'inventory' as const })),
-      ...(stashLayout.activeTab?.items ?? []).map((item) => ({ item, kind: 'stash' as const }))
+      ...stashGrids.flatMap((grid) => grid.items.map((item) => ({ item, kind: 'stash' as const })))
     ];
   }, [stashLayout]);
 
@@ -643,6 +644,15 @@ export function AppView() {
     const node = document.querySelector(`[data-gear-key="${selectedItemKey}"]`);
     node?.scrollIntoView({ block: 'nearest' });
   }, [selectedItemKey]);
+
+  // 选中物品；若它在另一个仓库页，顺便切过去让 1:1 网格显示出它的位置
+  const selectGearItem = (item: StashLayoutItem, kind: 'equipment' | 'inventory' | 'stash') => {
+    setSelectedItemKey(item.itemKey);
+    if (kind === 'stash' && item.tabIndex != null && item.tabIndex !== activeStashTab && state) {
+      setActiveStashTab(item.tabIndex);
+      void loadStashLayout(state.game, item.tabIndex);
+    }
+  };
 
   const handleAnnotateItem = useCallback(
     async (input: {
@@ -1579,13 +1589,17 @@ export function AppView() {
                   ['all', `全部 ${gearItems.length}`],
                   ['equipment', `人物 ${gearItems.filter((x) => x.kind === 'equipment').length}`],
                   ['inventory', `背包 ${gearItems.filter((x) => x.kind === 'inventory').length}`],
-                  ['stash', `仓库 ${gearItems.filter((x) => x.kind === 'stash').length}`]
+                  ['stash', `仓库 ${gearItems.filter((x) => x.kind === 'stash').length}`],
+                  ['market', myMarket?.listings ? `市集在售 ${myMarket.listings.returned}` : '市集在售']
                 ] as const
               ).map(([key, label]) => (
                 <button
                   key={key}
                   className={`btn btn-xs ${gearListFilter === key ? 'btn-primary' : ''}`}
-                  onClick={() => setGearListFilter(key)}
+                  onClick={() => {
+                    setGearListFilter(key);
+                    if (key === 'market' && !myMarket && !myMarketBusy) void loadMyMarket(false);
+                  }}
                 >
                   {label}
                 </button>
@@ -1609,7 +1623,13 @@ export function AppView() {
             </div>
 
             {gearItems
-              .filter((entry) => (gearListFilter === 'all' ? true : entry.kind === gearListFilter))
+              .filter((entry) =>
+                gearListFilter === 'market'
+                  ? false
+                  : gearListFilter === 'all'
+                    ? true
+                    : entry.kind === gearListFilter
+              )
               .filter((entry) => {
                 const query = gearSearch.trim().toLowerCase();
                 if (!query) return true;
@@ -1633,11 +1653,21 @@ export function AppView() {
                     <div
                       className="card-header"
                       style={{ cursor: 'pointer' }}
-                      onClick={() => setSelectedItemKey(isSelected ? null : item.itemKey)}
+                      onClick={() => {
+                        if (isSelected) {
+                          setSelectedItemKey(null);
+                        } else {
+                          selectGearItem(item, kind);
+                        }
+                      }}
                     >
                       <div>
                         <span className="badge badge-muted" style={{ marginRight: 6 }}>
-                          {kind === 'equipment' ? item.slot ?? '人物' : kind === 'inventory' ? '背包' : '仓库'}
+                          {kind === 'equipment'
+                            ? item.slot ?? '人物'
+                            : kind === 'inventory'
+                              ? '背包'
+                              : item.tabName ?? '仓库'}
                         </span>
                         <strong>
                           {item.name ? `${item.name} · ` : ''}
@@ -1728,6 +1758,68 @@ export function AppView() {
                   </div>
                 );
               })}
+
+            {gearListFilter === 'market' && (
+              <>
+                <div className="actions-row">
+                  <button className="btn btn-xs" onClick={() => void loadMyMarket(false)} disabled={myMarketBusy}>
+                    {myMarketBusy ? '查询中…' : '刷新市集在售'}
+                  </button>
+                  <span className="muted">来源：poe-trade-mcp `my_market`（官方市集 API，按账号抓在售摊位）</span>
+                </div>
+                {myMarket?.listings && myMarket.listings.listings.length === 0 && (
+                  <div className="card muted">市集没有在售物品（或尚未配置账号 / 未登录）。</div>
+                )}
+                {myMarket?.listings?.listings.map((listing) => {
+                  const match = gearItems.find(
+                    ({ item }) =>
+                      item.locationKind === 'stash' &&
+                      listing.stash != null &&
+                      item.tabName === listing.stash &&
+                      listing.stashPos != null &&
+                      item.x === listing.stashPos.x &&
+                      item.y === listing.stashPos.y
+                  );
+                  return (
+                    <div
+                      key={listing.id ?? `${listing.name}-${listing.stash}-${listing.stashPos?.x}-${listing.stashPos?.y}`}
+                      className="item-card"
+                    >
+                      <div className="card-header">
+                        <div>
+                          <strong>
+                            {listing.name ? `${listing.name} · ` : ''}
+                            {listing.type ?? listing.base ?? ''}
+                          </strong>
+                          <span className="muted">
+                            {' '}
+                            {listing.stash ? `· ${listing.stash}` : ''}
+                            {listing.stashPos ? ` (${listing.stashPos.x},${listing.stashPos.y})` : ''}
+                            {listing.indexedHours != null ? ` · ${listing.indexedHours}h` : ''}
+                            {listing.stagnant ? ' · 滞留' : ''}
+                          </span>
+                        </div>
+                        <div className="actions-row">
+                          <span className="badge badge-gold">{listing.price ?? listing.currencyText ?? '无价'}</span>
+                          {match && (
+                            <button className="btn btn-xs" onClick={() => selectGearItem(match.item, match.kind)}>
+                              在布局中定位
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {listing.mods && listing.mods.length > 0 && (
+                        <div className="mod-list">
+                          {listing.mods.slice(0, 6).map((mod, index) => (
+                            <div key={index}>{mod}</div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </>
+            )}
 
             {stashCandidates.length > 0 && (
               <details style={{ marginTop: 8 }}>
