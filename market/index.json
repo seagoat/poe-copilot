@@ -15,7 +15,7 @@
   },
   "plugins": [
     {
-      "name": "@local/poe-copilot-dsh",
+      "name": "poe-copilot-dsh",
       "title": {
         "en": "PoE Build Copilot",
         "zh": "PoE 构筑 Copilot"
@@ -28,7 +28,7 @@
       "homepage": "https://github.com/seagoat/poe-copilot",
       "repository": {
         "url": "https://github.com/seagoat/poe-copilot",
-        "directory": "packages/dsh-bundle"
+        "directory": "release/dsh-bundle"
       },
       "metadata": {
         "keywords": [
@@ -44,12 +44,12 @@
       "versions": [
         {
           "version": "0.1.0",
-          "publishTimestamp": 1796637914,
+          "publishTimestamp": 1796638391,
           "source": {
             "type": "git",
             "url": "https://github.com/seagoat/poe-copilot",
-            "commit": "173f6be5e5f0da57961a0365f9d873b6d114f104",
-            "path": "packages/dsh-bundle"
+            "commit": "a2127b00e1ef468bc42bc6881b86df7b30135910",
+            "path": "release/dsh-bundle"
           },
           "engines": {
             "dsh": ">=0.2.0"
