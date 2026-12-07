@@ -85,6 +85,16 @@ for (const repo of REPOS) {
 
 // Keep an existing config (it may point at a PoB install / custom data dir).
 const configFile = path.join(HOME, 'config.json');
+
+// The pipeline's own config.json is local state (account + character) and is not
+// in git; seed it from the shipped example so the first account switch works.
+const pipelineConfig = path.join(REPOS_DIR, 'poe1cn-pipeline', 'config.json');
+const pipelineExample = path.join(REPOS_DIR, 'poe1cn-pipeline', 'config.example.json');
+if (!exists(pipelineConfig) && exists(pipelineExample)) {
+  fs.copyFileSync(pipelineExample, pipelineConfig);
+  log(`初始化管线配置 ${pipelineConfig}（账号/角色后续在面板里切换）`);
+}
+
 let existing = {};
 try {
   existing = JSON.parse(fs.readFileSync(configFile, 'utf8'));

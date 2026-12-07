@@ -186,7 +186,15 @@ export function updatePipelineAccount(
   if (!accountName) return { ok: false, error: 'accountName 不能为空' };
   const configFile = path.join(pipelineRoot, 'config.json');
   try {
-    const conf = JSON.parse(fs.readFileSync(configFile, 'utf8')) as Record<string, unknown>;
+    let conf: Record<string, unknown>;
+    try {
+      conf = JSON.parse(fs.readFileSync(configFile, 'utf8')) as Record<string, unknown>;
+    } catch {
+      // A fresh clone only ships config.example.json (the real config is local
+      // state). Seed from the example so the first account switch works.
+      const exampleFile = path.join(pipelineRoot, 'config.example.json');
+      conf = JSON.parse(fs.readFileSync(exampleFile, 'utf8')) as Record<string, unknown>;
+    }
     conf.accountName = accountName;
     if (input.characterName) conf.characterName = String(input.characterName).trim();
     if (input.league) conf.league = String(input.league).trim();
