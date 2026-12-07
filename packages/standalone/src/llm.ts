@@ -44,7 +44,8 @@ const DEFAULT_SYSTEM = [
   '4. 工具失败时直说失败原因，不要假装成功。',
   '5. 不要输出超长清单，挑和问题最相关的 3–8 条。',
   '6. 给出可执行的构筑建议（换装/补抗/改天赋/升宝石/路线）时，先用 manage_todo add 写进待办' +
-    '（带 priority 与 category），再用一两句话概述；诊断缺口由面板自动同步，不必重复添加。'
+    '（带 priority 与 category），再用一两句话概述；detail 必须写清具体操作 + 成本 + 预期收益 + 验证方式' +
+    '（多行用 \\n），不要把聊天里的细节丢掉；诊断缺口由面板自动同步，不必重复添加。'
 ].join('\n');
 
 /** Read DEEPSEEK_API_KEY from the local DSH credential store (never logged). */

@@ -313,7 +313,7 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       title: 'Manage snapshot-bound TODOs',
       description: 'List, toggle, add, remove, or re-verify build TODO items bound to snapshot IDs.',
       inputSchema: {
-        action: z.enum(['list', 'toggle', 'add', 'remove', 'reverify', 'sync']),
+        action: z.enum(['list', 'toggle', 'add', 'remove', 'reverify', 'sync', 'update']),
         game: gameEnum,
         goalId: z.string().optional(),
         id: z.string().optional().describe('TODO item id for toggle/remove'),
@@ -357,6 +357,17 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
             boundSnapshotId: snapshot.snapshotId
           });
           return okResult(`已新增待办「${created.title}」（绑定快照 ${snapshot.snapshotId}）`, { todo: created });
+        }
+        if (args.action === 'update') {
+          if (!args.id) throw new Error('update 需要提供 id');
+          const updated = runtime.todos.update(args.id, {
+            ...(args.title != null ? { title: args.title } : {}),
+            ...(args.detail != null ? { detail: args.detail } : {}),
+            ...(args.priority != null ? { priority: args.priority } : {}),
+            ...(args.category != null ? { category: args.category } : {})
+          });
+          if (!updated) throw new Error(`未找到待办：${args.id}`);
+          return okResult(`已更新待办「${updated.title}」`, { todo: updated });
         }
         if (args.action === 'remove') {
           if (!args.id) throw new Error('remove 需要提供 id');

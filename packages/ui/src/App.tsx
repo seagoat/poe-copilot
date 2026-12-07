@@ -1864,7 +1864,14 @@ export function AppView() {
                     </span>
                     {todo.title}
                   </div>
-                  {todo.detail && <div className="muted">{todo.detail}</div>}
+                  {todo.detail && (
+                    <div
+                      className="muted"
+                      style={{ whiteSpace: 'pre-wrap', lineHeight: 1.55, marginTop: 4, fontSize: 11.5 }}
+                    >
+                      {todo.detail}
+                    </div>
+                  )}
                   <div className="actions-row" style={{ marginTop: 4 }}>
                     <span className="badge badge-muted">快照 {todo.boundSnapshotId}</span>
                     {todo.autoStatus === 'gap_resolved' && (

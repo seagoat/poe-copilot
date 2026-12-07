@@ -152,6 +152,35 @@ export class TodoStore {
   }
 
   /**
+   * Edit an existing todo in place (title / detail / priority / category).
+   * Detail is where the actionable advice lives — steps, cost, expected gain,
+   * how to verify — so it can be enriched after a chat without losing history.
+   */
+  update(
+    id: string,
+    patch: { title?: string; detail?: string; priority?: 'P0' | 'P1' | 'P2'; category?: string }
+  ): TodoItem | null {
+    return this.mutate(() => {
+      const all = this.readAll();
+      const index = all.findIndex((t) => t.id === id);
+      if (index < 0) return null;
+      const current = all[index];
+      const next: TodoItem = {
+        ...current,
+        ...(patch.title != null ? { title: patch.title } : {}),
+        ...(patch.detail != null ? { detail: patch.detail } : {}),
+        ...(patch.priority != null ? { priority: patch.priority } : {}),
+        ...(patch.category != null ? { category: patch.category } : {}),
+        updatedAt: new Date().toISOString()
+      };
+      const items = [...all];
+      items[index] = next;
+      this.writeAll(items);
+      return next;
+    });
+  }
+
+  /**
    * Re-verifies all TODO items for a goal against a fresh DiagnosticReport.
    * Items linked to a gapCode whose gap is now green or absent are marked `gap_resolved`.
    */
@@ -181,7 +210,14 @@ export class TodoStore {
           game: report.game,
           goalId: report.goalId,
           title: gap.title,
-          detail: `${gap.suggestedAction}（来源：诊断 ${report.snapshotId} · ${gap.code}）`,
+          detail: [
+            gap.summary,
+            gap.evidence.length > 0 ? `依据：${gap.evidence.slice(0, 4).join('；')}` : null,
+            `操作：${gap.suggestedAction}`,
+            `来源：诊断 ${report.snapshotId} · ${gap.code}`
+          ]
+            .filter(Boolean)
+            .join('\n'),
           status: 'open',
           priority: gap.severity === 'red' ? 'P0' : 'P1',
           category: gap.category,
