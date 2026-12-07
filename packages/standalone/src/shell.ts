@@ -37,6 +37,19 @@ iframe{display:block;width:100%;height:100%;border:0;background:#0b0e14}
 #view-chat{display:none;height:100%;flex-direction:column}
 #view-chat.active{display:flex}
 #view-panel.active{display:block}
+#view-history{display:none;height:100%;overflow:auto;padding:16px 18px}
+#view-history.active{display:block}
+.h-card{background:#171a21;border:1px solid #262b35;border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.h-card h3{margin:0 0 8px;font-size:13px;font-weight:600;color:#cfd6e3}
+.h-row{display:flex;gap:14px;flex-wrap:wrap}
+.h-chart{flex:1 1 320px;min-width:280px}
+.h-chart svg{width:100%;height:150px;display:block}
+.h-legend{font-size:11px;color:#8a8f98;margin-top:4px}
+table.h-table{width:100%;border-collapse:collapse;font-size:12px}
+table.h-table th,table.h-table td{padding:5px 8px;border-bottom:1px solid #222833;text-align:left;white-space:nowrap}
+table.h-table th{color:#8a8f98;font-weight:500}
+table.h-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+.delta-up{color:#7fd6a4}.delta-down{color:#f08a8a}.muted{color:#8a8f98}
 .banner{padding:6px 14px;font-size:12px;border-bottom:1px solid #262b35}
 .banner.warn{background:#3a2a12;color:#fbbf24}
 #chat-log{flex:1 1 auto;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
@@ -62,6 +75,7 @@ code{background:#0f1115;padding:1px 5px;border-radius:4px}
   <div class="tabs">
     <button class="tab" id="tab-panel">面板</button>
     <button class="tab" id="tab-chat">对话</button>
+    <button class="tab" id="tab-history">历史</button>
   </div>
   <div class="right"><span id="badge">${escapeHtml(llmBadge)}</span><span>${options.toolCount} tools</span></div>
 </header>
@@ -76,23 +90,32 @@ ${hint}
       <button class="send" id="send" type="submit" ${disabled}>发送</button>
     </form>
   </div>
+  <div id="view-history"><div id="history-body" class="muted">加载中…</div></div>
 </main>
 <script>
 var chatId=localStorage.getItem('poe-chat-id')||'';
-var view=location.hash==='#chat'?'chat':'panel';
+var view=location.hash==='#chat'?'chat':(location.hash==='#history'?'history':'panel');
+var historyLoaded=false;
 function $(id){return document.getElementById(id);}
 function esc(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function show(which){
   view=which;
   $('tab-panel').className='tab'+(which==='panel'?' active':'');
   $('tab-chat').className='tab'+(which==='chat'?' active':'');
+  $('tab-history').className='tab'+(which==='history'?' active':'');
   $('view-panel').className=which==='panel'?'active':'';
   $('view-chat').className=which==='chat'?'active':'';
-  location.hash=which==='chat'?'#chat':'#panel';
+  $('view-history').className=which==='history'?'active':'';
+  location.hash=which==='chat'?'#chat':(which==='history'?'#history':'#panel');
+  if(which==='history')loadHistory();
 }
 $('tab-panel').onclick=function(){show('panel');};
 $('tab-chat').onclick=function(){show('chat');};
-window.addEventListener('hashchange',function(){show(location.hash==='#chat'?'chat':'panel');});
+$('tab-history').onclick=function(){show('history');};
+window.addEventListener('hashchange',function(){
+  var h=location.hash;
+  show(h==='#chat'?'chat':(h==='#history'?'history':'panel'));
+});
 function addMsg(who,text){
   var wrap=document.createElement('div');wrap.className='msg '+who;
   var head=document.createElement('div');head.className='who';head.textContent=who==='user'?'你':'助手';
@@ -145,6 +168,92 @@ $('chat-form').onsubmit=function(e){
    })
    .catch(function(err){addMsg('assistant','请求失败：'+(err&&err.message?err.message:err));finish();});
 };
+function fmtNum(v){if(v==null)return '—';return Number(v).toLocaleString('en-US');}
+function shortTime(t){
+  if(!t)return '?';
+  var s=String(t);
+  return s.length>=16?s.slice(5,16).replace('T',' '):s;
+}
+// One self-scaled sparkline: points = [{time, value}] (nulls dropped by caller).
+function mkChart(points,color,label,unit){
+  var W=640,H=150,ml=40,mr=12,mt=12,mb=22;
+  if(points.length<2){return '<div class="h-chart"><h3>'+esc(label)+'</h3><div class="muted">数据不足（需要至少两个含该维度的快照）</div></div>';}
+  var vals=points.map(function(p){return p.value;});
+  var min=Math.min.apply(null,vals),max=Math.max.apply(null,vals);
+  if(min===max){min=min-1;max=max+1;}
+  var iw=W-ml-mr,ih=H-mt-mb;
+  function x(i){return ml+(iw*i/(points.length-1));}
+  function y(v){return mt+ih-((v-min)/(max-min))*ih;}
+  var poly=points.map(function(p,i){return x(i)+','+y(p.value);}).join(' ');
+  var dots=points.map(function(p,i){
+    return '<circle cx="'+x(i)+'" cy="'+y(p.value)+'" r="2.6" fill="'+color+'"><title>'+esc(shortTime(p.time))+': '+fmtNum(p.value)+(unit||'')+'</title></circle>';
+  }).join('');
+  var yLabels='<text x="'+(ml-6)+'" y="'+(y(max)+4)+'" text-anchor="end" font-size="10" fill="#7f8a99">'+fmtNum(max)+'</text>'
+    +'<text x="'+(ml-6)+'" y="'+(y(min)+4)+'" text-anchor="end" font-size="10" fill="#7f8a99">'+fmtNum(min)+'</text>';
+  var xLabels='<text x="'+ml+'" y="'+(H-6)+'" font-size="10" fill="#7f8a99">'+esc(shortTime(points[0].time))+'</text>'
+    +'<text x="'+(W-mr)+'" y="'+(H-6)+'" text-anchor="end" font-size="10" fill="#7f8a99">'+esc(shortTime(points[points.length-1].time))+'</text>';
+  var grid='<line x1="'+ml+'" y1="'+(mt+ih)+'" x2="'+(W-mr)+'" y2="'+(mt+ih)+'" stroke="#2b313d" stroke-width="1"/>';
+  return '<div class="h-chart"><h3>'+esc(label)+'</h3>'
+    +'<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+grid+yLabels
+    +'<polyline points="'+poly+'" fill="none" stroke="'+color+'" stroke-width="2"/>'+dots+xLabels+'</svg>'
+    +'<div class="h-legend">'+esc(shortTime(points[0].time))+' → '+esc(shortTime(points[points.length-1].time))+' · '+points.length+' 个数据点</div></div>';
+}
+function renderHistory(data){
+  var body=$('history-body');
+  if(!data||!data.ok||!data.timeline||!Array.isArray(data.timeline.snapshots)){
+    body.innerHTML='<div class="h-card">拿不到历史数据：'+esc((data&&data.error)||'未知错误')+'</div>';return;
+  }
+  var rows=data.timeline.snapshots;              // newest first
+  var asc=rows.slice().reverse();                // oldest first for charts
+  var div=asc.filter(function(r){return r.divine!=null;}).map(function(r){return {time:r.time,value:r.divine};});
+  var cha=asc.filter(function(r){return r.chaos!=null;}).map(function(r){return {time:r.time,value:r.chaos};});
+  var nod=asc.filter(function(r){return r.passiveNodes!=null;}).map(function(r){return {time:r.time,value:r.passiveNodes};});
+  var gem=asc.filter(function(r){return r.gems!=null;}).map(function(r){return {time:r.time,value:r.gems};});
+  var html='';
+  html+='<div class="h-card"><h3>'+esc(data.characterName||'角色')+' · 共 '+rows.length+' 个快照</h3>';
+  html+='<div class="muted">数据来自 warehouse（character-mcp）；D/C 只统计非绑定，未抓仓库的快照没有该点。</div>';
+  html+='<div class="h-row">'
+    +mkChart(div,'#7fd6a4','非绑定神圣石 (D)','D')
+    +mkChart(cha,'#f2c46d','非绑定混沌石 (C)','C')
+    +'</div><div class="h-row">'
+    +mkChart(nod,'#8fb8e0','天赋点数')
+    +mkChart(gem,'#c39bf0','身上宝石数')
+    +'</div></div>';
+  // snapshot table
+  html+='<div class="h-card"><h3>快照明细</h3><table class="h-table"><thead><tr>'
+    +'<th>时间</th><th>Lv</th><th>天赋</th><th>宝石</th><th>D</th><th>C</th><th>与上一快照的变化</th></tr></thead><tbody>';
+  rows.forEach(function(r){
+    var d=r.delta||{};
+    var bits=[];
+    if(d.gearSlots&&d.gearSlots.length)bits.push('装备 '+d.gearSlots.join('/'));
+    if(d.nodes)bits.push('天赋 '+(d.nodes>0?'+':'')+d.nodes);
+    if(d.gems)bits.push('宝石 '+(d.gems>0?'+':'')+d.gems);
+    if(d.divine)bits.push('D '+(d.divine>0?'+':'')+d.divine);
+    if(d.chaos)bits.push('C '+(d.chaos>0?'+':'')+d.chaos);
+    html+='<tr><td>'+esc(shortTime(r.time))+'</td><td class="num">'+esc(r.level==null?'—':r.level)+'</td>'
+      +'<td class="num">'+esc(r.passiveNodes==null?'—':r.passiveNodes)+'</td>'
+      +'<td class="num">'+esc(r.gems==null?'—':r.gems)+'</td>'
+      +'<td class="num">'+fmtNum(r.divine)+'</td><td class="num">'+fmtNum(r.chaos)+'</td>'
+      +'<td>'+esc(bits.length?bits.join('，'):'—')+'</td></tr>';
+  });
+  html+='</tbody></table></div>';
+  // latest diff
+  if(data.diff&&data.diff.text){
+    html+='<div class="h-card"><h3>最近一次变化（'+esc(data.diff.from||'?')+' → '+esc(data.diff.to||'?')+'）</h3>'
+      +'<pre style="margin:0;white-space:pre-wrap;font:12px/1.6 ui-monospace,Consolas,monospace;color:#cfd6e3">'
+      +esc(data.diff.text)+'</pre></div>';
+  }
+  body.innerHTML=html;
+}
+function loadHistory(){
+  var body=$('history-body');
+  body.innerHTML='<div class="muted">加载历史数据…</div>';
+  fetch('/api/history?limit=30',{cache:'no-store'})
+   .then(function(r){return r.json();})
+   .then(function(data){historyLoaded=true;renderHistory(data);})
+   .catch(function(err){body.innerHTML='<div class="h-card">加载失败：'+esc(err&&err.message?err.message:err)+'</div>';});
+}
+$('tab-history') && ($('tab-history').onclick=function(){show('history');});
 show(view);
 </script>
 </body></html>`;

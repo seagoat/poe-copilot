@@ -273,6 +273,33 @@ async function handleChat(req: IncomingMessage, res: ServerResponse): Promise<vo
   }
 }
 
+/**
+ * History payload for the shell's 历史 view: the timeline (which already carries
+ * per-snapshot Divine/Chaos and deltas) plus the latest diff. Both are
+ * character-mcp tools — this route only gathers them for the page.
+ */
+async function handleHistory(res: ServerResponse, url: URL): Promise<void> {
+  const limit = Math.max(3, Math.min(60, Number(url.searchParams.get('limit')) || 30));
+  const characterName = url.searchParams.get('characterName') || undefined;
+  try {
+    const timeline = await runtime.upstream.getCharacterTimeline({ characterName, limit });
+    let diff: unknown = null;
+    try {
+      diff = await runtime.upstream.getCharacterDiff({ characterName });
+    } catch (error) {
+      diff = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+    writeJson(res, 200, {
+      ok: true,
+      characterName: (timeline as { characterName?: string }).characterName ?? characterName ?? null,
+      timeline,
+      diff
+    });
+  } catch (error) {
+    writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 async function handleUiState(req: IncomingMessage, res: ServerResponse): Promise<void> {  if (req.method === 'GET') {
     writeJson(res, 200, { ok: true, ...runtime.uiState.read() });
     return;
@@ -345,6 +372,10 @@ const server = http.createServer((req, res) => {
         llm: describeLlm(llm),
         chats: chats.size
       });
+      return;
+    }
+    if (req.method === 'GET' && pathname === '/api/history') {
+      await handleHistory(res, url);
       return;
     }
     if (req.method === 'GET' && pathname === '/api/llm') {
