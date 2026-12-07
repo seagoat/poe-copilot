@@ -1,0 +1,35 @@
+{
+  "name": "poe-copilot-dsh",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PoE1 + PoE2 build copilot inside the DSH right sidebar: shared runtime, one native tab, same views as the Antigravity MCP App.",
+  "exports": {
+    ".": "./lib/host.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib/host.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "ui/index.html",
+    "goals"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  }
+}

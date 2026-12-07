@@ -1,0 +1,11 @@
+# Mounts the PoE Copilot bundle: one native right-sidebar tab plus the
+# /poe/api routes that drive it. The runtime is bundled into lib/host.js, so
+# this row needs no npm dependency beyond the DSH installation itself.
+#
+# Paths are resolved at startup from `$POE_COPILOT_HOME/config.json`
+# (default ~/.poe-copilot/config.json, written by scripts/setup.mjs) and from
+# POE_COPILOT_* environment variables. Set fields here only to override that.
+- insert:
+    - id: poe-copilot
+      name: 'poe-copilot-dsh'
+      config: {}

@@ -22,7 +22,9 @@ const run = (cmd) => execSync(cmd, { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
 const commit = run('git rev-parse HEAD');
 if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`unexpected commit: ${commit}`);
 const publishTimestamp = Number(run('git log -1 --format=%ct'));
-const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'packages/dsh-bundle/package.json'), 'utf8'));
+// The release copy is dependency-free; the dev package imports the workspace runtime
+// and therefore cannot be installed from a bare git ref.
+const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'release/dsh-bundle/package.json'), 'utf8'));
 
 const index = {
   format: 1,
@@ -42,7 +44,7 @@ const index = {
       },
       author: 'seagoat',
       homepage: 'https://github.com/seagoat/poe-copilot',
-      repository: { url: 'https://github.com/seagoat/poe-copilot', directory: 'packages/dsh-bundle' },
+      repository: { url: 'https://github.com/seagoat/poe-copilot', directory: 'release/dsh-bundle' },
       metadata: { keywords: ['poe', 'path of exile', 'build', 'copilot', 'pob'], labels: [], sortKeys: {} },
       versions: [
         {
@@ -52,7 +54,7 @@ const index = {
             type: 'git',
             url: 'https://github.com/seagoat/poe-copilot',
             commit,
-            path: 'packages/dsh-bundle'
+            path: 'release/dsh-bundle'
           },
           engines: { dsh: '>=0.2.0' }
         }
