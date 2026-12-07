@@ -17,7 +17,8 @@
     "typecheck": "pnpm -r typecheck",
     "build:standalone": "pnpm --filter @poe-copilot/runtime build && pnpm --filter @poe-copilot/standalone build",
     "standalone": "pnpm build:ui && pnpm build:standalone && node packages/standalone/lib/server.js",
-    "build:all": "pnpm --filter @poe-copilot/core build && pnpm --filter @poe-copilot/runtime build && pnpm --filter @poe-copilot/ui build && pnpm --filter @poe-copilot/server build && pnpm --filter @local/poe-copilot-dsh build"
+    "build:all": "pnpm --filter @poe-copilot/core build && pnpm --filter @poe-copilot/runtime build && pnpm --filter @poe-copilot/ui build && pnpm --filter @poe-copilot/server build && pnpm --filter @local/poe-copilot-dsh build",
+    "start:standalone": "node packages/standalone/lib/server.js"
   },
   "engines": {
     "node": ">=22.0.0"
