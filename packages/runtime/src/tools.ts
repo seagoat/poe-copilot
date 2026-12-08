@@ -1270,10 +1270,15 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     },
     async (args) => {
       try {
+        // Callers that omit `game` get the panel's last active game, so a PoE2 user
+        // does not have to switch away from PoE1 on every open.
+        const rememberedGame = runtime.uiState.read().ui?.activeGame;
+        const game: GameId =
+          args.game ?? (rememberedGame === 'poe1' || rememberedGame === 'poe2' ? rememberedGame : 'poe1');
         let state: Awaited<ReturnType<typeof runtime.buildDashboardState>>;
         try {
           state = await runtime.buildDashboardState({
-            game: args.game,
+            game,
             goalId: args.goalId,
             snapshot: args.snapshot,
             includeUpstreamHealth: true
@@ -1284,7 +1289,7 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           const message = error instanceof Error ? error.message : String(error);
           if (!args.snapshot || !/unknown snapshot/i.test(message)) throw error;
           state = await runtime.buildDashboardState({
-            game: args.game,
+            game,
             goalId: args.goalId,
             includeUpstreamHealth: true
           });

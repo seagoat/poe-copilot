@@ -29559,6 +29559,7 @@ var BuildGoalSpecSchema = external_exports.object({
   title: external_exports.string().min(1),
   characterName: external_exports.string().min(1),
   league: external_exports.string().optional(),
+  mainSkill: external_exports.string().optional(),
   archetype: external_exports.string().min(1),
   referenceBuild: external_exports.string().optional(),
   pobXmlPath: external_exports.string().optional(),
@@ -32746,7 +32747,10 @@ var UpstreamMcpHub = class {
       path: outPath,
       translatedPct: typeof raw.translatedPct === "number" ? raw.translatedPct : null,
       publishedTo: typeof raw.publishedTo === "string" ? raw.publishedTo : null,
-      warnings: Array.isArray(raw.warnings) ? raw.warnings.map(String) : []
+      warnings: Array.isArray(raw.warnings) ? raw.warnings.map(String) : [],
+      mainSkill: typeof raw.mainSkill === "string" ? raw.mainSkill : null,
+      mainSkillRequested: typeof raw.mainSkillRequested === "string" ? raw.mainSkillRequested : null,
+      mainSkillSource: typeof raw.mainSkillSource === "string" ? raw.mainSkillSource : null
     };
   }
   async getCharacterSupplement(game, characterName, snapshot) {
@@ -34145,6 +34149,24 @@ function writeSessionCookie(cfg2, raw) {
 // packages/runtime/dist/runtime.js
 import fs15 from "node:fs";
 import path15 from "node:path";
+function readMainSkillHints(dataDir) {
+  try {
+    const file = path15.join(dataDir, "pob-main-skill-hints.json");
+    if (!fs15.existsSync(file))
+      return {};
+    const parsed = JSON.parse(fs15.readFileSync(file, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function writeMainSkillHints(dataDir, hints) {
+  try {
+    fs15.mkdirSync(dataDir, { recursive: true });
+    fs15.writeFileSync(path15.join(dataDir, "pob-main-skill-hints.json"), JSON.stringify(hints, null, 2), "utf8");
+  } catch {
+  }
+}
 var CopilotRuntime = class {
   cfg;
   upstream;
@@ -34307,6 +34329,18 @@ var CopilotRuntime = class {
         }
         record2.xmlPath = exported.path;
         record2.translatedPct = exported.translatedPct;
+        if (exported.mainSkillRequested) {
+          try {
+            const hints = readMainSkillHints(this.cfg.dataDir);
+            hints[`${game}:${params.snapshotId}`] = {
+              requested: exported.mainSkillRequested,
+              source: exported.mainSkillSource ?? null,
+              mainSkill: exported.mainSkill ?? null
+            };
+            writeMainSkillHints(this.cfg.dataDir, hints);
+          } catch {
+          }
+        }
         const dashboard = await this.buildDashboardState({
           game,
           goalId: params.goalId,
@@ -34571,7 +34605,14 @@ var CopilotRuntime = class {
     const normSkill = (value) => String(value ?? "").toLowerCase().replace(/[^a-z0-9一-鿿]+/g, "");
     const buildMainSkill = pobCalc?.mainSkill ?? null;
     const goalMainSkill = activeGoal.mainSkill ?? null;
-    const mainSkillMatch = goalMainSkill && buildMainSkill ? normSkill(goalMainSkill).includes(normSkill(buildMainSkill)) || normSkill(buildMainSkill).includes(normSkill(goalMainSkill)) : null;
+    let mainSkillHint = null;
+    try {
+      mainSkillHint = readMainSkillHints(this.cfg.dataDir)[`${game}:${snapshot.snapshotId}`] ?? null;
+    } catch {
+      mainSkillHint = null;
+    }
+    const hintConfirms = Boolean(goalMainSkill) && Boolean(mainSkillHint?.requested) && normSkill(mainSkillHint?.requested) === normSkill(goalMainSkill);
+    const mainSkillMatch = goalMainSkill && (buildMainSkill || hintConfirms) ? hintConfirms || (buildMainSkill ? normSkill(goalMainSkill).includes(normSkill(buildMainSkill)) || normSkill(buildMainSkill).includes(normSkill(goalMainSkill)) : false) : null;
     const leagueMatch = activeGoal.league && context.league ? activeGoal.league === context.league : null;
     const benchMainSkill = pinnedBenchmark?.mainSkillName ?? null;
     const benchLeague = pinnedBenchmark?.league ?? null;
@@ -35602,7 +35643,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         const rows = Array.isArray(res.snapshots) ? res.snapshots : null;
         if (rows && rows.length > 0 && rows[0].divine == null) {
           try {
-            const wealth = await runtime2.upstream.getPoe2Wealth({ characterName: effectiveCharacter });
+            const wealthRes = await runtime2.upstream.getPoe2Wealth({ characterName: effectiveCharacter });
+            const wealth = wealthRes?.wealth ?? wealthRes;
             const divine = wealth?.divine ?? null;
             const exalted = wealth?.exalted ?? null;
             if (divine != null || exalted != null) {
@@ -35802,10 +35844,12 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     _meta: APP_ONLY_META
   }, async (args) => {
     try {
+      const rememberedGame = runtime2.uiState.read().ui?.activeGame;
+      const game = args.game ?? (rememberedGame === "poe1" || rememberedGame === "poe2" ? rememberedGame : "poe1");
       let state;
       try {
         state = await runtime2.buildDashboardState({
-          game: args.game,
+          game,
           goalId: args.goalId,
           snapshot: args.snapshot,
           includeUpstreamHealth: true
@@ -35815,7 +35859,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         if (!args.snapshot || !/unknown snapshot/i.test(message))
           throw error2;
         state = await runtime2.buildDashboardState({
-          game: args.game,
+          game,
           goalId: args.goalId,
           includeUpstreamHealth: true
         });

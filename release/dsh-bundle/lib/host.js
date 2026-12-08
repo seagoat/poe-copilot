@@ -34835,10 +34835,12 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     _meta: APP_ONLY_META
   }, async (args) => {
     try {
+      const rememberedGame = runtime.uiState.read().ui?.activeGame;
+      const game = args.game ?? (rememberedGame === "poe1" || rememberedGame === "poe2" ? rememberedGame : "poe1");
       let state;
       try {
         state = await runtime.buildDashboardState({
-          game: args.game,
+          game,
           goalId: args.goalId,
           snapshot: args.snapshot,
           includeUpstreamHealth: true
@@ -34848,7 +34850,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         if (!args.snapshot || !/unknown snapshot/i.test(message))
           throw error2;
         state = await runtime.buildDashboardState({
-          game: args.game,
+          game,
           goalId: args.goalId,
           includeUpstreamHealth: true
         });

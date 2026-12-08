@@ -148,6 +148,9 @@ export function AppView() {
   const [pobExportBusy, setPobExportBusy] = useState(false);
   // Persisted per-game character snapshot selection (for Character Switcher)
   const savedSnapshotsByGameRef = useRef<Partial<Record<GameId, string>>>({});
+  /** Which game the panel was last on; restored from shared ui-state so opening
+   * the panel resumes PoE2 instead of always booting PoE1. */
+  const bootGameRef = useRef<GameId>('poe1');
   const [exportShareBusy, setExportShareBusy] = useState(false);
 
   const canMessage = Boolean(caps?.message);
@@ -176,7 +179,7 @@ export function AppView() {
   );
 
   const loadState = useCallback(
-    async (opts: { game?: GameId; goalId?: string; snapshot?: string } = {}) => {
+    async (opts: { game?: GameId; goalId?: string; snapshot?: string } = {}): Promise<boolean> => {
       setErrorMsg(null);
       setBusyLabel(`加载 ${opts.game ? opts.game.toUpperCase() : ''} 数据中...`);
       try {
@@ -188,8 +191,20 @@ export function AppView() {
         setTradeResult(null);
         setMyMarket(null);
         setStashCandidates([]);
+        // Resume on this game next time the panel opens.
+        savedSnapshotsByGameRef.current = {
+          ...savedSnapshotsByGameRef.current,
+          [next.game]: next.snapshot.snapshotId
+        };
+        const activeGame = next.game;
+        void transportRef.current?.saveUiState?.({
+          activeGame,
+          activeSnapshotByGame: savedSnapshotsByGameRef.current
+        });
+        return true;
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : String(err));
+        return false;
       } finally {
         setLoading(false);
         setBusyLabel(null);
@@ -215,6 +230,14 @@ export function AppView() {
         if (isDashboardState(parsed.data)) {
           setState(parsed.data);
           setAnnotations(parsed.data.annotations ?? {});
+          savedSnapshotsByGameRef.current = {
+            ...savedSnapshotsByGameRef.current,
+            [parsed.data.game]: parsed.data.snapshot.snapshotId
+          };
+          void transport.saveUiState?.({
+            activeGame: parsed.data.game,
+            activeSnapshotByGame: savedSnapshotsByGameRef.current
+          });
           setErrorMsg(null);
         } else if (parsed.data.dashboard && isDashboardState(parsed.data.dashboard)) {
           setState(parsed.data.dashboard);
@@ -249,6 +272,10 @@ export function AppView() {
           if (savedSnaps && typeof savedSnaps === 'object') {
             savedSnapshotsByGameRef.current = savedSnaps as Partial<Record<GameId, string>>;
           }
+          const savedGame = saved?.ui?.activeGame;
+          if (savedGame === 'poe1' || savedGame === 'poe2') {
+            bootGameRef.current = savedGame;
+          }
         } catch {
           // UI state is a convenience; never block the panel on it.
         }
@@ -277,10 +304,17 @@ export function AppView() {
   useEffect(() => {
     if (!connected || state || !canCallServer) return;
     const timer = setTimeout(() => {
-      if (!state) {
-        const savedSnap = savedSnapshotsByGameRef.current.poe1;
-        void loadState({ game: 'poe1', ...(savedSnap ? { snapshot: savedSnap } : {}) });
-      }
+      if (state) return;
+      const bootGame = bootGameRef.current;
+      const savedSnap = savedSnapshotsByGameRef.current[bootGame];
+      void (async () => {
+        const ok = await loadState({ game: bootGame, ...(savedSnap ? { snapshot: savedSnap } : {}) });
+        if (!ok && bootGame !== 'poe1') {
+          // PoE2 may have no configured share code / snapshot on this machine.
+          const fallbackSnap = savedSnapshotsByGameRef.current.poe1;
+          await loadState({ game: 'poe1', ...(fallbackSnap ? { snapshot: fallbackSnap } : {}) });
+        }
+      })();
     }, 600);
     return () => clearTimeout(timer);
   }, [connected, state, canCallServer, loadState]);
