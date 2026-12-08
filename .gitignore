@@ -12,3 +12,4 @@ packages/dsh-bundle/lib/
 .data-standalone/
 packages/standalone/lib/
 plugin/mcp_config.json
+.pnpm-store/
