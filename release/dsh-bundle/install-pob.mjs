@@ -7,6 +7,7 @@
 //   node scripts/install-pob.mjs --dry-run          # show what would be downloaded
 //   node scripts/install-pob.mjs --check            # report current install/config only
 //   node scripts/install-pob.mjs --game poe1 --from D:/PoeCharm/...   # register an existing install
+//   node scripts/install-pob.mjs --game poe2 --force-source           # Linux: source only (boot, no calc)
 //
 // What it does
 //   1. downloads the release source archive from GitHub (git tag zip, cached in <home>/downloads)
@@ -42,7 +43,6 @@ const FORCE = has('force');
 const CHECK_ONLY = has('check');
 const NO_CONFIG = has('no-config');
 const WITH_TRANSLATE = !has('no-translate');
-const WITH_LUAJIT = !has('no-luajit');
 const GAME = String(opt('game', 'all')).toLowerCase();
 const FROM = opt('from', null);
 const IS_WINDOWS = process.platform === 'win32';
@@ -298,6 +298,14 @@ async function installGame(game) {
       root = path.resolve(found);
     }
   } else {
+    if (!IS_WINDOWS && !has('force-source')) {
+      throw new Error(
+        'Path of Building 官方只有 Windows 构建（GUI 便携包/安装器都没有 Linux 原生版）。' +
+          'PoB 实算在 Linux/macOS 需要 wine/Lutris 运行 Windows 版，或在另一台 Windows 上跑；' +
+          '用 --from <已有的可用 PoB 目录> 注册一个现成安装。' +
+          '其余功能（抓取/市集/估价/poe.ninja/诊断/历史）在 Linux 已经可用。'
+      );
+    }
     const resolved = await resolveAsset(game);
     log(`  release ${resolved.tag} (source archive)`);
     if (DRY_RUN) return null;
@@ -319,8 +327,10 @@ async function installGame(game) {
     );
   }
   log(`  installed: ${root}`);
-  if (!IS_WINDOWS && WITH_LUAJIT) fetchLuaJitNoSudo(root);
-  if (!IS_WINDOWS) probeLinuxLuaJit(root);
+  if (!IS_WINDOWS) {
+    log('  ! 源码只够 PoB 启动；加载 build 还缺 Linux 原生模块（lua-utf8 等），官方不提供。');
+    log('    实算请用 Windows 版 PoB（或 --from 注册 wine 下可用的安装）。');
+  }
   return root;
 }
 
