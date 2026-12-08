@@ -94,13 +94,24 @@ async function ensureRepo(name, sha) {
   fs.mkdirSync(extractDir, { recursive: true });
   // Windows bsdtar mangles UTF-8 filenames under a GBK code page (repos contain
   // Chinese script names). Python's tarfile handles them; bsdtar is the fallback.
-  const python = process.env.POB_PYTHON_EXE || 'python';
-  const py = spawnSync(
-    python,
-    ['-c', 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])', tar, extractDir],
-    { stdio: 'inherit' }
+  // Linux ships `python3` only, so try the interpreter names instead of assuming
+  // `python` exists (a bare ENOENT here used to fall through to tar silently).
+  const pythonCandidates = [process.env.POB_PYTHON_EXE, 'python3', 'python'].filter(
+    (candidate) => Boolean(candidate)
   );
-  if (py.status !== 0) {
+  let extractedWithPython = false;
+  for (const python of pythonCandidates) {
+    const py = spawnSync(
+      python,
+      ['-c', 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2])', tar, extractDir],
+      { stdio: 'inherit' }
+    );
+    if (py.status === 0) {
+      extractedWithPython = true;
+      break;
+    }
+  }
+  if (!extractedWithPython) {
     const tarResult = spawnSync('tar', ['-xzf', tar, '-C', extractDir], { stdio: 'inherit' });
     if (tarResult.status !== 0) throw new Error(`extract failed for ${name} (python and tar)`);
   }
