@@ -17,6 +17,7 @@ interface TimelineSnapshot {
   gems: number | null;
   divine: number | null;
   chaos: number | null;
+  exalted?: number | null;
   metrics?: {
     dps?: number | null;
     dpsSource?: string | null;
@@ -201,6 +202,7 @@ const POE1_METRIC_OPTIONS = [
 ] as const;
 
 const POE2_METRIC_OPTIONS = [
+  { key: 'wealth', label: '身家（赛季 神圣石 D / 崇高石）' },
   { key: 'nodes', label: '天赋点数 / 技能数' },
   { key: 'dps', label: '主技能 DPS' },
   { key: 'ehp', label: 'EHP / 物理一击线' },
@@ -228,13 +230,6 @@ export function HistoryPanel({
   const reqSeqRef = useRef(0);
 
   const metricOptions = game === 'poe2' ? POE2_METRIC_OPTIONS : POE1_METRIC_OPTIONS;
-
-  // Switching to PoE2 (no stash/wealth API) must immediately leave the PoE1-only `wealth` axis.
-  useEffect(() => {
-    if (game === 'poe2' && metric === 'wealth') {
-      setMetric('nodes');
-    }
-  }, [game, metric]);
 
   // Clear stale character data immediately when switching game or character so old curves never flash.
   useEffect(() => {
@@ -294,13 +289,18 @@ export function HistoryPanel({
   );
 
   const series: Series[] = useMemo(() => {
-    const activeMetric = game === 'poe2' && metric === 'wealth' ? 'nodes' : metric;
+    const activeMetric = metric;
     switch (activeMetric) {
       case 'wealth':
-        return [
-          { label: '神圣石 D', color: '#7fd6a4', points: pick((row) => row.divine), unit: 'D' },
-          { label: '混沌石 C', color: '#f2c46d', points: pick((row) => row.chaos), unit: 'C' }
-        ];
+        return game === 'poe2'
+          ? [
+              { label: '神圣石 D', color: '#7fd6a4', points: pick((row) => row.divine), unit: 'D' },
+              { label: '崇高石（赛季累计）', color: '#f2c46d', points: pick((row) => row.exalted ?? null) }
+            ]
+          : [
+              { label: '神圣石 D', color: '#7fd6a4', points: pick((row) => row.divine), unit: 'D' },
+              { label: '混沌石 C', color: '#f2c46d', points: pick((row) => row.chaos), unit: 'C' }
+            ];
       case 'nodes':
         return [
           { label: '天赋点', color: '#8fb8e0', points: pick((row) => row.passiveNodes) },
@@ -328,7 +328,7 @@ export function HistoryPanel({
 
   const cachedCount = rows.filter((row) => row.metrics).length;
   const displayCharName = timeline?.characterName ?? characterName ?? null;
-  const effectiveMetric = game === 'poe2' && metric === 'wealth' ? 'nodes' : metric;
+  const effectiveMetric = metric;
 
   const body = (
     <>
@@ -391,6 +391,8 @@ export function HistoryPanel({
                     <td style={tdNum}>{row.gems ?? '—'}</td>
                     {game === 'poe1' && <td style={tdNum}>{fmt(row.divine)}</td>}
                     {game === 'poe1' && <td style={tdNum}>{fmt(row.chaos)}</td>}
+                    {game === 'poe2' && <td style={tdNum}>{fmt(row.divine)}</td>}
+                    {game === 'poe2' && <td style={tdNum}>{fmt(row.exalted ?? null)}</td>}
                     <td style={tdNum}>{fmt(row.metrics?.dps ?? null)}</td>
                     <td style={tdNum}>{fmt(row.metrics?.ehp ?? null)}</td>
                     <td style={tdStyle}>{bits.length ? bits.join('，') : '—'}</td>

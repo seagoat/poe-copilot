@@ -990,7 +990,7 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     {
       title: '角色快照时间线（含变化摘要）',
       description:
-        '从 poe-character-mcp 读取某角色最近的快照时间线（PoE1 走长期仓库 SQL，含非绑定 D/C；PoE2 走 WeGame 本地历史 JSONL，含天赋/技能/装备槽位，无仓库通货）。',
+        '从 poe-character-mcp 读取某角色最近的快照时间线（PoE1 走长期仓库 SQL，含非绑定 D/C；PoE2 走 WeGame 本地历史 JSONL，含天赋/技能/装备槽位，以及 WeGame 赛季通货累计 神圣/崇高）。',
       inputSchema: {
         game: gameEnum,
         characterName: z.string().optional().describe('角色名；默认当前/最新角色'),
