@@ -28186,6 +28186,21 @@ function normalizeTradeSearchResult(rawPayload, fallbackGame, rateLimit) {
   const listings = rawItems.filter((entry) => Boolean(entry && typeof entry === "object")).map((entry, idx) => {
     const itemObj = entry.item && typeof entry.item === "object" ? entry.item : entry;
     const sellerObj = entry.seller && typeof entry.seller === "object" ? entry.seller : {};
+    const cleanList = (v) => Array.isArray(v) ? asStringArray(v).map(cleanPoeMarkup).filter(Boolean) : [];
+    const implicitMods = cleanList(itemObj.implicitMods);
+    const fracturedMods = cleanList(itemObj.fracturedMods);
+    const explicitMods = cleanList(itemObj.explicitMods);
+    const craftedMods = cleanList(itemObj.craftedMods);
+    const enchantMods = cleanList(itemObj.enchantMods);
+    const runeMods = cleanList(itemObj.runeMods);
+    const rawAffixes = itemObj.affixes && typeof itemObj.affixes === "object" ? itemObj.affixes : null;
+    const affixes = rawAffixes && typeof rawAffixes.prefixes === "number" && typeof rawAffixes.suffixes === "number" ? {
+      prefixes: rawAffixes.prefixes,
+      suffixes: rawAffixes.suffixes,
+      maxEach: typeof rawAffixes.maxEach === "number" ? rawAffixes.maxEach : 3,
+      openPrefixes: typeof rawAffixes.openPrefixes === "number" ? rawAffixes.openPrefixes : Math.max(0, (typeof rawAffixes.maxEach === "number" ? rawAffixes.maxEach : 3) - rawAffixes.prefixes),
+      openSuffixes: typeof rawAffixes.openSuffixes === "number" ? rawAffixes.openSuffixes : Math.max(0, (typeof rawAffixes.maxEach === "number" ? rawAffixes.maxEach : 3) - rawAffixes.suffixes)
+    } : null;
     return {
       listingId: asString(entry.listingId ?? entry.id, `listing-${idx}`),
       game,
@@ -28205,6 +28220,13 @@ function normalizeTradeSearchResult(rawPayload, fallbackGame, rateLimit) {
         corrupted: Boolean(itemObj.corrupted),
         sockets: asNullableString(itemObj.sockets),
         modsCn: flattenTradeMods(itemObj),
+        ...implicitMods.length ? { implicitMods } : {},
+        ...fracturedMods.length ? { fracturedMods } : {},
+        ...explicitMods.length ? { explicitMods } : {},
+        ...craftedMods.length ? { craftedMods } : {},
+        ...enchantMods.length ? { enchantMods } : {},
+        ...runeMods.length ? { runeMods } : {},
+        ...affixes ? { affixes } : {},
         pobText: typeof itemObj.pobText === "string" ? itemObj.pobText : void 0
       },
       whisper: asNullableString(entry.whisper)
@@ -28246,6 +28268,9 @@ function normalizeTradeSearchResult(rawPayload, fallbackGame, rateLimit) {
       history: Array.isArray(rawFreshness.history) ? rawFreshness.history : []
     } : null,
     rateLimit,
+    channel: rawPayload.channel === "currency_exchange" ? "currency_exchange" : "web_trade",
+    notes: asStringArray(rawPayload.notes),
+    exchange: rawPayload.exchange && typeof rawPayload.exchange === "object" ? rawPayload.exchange : null,
     warnings: asStringArray(rawPayload.warnings)
   };
 }
@@ -29966,7 +29991,9 @@ var PobSupplementStore = class {
       ...input.entities.spectres !== void 0 ? { spectres: normalizeSpectres(input.entities.spectres) } : {},
       ...input.entities.animateGuardian !== void 0 ? { animateGuardian: normalizeAgGear(input.entities.animateGuardian) } : {},
       ...input.entities.graftOrMerc !== void 0 ? { graftOrMerc: normalizeGrafts(input.entities.graftOrMerc) } : {},
-      ...input.entities.pantheon !== void 0 ? { pantheon: input.entities.pantheon } : {}
+      ...input.entities.pantheon !== void 0 ? { pantheon: input.entities.pantheon } : {},
+      ...input.entities.weaponSetNotes !== void 0 ? { weaponSetNotes: input.entities.weaponSetNotes.trim() || void 0 } : {},
+      ...input.entities.spiritNotes !== void 0 ? { spiritNotes: input.entities.spiritNotes.trim() || void 0 } : {}
     } : prev?.entities ?? {};
     const next = {
       key,
@@ -30229,15 +30256,43 @@ var CharacterDossierStore = class {
         updatedAt: now
       };
       const topic = input.topic.trim();
-      const summary = input.summary.trim();
+      const cleanOpt = (v, fallback) => v !== void 0 ? v?.trim() || null : fallback;
       const existingIdx = prev.decisions.findIndex((d) => input.id && d.id === input.id || d.topic.toLowerCase() === topic.toLowerCase());
+      const existing = existingIdx >= 0 ? prev.decisions[existingIdx] : void 0;
+      const verdict = input.verdict ?? existing?.verdict;
+      const problem = cleanOpt(input.problem, existing?.problem);
+      const proposal = cleanOpt(input.proposal, existing?.proposal);
+      const benefit = cleanOpt(input.benefit, existing?.benefit);
+      const cost = cleanOpt(input.cost, existing?.cost);
+      const reason = cleanOpt(input.reason, existing?.reason);
+      const revisitWhen = cleanOpt(input.revisitWhen, existing?.revisitWhen);
+      const snapshotId = cleanOpt(input.snapshotId, existing?.snapshotId);
+      const autoSummaryParts = [
+        proposal ? `\u65B9\u6848\uFF1A${proposal}` : null,
+        benefit ? `\u6536\u76CA\uFF1A${benefit}` : null,
+        cost ? `\u6210\u672C\uFF1A${cost}` : null,
+        reason ? `\u539F\u56E0\uFF1A${reason}` : null
+      ].filter(Boolean);
+      const summary = input.summary?.trim() || autoSummaryParts.join(" \uFF5C ") || existing?.summary || topic;
+      const structuredFields = {
+        ...verdict ? { verdict } : {},
+        ...problem ? { problem } : {},
+        ...proposal ? { proposal } : {},
+        ...benefit ? { benefit } : {},
+        ...cost ? { cost } : {},
+        ...reason ? { reason } : {},
+        ...revisitWhen ? { revisitWhen } : {},
+        ...snapshotId ? { snapshotId } : {}
+      };
       let note;
       const decisions = [...prev.decisions];
-      if (existingIdx >= 0) {
+      if (existingIdx >= 0 && existing) {
         note = {
-          ...decisions[existingIdx],
+          id: existing.id,
           topic,
           summary,
+          ...structuredFields,
+          createdAt: existing.createdAt,
           updatedAt: now
         };
         decisions[existingIdx] = note;
@@ -30246,6 +30301,7 @@ var CharacterDossierStore = class {
           id: input.id || `dec-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
           topic,
           summary,
+          ...structuredFields,
           createdAt: now,
           updatedAt: now
         };
@@ -30253,7 +30309,7 @@ var CharacterDossierStore = class {
       }
       const next = {
         ...prev,
-        decisions: decisions.slice(-20),
+        decisions: decisions.slice(-40),
         updatedAt: now
       };
       all.items[k] = next;
@@ -31574,16 +31630,36 @@ var UpstreamMcpHub = class {
     return normalizeAppraisalResult(raw, this.marketQueue.getSnapshot(), game);
   }
   async findExportedPobXml(snapshotId, opts) {
-    const cached2 = this.exportedXmlBySnapshot.get(snapshotId);
+    const game = opts?.game ?? "poe1";
+    const cacheKey = `${game}:${snapshotId}`;
+    const cached2 = this.exportedXmlBySnapshot.get(cacheKey);
     if (cached2 && fs12.existsSync(cached2))
       return cached2;
+    if (game === "poe2") {
+      try {
+        const poe2Root = path12.resolve(path12.dirname(this.cfg.characterMcpEntry), "..", "..", "poe2_cn");
+        const snapPobDir = path12.join(poe2Root, "data", "snapshots", snapshotId, "pob");
+        if (fs12.existsSync(snapPobDir)) {
+          const files = fs12.readdirSync(snapPobDir).filter((f) => /\.xml$/i.test(f));
+          const charName = opts?.characterName?.trim();
+          const preferred = charName && files.find((f) => f.toLowerCase() === `${charName}.xml`.toLowerCase()) || files[0];
+          if (preferred) {
+            const fullPath = path12.join(snapPobDir, preferred);
+            this.exportedXmlBySnapshot.set(cacheKey, fullPath);
+            return fullPath;
+          }
+        }
+      } catch {
+      }
+      return null;
+    }
     try {
       const st = await this.callRaw(this.character, "status", {}, 15e3);
       const pob = st.pob;
       if (pob && Array.isArray(pob.files)) {
         const exactMatches = pob.files.filter((f) => typeof f.name === "string" && f.name.includes(snapshotId) && typeof f.file === "string").sort((a, b) => (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0));
         if (exactMatches[0]?.file) {
-          this.exportedXmlBySnapshot.set(snapshotId, exactMatches[0].file);
+          this.exportedXmlBySnapshot.set(cacheKey, exactMatches[0].file);
           return exactMatches[0].file;
         }
         const snapMs = opts?.snapshotGeneratedAt ? Date.parse(opts.snapshotGeneratedAt) : NaN;
@@ -31592,7 +31668,7 @@ var UpstreamMcpHub = class {
           const expected = `${charName}.xml`.toLowerCase();
           const freshCharMatch = pob.files.find((f) => typeof f.name === "string" && f.name.toLowerCase() === expected && typeof f.file === "string" && typeof f.mtimeMs === "number" && f.mtimeMs >= snapMs - 5e3);
           if (freshCharMatch?.file) {
-            this.exportedXmlBySnapshot.set(snapshotId, freshCharMatch.file);
+            this.exportedXmlBySnapshot.set(cacheKey, freshCharMatch.file);
             return freshCharMatch.file;
           }
         }
@@ -31601,14 +31677,16 @@ var UpstreamMcpHub = class {
     }
     return null;
   }
-  async exportCharacterPobXml(snapshotId) {
-    const args = { format: "xml", open: false };
+  async exportCharacterPobXml(snapshotId, game = "poe1", characterName) {
+    const args = { game, format: "xml", open: false };
     if (snapshotId)
       args.snapshot = snapshotId;
+    if (characterName)
+      args.characterName = characterName;
     const raw = await this.callRaw(this.character, "pob_export", args, 12e4);
     const outPath = typeof raw.path === "string" && raw.path ? raw.path : null;
     if (outPath && snapshotId) {
-      this.exportedXmlBySnapshot.set(snapshotId, outPath);
+      this.exportedXmlBySnapshot.set(`${game}:${snapshotId}`, outPath);
     }
     return {
       ok: Boolean(raw.ok) && Boolean(outPath),
@@ -31663,6 +31741,8 @@ var UpstreamMcpHub = class {
       const customMods = customModsText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
       const configInputs = raw.configInputs && typeof raw.configInputs === "object" ? raw.configInputs : {};
       const extraTreeNodes = Array.isArray(raw.extraTreeNodes) ? raw.extraTreeNodes.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0) : [];
+      const weaponSetNotes = typeof entitiesRaw.weaponSetNotes === "string" && entitiesRaw.weaponSetNotes.trim() ? entitiesRaw.weaponSetNotes.trim() : void 0;
+      const spiritNotes = typeof entitiesRaw.spiritNotes === "string" && entitiesRaw.spiritNotes.trim() ? entitiesRaw.spiritNotes.trim() : void 0;
       return {
         key: `${game}:${characterName.trim()}`,
         game,
@@ -31670,7 +31750,13 @@ var UpstreamMcpHub = class {
         customMods,
         configInputs,
         extraTreeNodes,
-        entities: { spectres, animateGuardian, graftOrMerc },
+        entities: {
+          spectres,
+          animateGuardian,
+          graftOrMerc,
+          ...weaponSetNotes ? { weaponSetNotes } : {},
+          ...spiritNotes ? { spiritNotes } : {}
+        },
         updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : (/* @__PURE__ */ new Date()).toISOString()
       };
     } catch {
@@ -31716,7 +31802,9 @@ var UpstreamMcpHub = class {
         args.entities = {
           spectres,
           animateGuardian,
-          grafts: input.entities.graftOrMerc ?? []
+          grafts: input.entities.graftOrMerc ?? [],
+          ...input.entities.weaponSetNotes !== void 0 ? { weaponSetNotes: input.entities.weaponSetNotes.trim() || null } : {},
+          ...input.entities.spiritNotes !== void 0 ? { spiritNotes: input.entities.spiritNotes.trim() || null } : {}
         };
       }
       const res = await this.callRaw(this.character, "character_supplement_set", args, 15e3);
@@ -31765,18 +31853,22 @@ var UpstreamMcpHub = class {
       args.xmlHash = input.xmlHash;
     return this.callRaw(this.character, "pob_metrics_record", args, 6e4);
   }
-  /** Warehouse snapshot timeline (PoE1) — character-mcp owns the SQL/report. */
+  /** Snapshot timeline (PoE1 warehouse SQL / PoE2 JSONL) — character-mcp owns it. */
   async getCharacterTimeline(opts) {
     const args = {};
+    if (opts.game)
+      args.game = opts.game;
     if (opts.characterName)
       args.characterName = opts.characterName;
     if (opts.limit)
       args.limit = opts.limit;
     return this.callRaw(this.character, "character_timeline", args, 3e4);
   }
-  /** Warehouse snapshot diff (gear/passives/gems/currency) — character-mcp owns it. */
+  /** Snapshot diff (gear/passives/gems/currency) — character-mcp owns it. */
   async getCharacterDiff(opts) {
     const args = {};
+    if (opts.game)
+      args.game = opts.game;
     if (opts.characterName)
       args.characterName = opts.characterName;
     if (opts.from)
@@ -32720,7 +32812,49 @@ function scoreSpectreMatch(entry, rawQuery, tokens) {
   }
   return 0;
 }
-function getPobCatalog(query, limit = 80) {
+var POE2_QUICK_MOD_PRESETS = [
+  { label: "+15% \u5168\u5143\u7D20\u6297", modLine: "+15% to all Elemental Resistances" },
+  { label: "+15% \u6DF7\u6C8C\u6297", modLine: "+15% to Chaos Resistance" },
+  { label: "+100 \u6700\u5927\u751F\u547D", modLine: "+100 to maximum Life" },
+  { label: "+100 \u6700\u5927\u62A4\u76FE", modLine: "+100 to maximum Energy Shield" },
+  { label: "+30 \u7CBE\u9B42 Spirit", modLine: "+30 to Spirit" },
+  { label: "+15% \u653B\u901F", modLine: "15% increased Attack Speed" },
+  { label: "+15% \u65BD\u6CD5\u901F\u5EA6", modLine: "15% increased Cast Speed" },
+  { label: "+25% \u66B4\u51FB\u4F24\u5BB3\u52A0\u6210", modLine: "+25% to Critical Damage Bonus" },
+  { label: "+10% \u683C\u6321\u51E0\u7387", modLine: "+10% to Block chance" }
+];
+var POE2_CUSTOM_COMBAT_PRESETS = [
+  {
+    label: "\u654C\u4EBA\u611F\u7535 Shock (+20% \u6613\u4F24)",
+    note: "\u6A21\u62DF PoE2 \u5E38\u89C4\u611F\u7535\uFF08\u9ED8\u8BA4 20% \u627F\u53D7\u4F24\u5BB3\u63D0\u9AD8\uFF09",
+    lines: ["Enemies take 20% increased Damage"]
+  },
+  {
+    label: "\u5143\u7D20\u6297\u6027\u66B4\u9732 Exposure (-20%)",
+    note: "\u6A21\u62DF\u706B\u7130/\u51B0\u971C/\u95EA\u7535\u66B4\u9732\u51CF\u6297",
+    lines: ["Nearby Enemies have -20% to all Elemental Resistances"]
+  },
+  {
+    label: "+30 \u7CBE\u9B42 Spirit \u7A7A\u95F4\u6D4B\u8BD5",
+    note: "\u6A21\u62DF\u9879\u94FE/\u62A4\u7532\u65B0\u589E\u7CBE\u9B42\u8BCD\u7F00\u540E\u7684\u5149\u73AF\u627F\u8F7D\u4F59\u91CF",
+    lines: ["+30 to Spirit"]
+  },
+  {
+    label: "\u5168\u57DF\u653B\u901F/\u65BD\u901F +20%\uFF08\u836F\u5242/\u6280\u80FD\u589E\u76CA\u6A21\u62DF\uFF09",
+    note: "\u6A21\u62DF\u6218\u6597\u4E2D\u5E38\u9A7B\u901F\u5EA6\u7C7B Buff",
+    lines: ["20% increased Attack and Cast Speed"]
+  }
+];
+function getPobCatalog(query, limit = 80, game = "poe1") {
+  if (game === "poe2") {
+    return {
+      spectres: [],
+      agPresets: [],
+      visceraCatalog: [],
+      quickMods: POE2_QUICK_MOD_PRESETS,
+      customCombatPresets: POE2_CUSTOM_COMBAT_PRESETS
+    };
+  }
   const all = loadSpectreCatalog();
   const rawQuery = (query ?? "").trim().toLowerCase();
   let filtered = all;
@@ -33096,10 +33230,7 @@ var CopilotRuntime = class {
     this.pobExportJobs.set(jobId, record2);
     void (async () => {
       try {
-        if (game !== "poe1") {
-          throw new Error("PoE2 \u6682\u672A\u652F\u6301 poe-character-mcp pob_export\uFF08\u5951\u7EA6 C-02 \u6392\u671F\u4E2D\uFF09");
-        }
-        const exported = await this.upstream.exportCharacterPobXml(params.snapshotId);
+        const exported = await this.upstream.exportCharacterPobXml(params.snapshotId, game);
         if (!exported.ok || !exported.path) {
           throw new Error("poe-character-mcp pob_export \u672A\u8FD4\u56DE\u6709\u6548 XML \u8DEF\u5F84");
         }
@@ -33123,13 +33254,11 @@ var CopilotRuntime = class {
     return record2;
   }
   async resolveSnapshotPobXml(game, snapshotId, exportIfMissing = false, meta) {
-    if (game !== "poe1")
-      return null;
-    const found = await this.upstream.findExportedPobXml(snapshotId, meta);
+    const found = await this.upstream.findExportedPobXml(snapshotId, { ...meta, game });
     if (found)
       return found;
     if (exportIfMissing) {
-      const exported = await this.upstream.exportCharacterPobXml(snapshotId);
+      const exported = await this.upstream.exportCharacterPobXml(snapshotId, game, meta?.characterName);
       return exported.ok ? exported.path : null;
     }
     return null;
@@ -33414,6 +33543,8 @@ function summarizeDashboardForModel(state) {
       specList.length ? `- \u7075\u4F53 (${specList.length})\uFF1A${specList.join("\u3001")}` : null,
       agList.length ? `- \u5E7B\u5316\u5B88\u536B (${agList.length})\uFF1A${agList.join(" \uFF5C ")}` : null,
       wickList.length ? `- \u67F3\u6761\u4EBA/\u810F\u5668 (${wickList.length})\uFF1A${wickList.join(" \uFF1B ")}` : null,
+      sup.entities?.weaponSetNotes ? `- PoE2 \u6B66\u5668\u7EC4\u8BF4\u660E\uFF1A${sup.entities.weaponSetNotes}` : null,
+      sup.entities?.spiritNotes ? `- PoE2 \u7CBE\u9B42\u5206\u914D\uFF1A${sup.entities.spiritNotes}` : null,
       sup.customMods.length ? `- PoB \u81EA\u5B9A\u4E49\u8BCD\u7F00\uFF1A${sup.customMods.length} \u6761` : null
     ].filter(Boolean);
     if (lines.length > 0) {
@@ -33444,14 +33575,88 @@ ${lines.join("\n")}`;
   }
   let dossierSection = null;
   if (state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0)) {
-    const lines = [
+    const verdictTag = (v) => {
+      switch (v) {
+        case "rejected":
+          return "\u274C\u5DF2\u5426\u51B3";
+        case "deferred":
+          return "\u23F8\u5DF2\u6401\u7F6E";
+        case "adopted":
+          return "\u2705\u5DF2\u91C7\u7EB3";
+        case "done":
+          return "\u{1F3C1}\u5DF2\u5B8C\u6210";
+        default:
+          return "\u{1F4DD}\u5907\u5FD8";
+      }
+    };
+    const fmtDecisionLine = (d) => {
+      const date3 = (d.updatedAt || d.createdAt || "").slice(0, 10);
+      const structured = [
+        d.problem ? `\u95EE\u9898:${d.problem}` : null,
+        d.proposal ? `\u65B9\u6848:${d.proposal}` : null,
+        d.benefit ? `\u6536\u76CA:${d.benefit}` : null,
+        d.cost ? `\u6210\u672C:${d.cost}` : null,
+        d.reason ? `\u539F\u56E0:${d.reason}` : null,
+        d.revisitWhen ? `\u91CD\u8BC4\u6761\u4EF6:${d.revisitWhen}` : null
+      ].filter(Boolean);
+      const body = structured.length > 0 ? structured.join(" \uFF5C ") : d.summary;
+      return `- [${verdictTag(d.verdict)} \xB7 ${d.topic}${date3 ? ` \xB7 ${date3}` : ""}] ${body}`;
+    };
+    const blocked = state.dossier.decisions.filter((d) => d.verdict === "rejected" || d.verdict === "deferred");
+    const active = state.dossier.decisions.filter((d) => d.verdict !== "rejected" && d.verdict !== "deferred");
+    const blocks = [];
+    const mainLines = [
       state.dossier.direction ? `- \u5F53\u524D\u65B9\u5411\uFF1A${state.dossier.direction}` : null,
       state.dossier.stageNote ? `- \u9636\u6BB5\u5907\u6CE8\uFF1A${state.dossier.stageNote}` : null,
-      ...state.dossier.decisions.slice(-6).map((d) => `- [${d.topic}] ${d.summary}`)
+      ...active.slice(-10).map(fmtDecisionLine)
     ].filter(Boolean);
+    if (mainLines.length > 0) {
+      blocks.push(`
+## \u89D2\u8272\u5168\u5C40\u65B9\u5411\u4E0E\u5DF2\u8BC4\u4F30\u65B9\u6848\uFF08dossier\uFF09
+${mainLines.join("\n")}`);
+    }
+    if (blocked.length > 0) {
+      blocks.push(`
+## \u26D4 \u5DF2\u5426\u51B3 / \u5DF2\u6401\u7F6E\u65B9\u6848\uFF08\u4E25\u7981\u91CD\u590D\u63D0\u8BAE\uFF1B\u4EC5\u5F53\u5E02\u573A\u884C\u60C5/\u8EAB\u5BB6/\u5FEB\u7167\u89E6\u53D1\u300C\u91CD\u8BC4\u6761\u4EF6\u300D\u65F6\u624D\u53EF\u8BF4\u660E\u53D8\u5316\u5E76\u91CD\u8BC4\uFF09
+${blocked.slice(-15).map(fmtDecisionLine).join("\n")}`);
+    }
+    if (blocks.length > 0) {
+      dossierSection = blocks.join("\n");
+    }
+  }
+  let shoppingSection = null;
+  if (state.shoppingList && state.shoppingList.length > 0) {
+    const fmtAgo = (iso) => {
+      const ms = Date.now() - Date.parse(iso);
+      if (!Number.isFinite(ms) || ms < 0)
+        return "";
+      const mins = Math.round(ms / 6e4);
+      if (mins < 60)
+        return `\uFF0C${mins}\u5206\u949F\u524D`;
+      const hrs = Math.round(mins / 60);
+      if (hrs < 48)
+        return `\uFF0C\u7EA6${hrs}h\u524D`;
+      return `\uFF0C\u7EA6${Math.round(hrs / 24)}\u5929\u524D`;
+    };
+    const fmtLocalTime = (iso) => {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime()))
+        return iso;
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+    const activeItems = state.shoppingList.filter((it) => it.status === "watching");
+    const boughtCount = state.shoppingList.length - activeItems.length;
+    const lines = activeItems.slice(0, 10).map((it) => {
+      const budget = it.targetBudget ? `\uFF08\u76EE\u6807 ${it.targetBudget}\uFF09` : "";
+      const quote = it.lastQuote ? `\uFF1A**${it.lastQuote.summaryText}**\uFF08${it.lastQuote.total}\u6761 \xB7 \u67E5\u4E8E ${fmtLocalTime(it.lastQuote.fetchedAt)}${fmtAgo(it.lastQuote.fetchedAt)}\uFF09` : "\uFF1A\u5C1A\u65E0\u7F13\u5B58\u62A5\u4EF7";
+      const note = it.note ? ` \uFF5C ${it.note.slice(0, 80)}${it.note.length > 80 ? "\u2026" : ""}` : "";
+      return `- [${it.priority} \xB7 \`${it.id}\`] ${it.title}${budget}${quote}${note}`;
+    });
     if (lines.length > 0) {
-      dossierSection = `
-## \u89D2\u8272\u5168\u5C40\u65B9\u5411\u4E0E\u51B3\u7B56\u5907\u5FD8
+      const boughtNote = boughtCount > 0 ? `\uFF08\u53E6\u6709 ${boughtCount} \u4EF6\u5DF2\u8D2D\u5165\uFF09` : "";
+      shoppingSection = `
+## \u5DF2\u7F13\u5B58\u7684\u5173\u6CE8\u7269\u54C1\u62A5\u4EF7\uFF08shopping-list \xB7 \u5E26\u65F6\u95F4\u6233\uFF0C\u65B0\u5BF9\u8BDD\u76F4\u63A5\u590D\u7528\uFF1B\u9700\u5237\u65B0\u65F6\u7528 manage_shopping_list scan\uFF09${boughtNote}
 ${lines.join("\n")}`;
     }
   }
@@ -33463,6 +33668,7 @@ ${lines.join("\n")}`;
     `- \u8BCA\u65AD\u6C47\u603B\uFF1A\u{1F534} ${report.summary.red} \u9879\u4E25\u91CD | \u{1F7E1} ${report.summary.yellow} \u9879\u4F18\u5316 | \u{1F7E2} ${report.summary.green} \u9879\u8FBE\u6807 | \u5F85\u529E\u672A\u5B8C\u6210\uFF1A${openTodos}`,
     resLine ? `- \u6297\u6027\uFF1A${resLine}` : null,
     dossierSection,
+    shoppingSection,
     supplementSection,
     topGaps ? `
 ## \u5173\u952E\u7F3A\u53E3
@@ -33754,10 +33960,48 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
       const result = await runtime.upstream.searchTrade({ ...args, game, league: effectiveLeague });
       const statText = result.currencyStats.map((c) => `${c.currency}: ${c.count}\u4EF6 (\u6700\u4F4E ${c.min} / \u4E2D\u4F4D ${c.median} / \u6700\u9AD8 ${c.max})`).join("\uFF1B");
       const freshTag = result.freshness ? result.freshness.source === "cache" ? `[\u7F13\u5B58 \xB7 ${Math.max(1, Math.round(result.freshness.ageSec / 60))}\u5206\u949F\u524D${result.freshness.stale ? " \xB7 \u5DF2\u8D85\u671F" : ""} \xB7 \u5386\u53F2${result.freshness.historyCount}\u6761]` : `[\u5B9E\u65F6\u67E5\u8BE2 \xB7 \u5386\u53F2${result.freshness.historyCount}\u6761]` : "";
+      const channelLabel = result.channel === "currency_exchange" ? "\u56FD\u670D\u901A\u8D27\u4EA4\u6613\u6240" : "\u5E02\u96C6\u641C\u7D22";
+      const listingLines = [];
+      if (result.channel !== "currency_exchange" && result.listings.length > 0) {
+        listingLines.push("\n## \u8FD4\u56DE\u5019\u9009\u5546\u54C1\u660E\u7EC6\uFF08\u8BF7\u76F4\u63A5\u5728\u672C\u5730\u6309\u7B56\u7565/\u8BCD\u7F00\u7C7B\u578B/\u7A7A\u524D\u540E\u7F00\u7B5B\u9009\u6392\u5E8F\uFF0C\u7ED9\u7528\u6237 Top-3 \u5B9E\u8D27\u63A8\u8350\uFF09");
+        for (const [idx, l] of result.listings.slice(0, 12).entries()) {
+          const priceStr = l.price?.amount != null ? `${l.price.amount} ${l.price.currency ?? ""}`.trim() : "\u65E0\u6807\u4EF7";
+          const title = l.item.name && l.item.name !== l.item.typeLine ? `${l.item.name}\uFF08${l.item.typeLine}\uFF09` : l.item.typeLine || l.item.baseType || "\u672A\u77E5\u7269\u54C1";
+          const metaParts = [
+            l.item.ilvl != null ? `iLvl ${l.item.ilvl}` : null,
+            l.item.corrupted ? "\u5DF2\u8150\u5316" : "\u672A\u8150\u5316",
+            l.item.affixes ? `\u524D${l.item.affixes.prefixes}/${l.item.affixes.maxEach}\xB7\u540E${l.item.affixes.suffixes}/${l.item.affixes.maxEach}` + (l.item.affixes.openPrefixes > 0 || l.item.affixes.openSuffixes > 0 ? `\uFF08${[
+              l.item.affixes.openPrefixes > 0 ? `\u7A7A${l.item.affixes.openPrefixes}\u524D` : null,
+              l.item.affixes.openSuffixes > 0 ? `\u7A7A${l.item.affixes.openSuffixes}\u540E` : null
+            ].filter(Boolean).join("/")}\uFF09` : "\uFF08\u6EE1\u524D\u540E\u7F00\uFF09") : null,
+            l.seller.account ? `\u5356\u5BB6 @${l.seller.account}` : null,
+            l.indexedAt ? `\u6302\u5355 ${l.indexedAt}` : null
+          ].filter(Boolean);
+          const modGroups = [];
+          if (l.item.implicitMods?.length)
+            modGroups.push(`[\u57FA\u5E95] ${l.item.implicitMods.join(" / ")}`);
+          if (l.item.enchantMods?.length)
+            modGroups.push(`[\u9644\u9B54] ${l.item.enchantMods.join(" / ")}`);
+          if (l.item.fracturedMods?.length)
+            modGroups.push(`[\u5206\u88C2] ${l.item.fracturedMods.join(" / ")}`);
+          if (l.item.explicitMods?.length)
+            modGroups.push(`[\u539F\u751F] ${l.item.explicitMods.join(" / ")}`);
+          if (l.item.craftedMods?.length)
+            modGroups.push(`[\u5DE5\u827A] ${l.item.craftedMods.join(" / ")}`);
+          if (l.item.runeMods?.length)
+            modGroups.push(`[\u7B26\u6587] ${l.item.runeMods.join(" / ")}`);
+          const modsStr = modGroups.length > 0 ? modGroups.join(" \uFF5C ") : l.item.modsCn.length > 0 ? l.item.modsCn.join(" / ") : "\uFF08\u65E0\u8BCD\u7F00\u660E\u7EC6\uFF09";
+          listingLines.push(`#${idx + 1} [${priceStr}] ${title} | ${metaParts.join(" \xB7 ")}
+    ${modsStr}`);
+        }
+      }
       const summary = [
-        `\u5E02\u96C6\u641C\u7D22 [${result.game.toUpperCase()} / ${result.league ?? "?"}] ${freshTag}\uFF1A\u5171\u5339\u914D ${result.total} \u6761\uFF0C\u8FD4\u56DE ${result.returned} \u6761\u3002`,
-        statText ? `\u5206\u5E01\u79CD\u884C\u60C5\uFF1A${statText}` : "\u6682\u65E0\u660E\u786E\u6807\u4EF7\u7EDF\u8BA1\u3002"
-      ].join("\n");
+        `${channelLabel} [${result.game.toUpperCase()} / ${result.league ?? "?"}] ${freshTag}\uFF1A\u5171\u5339\u914D ${result.total} \u6761\uFF0C\u8FD4\u56DE ${result.returned} \u6761\u3002`,
+        statText ? `\u5206\u5E01\u79CD\u884C\u60C5\uFF1A${statText}` : "\u6682\u65E0\u660E\u786E\u6807\u4EF7\u7EDF\u8BA1\u3002",
+        result.tradeUrl ? `\u5E02\u96C6\u94FE\u63A5\uFF1A${result.tradeUrl}` : null,
+        ...result.notes && result.notes.length > 0 ? result.notes.map((n) => `\u8BF4\u660E\uFF1A${n}`) : [],
+        ...listingLines
+      ].filter(Boolean).join("\n");
       return okResult(summary, result);
     } catch (error2) {
       return errResult(error2);
@@ -34108,7 +34352,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         status.lastFailure ? `\u6700\u8FD1\u5931\u8D25\uFF1A${status.lastFailure.snapshotId ?? "?"} \xB7 ${status.lastFailure.error ?? ""}` : null,
         probe ? `\u7F51\u7EDC\u6821\u9A8C\uFF1A${probe.ok ? "\u901A\u8FC7" : "\u5931\u8D25"} \xB7 ${String(probe.message ?? "")}` : null,
         `\u767B\u5F55\u9875\uFF1A${status.loginUrl}`,
-        `\u66F4\u65B0\u5165\u53E3\uFF1A/poe/session\uFF08DSH \u9762\u677F\uFF09`,
+        `\u66F4\u65B0\u5165\u53E3\uFF1A\u4FA7\u8FB9\u680F\u89D2\u8272\u9875\u300C\u66F4\u65B0\u767B\u5F55\u6001\u300D\uFF08Antigravity \u539F\u5730\u66F4\u65B0 / DSH /poe/session / Standalone /session\uFF09`,
         `\u63D0\u793A\uFF1A${status.hint}`
       ].filter(Boolean).join("\n");
       return okResult(lines, { status, probe });
@@ -34140,7 +34384,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
   });
   registrar.registerTool("character_timeline", {
     title: "\u89D2\u8272\u5FEB\u7167\u65F6\u95F4\u7EBF\uFF08\u542B\u53D8\u5316\u6458\u8981\uFF09",
-    description: "\u4ECE poe-character-mcp \u7684\u957F\u671F\u4ED3\u5E93\u8BFB\u53D6\u67D0\u89D2\u8272\u6700\u8FD1\u7684\u5FEB\u7167\u65F6\u95F4\u7EBF\uFF1A\u7B49\u7EA7\u3001\u5929\u8D4B\u70B9\u6570\u3001\u8EAB\u4E0A\u5B9D\u77F3\u6570\u3001\u975E\u7ED1\u5B9A\u795E\u5723\u77F3/\u6DF7\u6C8C\u77F3\uFF0C\u4EE5\u53CA\u4E0E\u4E0A\u4E00\u5FEB\u7167\u7684\u5DEE\u5F02\uFF08\u54EA\u4E9B\u88C5\u5907\u69FD\u6362\u4E86\u3001\u5929\u8D4B\u70B9\u6570\u589E\u51CF\u3001\u5B9D\u77F3\u6570\u3001D/C \u53D8\u5316\uFF09\u3002\u7EAF\u672C\u5730 SQL\uFF0C\u79D2\u56DE\uFF0C\u9002\u5408\u56DE\u7B54\u300C\u6700\u8FD1\u6709\u4EC0\u4E48\u53D8\u5316\u300D\u3002",
+    description: "\u4ECE poe-character-mcp \u8BFB\u53D6\u67D0\u89D2\u8272\u6700\u8FD1\u7684\u5FEB\u7167\u65F6\u95F4\u7EBF\uFF08PoE1 \u8D70\u957F\u671F\u4ED3\u5E93 SQL\uFF0C\u542B\u975E\u7ED1\u5B9A D/C\uFF1BPoE2 \u8D70 WeGame \u672C\u5730\u5386\u53F2 JSONL\uFF0C\u542B\u5929\u8D4B/\u6280\u80FD/\u88C5\u5907\u69FD\u4F4D\uFF0C\u65E0\u4ED3\u5E93\u901A\u8D27\uFF09\u3002",
     inputSchema: {
       game: gameEnum,
       characterName: external_exports.string().optional().describe("\u89D2\u8272\u540D\uFF1B\u9ED8\u8BA4\u5F53\u524D/\u6700\u65B0\u89D2\u8272"),
@@ -34149,10 +34393,10 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
   }, async (args) => {
     try {
       const game = args.game ?? "poe1";
-      if (game !== "poe1")
-        return errResult(new Error("\u89D2\u8272\u5FEB\u7167\u65F6\u95F4\u7EBF\u76EE\u524D\u4EC5\u652F\u6301 PoE1"));
+      const effectiveCharacter = args.characterName ?? runtime.activeContextByGame[game]?.characterName ?? void 0;
       const res = await runtime.upstream.getCharacterTimeline({
-        characterName: args.characterName,
+        game,
+        characterName: effectiveCharacter,
         limit: args.limit
       });
       return okResult(String(res?.text ?? ""), res);
@@ -34162,7 +34406,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
   });
   registrar.registerTool("character_diff", {
     title: "\u4E24\u4E2A\u5FEB\u7167\u7684\u5DEE\u5F02\uFF08\u88C5\u5907/\u5929\u8D4B/\u5B9D\u77F3/\u901A\u8D27\uFF09",
-    description: "\u5BF9\u6BD4\u540C\u4E00\u89D2\u8272\u7684\u4E24\u6B21\u5FEB\u7167\uFF1A\u88C5\u5907\u69FD\u53D8\u5316\uFF08\u542B\u4E92\u6362\u8BC6\u522B\uFF0C\u5E26\u7269\u54C1\u540D/ilvl/\u94FE\u63A5\uFF09\u3001\u5929\u8D4B\u70B9\u5165\u4E0E\u9000\u51FA\uFF08\u5E26\u8282\u70B9\u540D\uFF09\u3001\u4E13\u7CBE\u6539\u52A8\u3001\u5B9D\u77F3\u7B49\u7EA7/\u54C1\u8D28\u53D8\u5316\u3001\u901A\u8D27\u589E\u51CF\uFF08\u533A\u5206\u975E\u7ED1\u5B9A/\u7ED1\u5B9A\uFF09\u3002\u9ED8\u8BA4\u300C\u6700\u65B0 vs \u4E0A\u4E00\u4E2A\u300D\u3002\u6570\u636E\u5728 poe-character-mcp \u7684\u4ED3\u5E93\u91CC\uFF0C\u7EAF\u672C\u5730\u3002",
+    description: "\u5BF9\u6BD4\u540C\u4E00\u89D2\u8272\u7684\u4E24\u6B21\u5FEB\u7167\uFF08PoE1 / PoE2\uFF09\uFF1A\u88C5\u5907\u69FD\u53D8\u5316\uFF08\u542B\u4E92\u6362\u8BC6\u522B\uFF09\u3001\u5929\u8D4B\u70B9\u5165\u4E0E\u9000\u51FA\u3001\u6280\u80FD/\u5B9D\u77F3\u53D8\u5316\u3001\u901A\u8D27\u589E\u51CF\uFF08\u4EC5 PoE1\uFF09\u3002\u9ED8\u8BA4\u300C\u6700\u65B0 vs \u4E0A\u4E00\u4E2A\u300D\u3002\u7EAF\u672C\u5730\u8BFB\u53D6\u3002",
     inputSchema: {
       game: gameEnum,
       characterName: external_exports.string().optional().describe("\u89D2\u8272\u540D\uFF1B\u9ED8\u8BA4\u5F53\u524D/\u6700\u65B0\u89D2\u8272"),
@@ -34172,10 +34416,10 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
   }, async (args) => {
     try {
       const game = args.game ?? "poe1";
-      if (game !== "poe1")
-        return errResult(new Error("\u5FEB\u7167\u5BF9\u6BD4\u76EE\u524D\u4EC5\u652F\u6301 PoE1"));
+      const effectiveCharacter = args.characterName ?? runtime.activeContextByGame[game]?.characterName ?? void 0;
       const res = await runtime.upstream.getCharacterDiff({
-        characterName: args.characterName,
+        game,
+        characterName: effectiveCharacter,
         from: args.from,
         to: args.to
       });
@@ -34213,7 +34457,9 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
             rawText: external_exports.string().nullable().optional()
           })
         ])).optional(),
-        pantheon: external_exports.string().optional()
+        pantheon: external_exports.string().optional(),
+        weaponSetNotes: external_exports.string().optional(),
+        spiritNotes: external_exports.string().optional()
       }).optional()
     }
   }, async (args) => {
@@ -34839,7 +35085,9 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
             rawText: external_exports.string().nullable().optional()
           })
         ])).optional(),
-        pantheon: external_exports.string().optional()
+        pantheon: external_exports.string().optional(),
+        weaponSetNotes: external_exports.string().optional(),
+        spiritNotes: external_exports.string().optional()
       }).optional()
     },
     _meta: APP_ONLY_META
@@ -34936,16 +35184,17 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     }
   });
   registrar.registerTool("app_get_pob_catalog", {
-    title: "App get verified PoB Spectre & Animate Guardian catalog",
-    description: "Zero-token lookup of PoB1 verified Spectre IDs (parsed from Data/Spectres.lua), AG unique presets with full itemText, and Chinese quick-mod simulation templates.",
+    title: "App get verified PoB catalog & presets (game-aware)",
+    description: "Zero-token lookup of PoB verified Spectre IDs (PoE1), AG unique presets (PoE1), and game-specific quick-mod / combat simulation templates.",
     inputSchema: {
+      game: external_exports.enum(["poe1", "poe2"]).optional(),
       query: external_exports.string().optional(),
       limit: external_exports.number().int().min(10).max(200).optional()
     },
     _meta: APP_ONLY_META
   }, async (args) => {
     try {
-      const catalog = getPobCatalog(args.query, args.limit ?? 60);
+      const catalog = getPobCatalog(args.query, args.limit ?? 60, args.game ?? "poe1");
       return okResult("ok", catalog);
     } catch (error2) {
       return errResult(error2);
@@ -35449,8 +35698,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     }
   });
   registrar.registerTool("manage_dossier", {
-    title: "Manage per-character strategic direction & decision notes",
-    description: "Persist the active character build direction, stage notes, and key decisions (e.g. keep Mageblood for Stage 9, gem quality priorities) in the shared data dir so every conversation and sidebar panel stays aligned.",
+    title: "Manage per-character strategic direction & structured proposal ledger",
+    description: "Persist the active character build direction, stage notes, and structured proposal evaluations (problem, proposal, PoB benefit, Trade cost, verdict [adopted/rejected/deferred/done/note], reason, revisitWhen) so every new conversation reuses past conclusions and NEVER repeats already-rejected or already-evaluated proposals.",
     inputSchema: {
       action: external_exports.enum(["get", "set_direction", "add_decision", "remove_decision"]),
       game: gameEnum,
@@ -35458,23 +35707,59 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
       direction: external_exports.string().optional().describe("Overall build direction summary"),
       stageNote: external_exports.string().optional().describe("Current progression stage note"),
       id: external_exports.string().optional().describe("Decision note id (for update/remove)"),
-      topic: external_exports.string().optional().describe("Short decision topic label"),
-      summary: external_exports.string().optional().describe("Concise decision conclusion")
+      topic: external_exports.string().optional().describe("Short proposal / decision topic label"),
+      summary: external_exports.string().optional().describe("One-line summary (auto-synthesized if structured fields are given)"),
+      verdict: external_exports.enum(["adopted", "rejected", "deferred", "done", "note"]).optional().describe("Conclusion status: adopted (\u91C7\u7EB3\u5F85\u505A), rejected (\u5426\u51B3\u7981\u91CD\u63D0), deferred (\u6401\u7F6E\u5F85\u6761\u4EF6), done (\u5DF2\u5B8C\u6210), note (\u4E00\u822C\u5907\u5FD8)"),
+      problem: external_exports.string().optional().describe("What gap/problem this proposal aimed to solve"),
+      proposal: external_exports.string().optional().describe("Concrete upgrade/craft/respec option evaluated"),
+      benefit: external_exports.string().optional().describe("Quantified PoB benefit (e.g. \u0394DPS +14.2%, \u0394EHP +18%)"),
+      cost: external_exports.string().optional().describe("Quantified Trade/currency cost with date (e.g. 15D\u6210\u54C1 / \u81EA\u52365-7D\u6BCF\u6B21)"),
+      reason: external_exports.string().optional().describe("Why this verdict was reached"),
+      revisitWhen: external_exports.string().optional().describe("Concrete trigger to re-evaluate later (e.g. \u4EF7\u683C\u8DCC\u783410D \u6216 \u6D41\u52A8\u8EAB\u5BB6>=25D)"),
+      snapshotId: external_exports.string().optional().describe("Snapshot ID when evaluated (defaults to active snapshot)")
     }
   }, async (args) => {
     try {
       const game = args.game ?? "poe1";
-      const charName = args.characterName?.trim() || runtime.activeContextByGame[game]?.characterName || (await runtime.upstream.getCharacterSnapshot(game)).character.name;
+      const activeCtx = runtime.activeContextByGame[game];
+      const charName = args.characterName?.trim() || activeCtx?.characterName || (await runtime.upstream.getCharacterSnapshot(game)).character.name;
+      const fmtVerdict = (v) => {
+        switch (v) {
+          case "adopted":
+            return "\u2705\u5DF2\u91C7\u7EB3";
+          case "rejected":
+            return "\u274C\u5DF2\u5426\u51B3";
+          case "deferred":
+            return "\u23F8\u5DF2\u6401\u7F6E";
+          case "done":
+            return "\u{1F3C1}\u5DF2\u5B8C\u6210";
+          default:
+            return "\u{1F4DD}\u5907\u5FD8";
+        }
+      };
+      const fmtDecision = (d) => {
+        const date3 = (d.updatedAt || d.createdAt || "").slice(0, 10);
+        const parts = [
+          d.problem ? `\u95EE\u9898:${d.problem}` : null,
+          d.proposal ? `\u65B9\u6848:${d.proposal}` : null,
+          d.benefit ? `\u6536\u76CA:${d.benefit}` : null,
+          d.cost ? `\u6210\u672C:${d.cost}` : null,
+          d.reason ? `\u539F\u56E0:${d.reason}` : null,
+          d.revisitWhen ? `\u91CD\u8BC4\u6761\u4EF6:${d.revisitWhen}` : null
+        ].filter(Boolean);
+        const body = parts.length > 0 ? parts.join(" \uFF5C ") : d.summary;
+        return `- [${fmtVerdict(d.verdict)} \xB7 ${d.topic}${date3 ? ` \xB7 ${date3}` : ""}] ${body} (\`${d.id}\`)`;
+      };
       if (args.action === "get") {
         const dossier2 = runtime.dossiers.get(game, charName);
         if (!dossier2) {
-          return okResult(`\u89D2\u8272\u300C${charName}\u300D\u5C1A\u672A\u8BB0\u5F55\u5168\u5C40\u65B9\u5411\u4E0E\u51B3\u7B56\u5907\u5FD8\u3002`, { dossier: null });
+          return okResult(`\u89D2\u8272\u300C${charName}\u300D\u5C1A\u672A\u8BB0\u5F55\u5168\u5C40\u65B9\u5411\u4E0E\u65B9\u6848\u8BC4\u4F30\u8D26\u672C\u3002`, { dossier: null });
         }
         const lines = [
-          `# ${charName} \u5168\u5C40\u65B9\u5411\u4E0E\u51B3\u7B56\u5907\u5FD8`,
+          `# ${charName} \u5168\u5C40\u65B9\u5411\u4E0E\u65B9\u6848\u8BC4\u4F30\u8D26\u672C`,
           dossier2.direction ? `- \u65B9\u5411\uFF1A${dossier2.direction}` : null,
           dossier2.stageNote ? `- \u9636\u6BB5\uFF1A${dossier2.stageNote}` : null,
-          ...dossier2.decisions.map((d) => `- [${d.topic}] ${d.summary} (${d.id})`)
+          ...dossier2.decisions.map(fmtDecision)
         ].filter(Boolean);
         return okResult(lines.join("\n"), { dossier: dossier2 });
       }
@@ -35486,15 +35771,26 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         return okResult(`\u5DF2\u66F4\u65B0\u300C${charName}\u300D\u7684\u5168\u5C40\u65B9\u5411\u5907\u5FD8\u3002`, { dossier: dossier2 });
       }
       if (args.action === "add_decision") {
-        if (!args.topic || !args.summary) {
-          throw new Error("add_decision \u9700\u8981\u63D0\u4F9B topic \u548C summary");
+        if (!args.topic) {
+          throw new Error("add_decision \u9700\u8981\u63D0\u4F9B topic\uFF08\u4EE5\u53CA summary \u6216 problem/proposal/reason\uFF09");
+        }
+        if (!args.summary && !args.proposal && !args.reason && !args.problem) {
+          throw new Error("add_decision \u81F3\u5C11\u9700\u8981\u63D0\u4F9B summary \u6216 structured \u5B57\u6BB5\uFF08problem/proposal/reason\uFF09");
         }
         const { dossier: dossier2, note } = runtime.dossiers.upsertDecision(game, charName, {
           id: args.id,
           topic: args.topic,
-          summary: args.summary
+          summary: args.summary,
+          verdict: args.verdict,
+          problem: args.problem,
+          proposal: args.proposal,
+          benefit: args.benefit,
+          cost: args.cost,
+          reason: args.reason,
+          revisitWhen: args.revisitWhen,
+          snapshotId: args.snapshotId ?? activeCtx?.snapshotId ?? null
         });
-        return okResult(`\u5DF2\u8BB0\u5F55\u51B3\u7B56\u300C${note.topic}\u300D\uFF1A${note.summary}`, { dossier: dossier2, note });
+        return okResult(`\u5DF2\u8BB0\u5F55\u65B9\u6848\u7ED3\u8BBA ${fmtDecision(note)}`, { dossier: dossier2, note });
       }
       const target = args.id || args.topic;
       if (!target)
@@ -35771,6 +36067,54 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
       return errResult(error2);
     }
   });
+  registrar.registerTool("app_update_session", {
+    title: "App update local POESESSID cookie file",
+    description: "App-only local write to pipeline session.txt (never exposed to the LLM). Accepts a bare 32-hex value or full Cookie string, persists locally, and optionally runs a live probe.",
+    inputSchema: {
+      cookie: external_exports.string().min(16).describe("Raw 32-hex value or full Cookie header string"),
+      probe: external_exports.boolean().optional().describe("Run a live market API check immediately after writing (default true)")
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const written = runtime.writeSessionCookie(args.cookie);
+      if (!written.ok) {
+        return errResult(new Error(written.error ?? "\u5199\u5165 session.txt \u5931\u8D25"));
+      }
+      let status = runtime.readSessionStatus();
+      let probe = null;
+      if (args.probe !== false) {
+        try {
+          await runtime.upstream.getMyMarket({
+            game: "poe1",
+            mode: "listings",
+            limit: 1,
+            cacheMode: "live"
+          });
+          probe = { ok: true, message: "\u5E02\u96C6 API \u53EF\u8BBF\u95EE\uFF0Ccookie \u6709\u6548" };
+        } catch (error2) {
+          const message = error2 instanceof Error ? error2.message : String(error2);
+          probe = { ok: false, message };
+          if (/AUTH_EXPIRED|HTTP 401|Unauthorized/i.test(message)) {
+            status = {
+              ...status,
+              expired: true,
+              hint: "\u65B0\u5199\u5165\u7684\u767B\u5F55\u6001\u6821\u9A8C\u8FD4\u56DE 401\uFF0C\u8BF7\u786E\u8BA4\u6D4F\u89C8\u5668\u5DF2\u91CD\u65B0\u767B\u5F55\u5B98\u7F51\u5E76\u590D\u5236\u6700\u65B0\u503C"
+            };
+          }
+        }
+      }
+      return okResult("ok", {
+        ok: true,
+        savedAt: written.savedAt ?? null,
+        sessionFile: written.sessionFile ?? null,
+        status,
+        probe
+      });
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
 }
 
 // src/host.ts
@@ -35791,8 +36135,13 @@ var NATIVE_TOOLS = [
   ["poe_manage_todo", "manage_todo"],
   ["poe_list_goals", "list_goals"],
   ["poe_save_goal", "save_goal"],
+  ["poe_search_trade", "search_trade"],
+  ["poe_appraise_item", "appraise_item"],
+  ["poe_shopping_list", "manage_shopping_list"],
+  ["poe_manage_dossier", "manage_dossier"],
   ["poe_pob_diff_item", "pob_diff_item"],
   ["poe_pob_simulate_mod", "pob_simulate_mod"],
+  ["poe_pob_scan_tree", "pob_scan_tree"],
   ["poe_benchmark_list", "app_benchmark_list"],
   ["poe_benchmark_diff", "benchmark_diff"],
   ["poe_wealth", "get_wealth"],
