@@ -209,6 +209,8 @@ export interface BuildGoalSpec {
   title: string;
   characterName: string;
   league?: string;
+  /** Build intent: main skill to evaluate against (CN or EN name). */
+  mainSkill?: string;
   archetype: string;
   referenceBuild?: string;
   pobXmlPath?: string;
@@ -865,6 +867,9 @@ export interface ActiveContext {
 export interface ContextDriftWarning {
   code:
     | 'GOAL_CHARACTER_MISMATCH'
+    | 'GOAL_LEAGUE_DRIFT'
+    | 'GOAL_MAINSKILL_DRIFT'
+    | 'BENCHMARK_LEAGUE_DRIFT'
     | 'TRADE_LEAGUE_DRIFT'
     | 'APPRAISAL_SNAPSHOT_DRIFT'
     | 'APPRAISAL_LEAGUE_DRIFT'
@@ -929,6 +934,29 @@ export interface CopilotDashboardState {
     yesterdayExalted: number | null;
     snapshotId?: string | null;
     source?: string | null;
+  } | null;
+  /**
+   * Reference-check summary: which goal/benchmark the advice is based on, and whether
+   * it actually matches this character's season and main skill. Without it a
+   * Flameblast build can be told to buy a crossbow.
+   */
+  referenceStatus?: {
+    goalId: string;
+    goalTitle: string;
+    goalLeague: string | null;
+    characterLeague: string | null;
+    leagueMatch: boolean | null;
+    goalMainSkill: string | null;
+    buildMainSkill: string | null;
+    mainSkillMatch: boolean | null;
+    pinnedBenchmarkId: string | null;
+    pinnedBenchmarkTitle: string | null;
+    pinnedBenchmarkLeague: string | null;
+    pinnedBenchmarkMainSkill: string | null;
+    benchmarkLeagueMatch: boolean | null;
+    benchmarkMainSkillMatch: boolean | null;
+    hasValidReference: boolean;
+    warnings: string[];
   } | null;
   pinnedBenchmark?: PinnedBenchmark | null;
   dossier?: CharacterDossier | null;
@@ -1058,6 +1086,8 @@ export interface BenchmarkSummary {
   id: string;
   game: GameId;
   title: string;
+  /** League/season the reference build was played in (null when unknown). */
+  league?: string | null;
   sourceKind: 'xml_file' | 'pobb_in' | 'pob_code' | 'browser_import';
   sourceRef: string;
   className: string;
@@ -1273,6 +1303,10 @@ export interface PinnedBenchmark {
   benchmarkTitle: string;
   itemSetId?: string | null;
   itemSetTitle?: string | null;
+  /** League the reference was played in (null when unknown). */
+  league?: string | null;
+  /** Reference build's main skill, used to check it matches the goal. */
+  mainSkillName?: string | null;
   tier?: BenchmarkTier | null;
   reason?: string | null;
   pinnedAt: string;

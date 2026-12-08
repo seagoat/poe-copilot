@@ -50,6 +50,8 @@ export class PinnedBenchmarkStore {
     itemSetId?: string | null;
     itemSetTitle?: string | null;
     tier?: BenchmarkTier | null;
+    league?: string | null;
+    mainSkillName?: string | null;
     reason?: string | null;
   }): PinnedBenchmark {
     const all = this.readAll();
@@ -61,6 +63,8 @@ export class PinnedBenchmarkStore {
       itemSetId: input.itemSetId ?? null,
       itemSetTitle: input.itemSetTitle ?? null,
       tier: input.tier ?? null,
+      league: input.league ?? null,
+      mainSkillName: input.mainSkillName ?? null,
       reason: input.reason?.trim() || null,
       pinnedAt: new Date().toISOString()
     };

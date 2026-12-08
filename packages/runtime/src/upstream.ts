@@ -823,17 +823,22 @@ export class UpstreamMcpHub {
   async exportCharacterPobXml(
     snapshotId?: string,
     game: GameId = 'poe1',
-    characterName?: string | null
+    characterName?: string | null,
+    mainSkill?: string | null
   ): Promise<{
     ok: boolean;
     path: string | null;
     translatedPct: number | null;
     publishedTo: string | null;
     warnings: string[];
+    mainSkill: string | null;
+    mainSkillRequested: string | null;
+    mainSkillSource: string | null;
   }> {
     const args: Record<string, unknown> = { game, format: 'xml', open: false };
     if (snapshotId) args.snapshot = snapshotId;
     if (characterName) args.characterName = characterName;
+    if (mainSkill) args.mainSkill = mainSkill;
     const raw = await this.callRaw<Record<string, unknown>>(this.character, 'pob_export', args, 120000);
     const outPath = typeof raw.path === 'string' && raw.path ? raw.path : null;
     if (outPath && snapshotId) {
@@ -844,7 +849,10 @@ export class UpstreamMcpHub {
       path: outPath,
       translatedPct: typeof raw.translatedPct === 'number' ? raw.translatedPct : null,
       publishedTo: typeof raw.publishedTo === 'string' ? raw.publishedTo : null,
-      warnings: Array.isArray(raw.warnings) ? raw.warnings.map(String) : []
+      warnings: Array.isArray(raw.warnings) ? raw.warnings.map(String) : [],
+      mainSkill: typeof raw.mainSkill === 'string' ? raw.mainSkill : null,
+      mainSkillRequested: typeof raw.mainSkillRequested === 'string' ? raw.mainSkillRequested : null,
+      mainSkillSource: typeof raw.mainSkillSource === 'string' ? raw.mainSkillSource : null
     };
   }
 

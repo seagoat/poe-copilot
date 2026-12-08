@@ -108,6 +108,7 @@ export const BuildGoalSpecSchema = z.object({
   title: z.string().min(1),
   characterName: z.string().min(1),
   league: z.string().optional(),
+  mainSkill: z.string().optional(),
   archetype: z.string().min(1),
   referenceBuild: z.string().optional(),
   pobXmlPath: z.string().optional(),

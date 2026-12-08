@@ -1,9 +1,10 @@
 id: poe2-huangguabu
 game: poe2
-title: PoE2 榴弹/火焰异常（黄瓜不）
+title: PoE2 烈焰爆破（黄瓜不）
 characterName: 黄瓜不
 league: 周年庆巅峰挑战
-archetype: 宝石军团（Gemling Legionnaire）· 黏油榴弹 + 龙卷旋风 + 黑焰混沌点燃
+mainSkill: 烈焰爆破
+archetype: 宝石军团（Gemling Legionnaire）· 烈焰爆破（火焰法术，武器组2 法杖）+ 黑焰混沌点燃
 referenceBuild: WeGame 实时角色档案（poe2_cn）
 
 strategy:

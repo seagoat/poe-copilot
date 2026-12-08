@@ -31173,6 +31173,8 @@ var PinnedBenchmarkStore = class {
       itemSetId: input.itemSetId ?? null,
       itemSetTitle: input.itemSetTitle ?? null,
       tier: input.tier ?? null,
+      league: input.league ?? null,
+      mainSkillName: input.mainSkillName ?? null,
       reason: input.reason?.trim() || null,
       pinnedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
@@ -32726,12 +32728,14 @@ var UpstreamMcpHub = class {
     }
     return null;
   }
-  async exportCharacterPobXml(snapshotId, game = "poe1", characterName) {
+  async exportCharacterPobXml(snapshotId, game = "poe1", characterName, mainSkill) {
     const args = { game, format: "xml", open: false };
     if (snapshotId)
       args.snapshot = snapshotId;
     if (characterName)
       args.characterName = characterName;
+    if (mainSkill)
+      args.mainSkill = mainSkill;
     const raw = await this.callRaw(this.character, "pob_export", args, 12e4);
     const outPath = typeof raw.path === "string" && raw.path ? raw.path : null;
     if (outPath && snapshotId) {
@@ -34288,7 +34292,16 @@ var CopilotRuntime = class {
     this.pobExportJobs.set(jobId, record2);
     void (async () => {
       try {
-        const exported = await this.upstream.exportCharacterPobXml(params.snapshotId, game);
+        let mainSkill = params.mainSkill ?? null;
+        if (!mainSkill) {
+          try {
+            const snap = await this.upstream.getCharacterSnapshot(game, params.snapshotId);
+            mainSkill = selectGoalForCharacter(this.loadAllGoals(), game, snap.character.name, params.goalId).mainSkill ?? null;
+          } catch {
+            mainSkill = null;
+          }
+        }
+        const exported = await this.upstream.exportCharacterPobXml(params.snapshotId, game, void 0, mainSkill);
         if (!exported.ok || !exported.path) {
           throw new Error("poe-character-mcp pob_export \u672A\u8FD4\u56DE\u6709\u6548 XML \u8DEF\u5F84");
         }
@@ -34555,6 +34568,71 @@ var CopilotRuntime = class {
         });
       }
     }
+    const normSkill = (value) => String(value ?? "").toLowerCase().replace(/[^a-z0-9一-鿿]+/g, "");
+    const buildMainSkill = pobCalc?.mainSkill ?? null;
+    const goalMainSkill = activeGoal.mainSkill ?? null;
+    const mainSkillMatch = goalMainSkill && buildMainSkill ? normSkill(goalMainSkill).includes(normSkill(buildMainSkill)) || normSkill(buildMainSkill).includes(normSkill(goalMainSkill)) : null;
+    const leagueMatch = activeGoal.league && context.league ? activeGoal.league === context.league : null;
+    const benchMainSkill = pinnedBenchmark?.mainSkillName ?? null;
+    const benchLeague = pinnedBenchmark?.league ?? null;
+    const benchmarkLeagueMatch = benchLeague && context.league ? benchLeague === context.league : null;
+    const benchmarkMainSkillMatch = benchMainSkill && goalMainSkill ? normSkill(benchMainSkill).includes(normSkill(goalMainSkill)) || normSkill(goalMainSkill).includes(normSkill(benchMainSkill)) : null;
+    const referenceWarnings = [];
+    if (leagueMatch === false) {
+      referenceWarnings.push(`\u53C2\u7167\u76EE\u6807\u300C${activeGoal.title}\u300D\u5C5E\u4E8E\u8D5B\u5B63 ${activeGoal.league}\uFF0C\u5F53\u524D\u89D2\u8272\u5728 ${context.league}\uFF1A\u8DE8\u8D5B\u5B63\u6570\u503C\u4E0D\u53EF\u76F4\u63A5\u6BD4\u8F83`);
+      contextWarnings.push({
+        code: "GOAL_LEAGUE_DRIFT",
+        mcp: "poe-copilot",
+        severity: "red",
+        message: referenceWarnings[referenceWarnings.length - 1],
+        expected: context.league,
+        actual: activeGoal.league ?? null
+      });
+    }
+    if (mainSkillMatch === false) {
+      referenceWarnings.push(`\u53C2\u7167\u4E3B\u6280\u80FD ${goalMainSkill} \u4E0E\u5F53\u524D PoB \u4E3B\u6280\u80FD ${buildMainSkill} \u4E0D\u4E00\u81F4\uFF1A\u5148\u786E\u8BA4\u53C2\u7167\u518D\u8C08\u7F3A\u53E3`);
+      contextWarnings.push({
+        code: "GOAL_MAINSKILL_DRIFT",
+        mcp: "poe-copilot",
+        severity: "red",
+        message: referenceWarnings[referenceWarnings.length - 1],
+        expected: goalMainSkill,
+        actual: buildMainSkill
+      });
+    }
+    if (benchmarkLeagueMatch === false) {
+      referenceWarnings.push(`\u5DF2\u56FA\u5B9A\u53C2\u7167\u300C${pinnedBenchmark?.benchmarkTitle ?? ""}\u300D\u5C5E\u4E8E\u8D5B\u5B63 ${benchLeague}\uFF0C\u5F53\u524D\u89D2\u8272\u5728 ${context.league}`);
+      contextWarnings.push({
+        code: "BENCHMARK_LEAGUE_DRIFT",
+        mcp: "poe-copilot",
+        severity: "yellow",
+        message: referenceWarnings[referenceWarnings.length - 1],
+        expected: context.league,
+        actual: benchLeague ?? null
+      });
+    }
+    if (benchMainSkill && benchmarkMainSkillMatch === false) {
+      referenceWarnings.push(`\u5DF2\u56FA\u5B9A\u53C2\u7167\u4E3B\u6280\u80FD ${benchMainSkill} \u4E0E\u76EE\u6807\u4E3B\u6280\u80FD ${goalMainSkill} \u4E0D\u4E00\u81F4`);
+    }
+    const hasValidReference = Boolean((leagueMatch === true || mainSkillMatch === true) && leagueMatch !== false && mainSkillMatch !== false);
+    const referenceStatus = {
+      goalId: activeGoal.id,
+      goalTitle: activeGoal.title,
+      goalLeague: activeGoal.league ?? null,
+      characterLeague: context.league,
+      leagueMatch,
+      goalMainSkill,
+      buildMainSkill,
+      mainSkillMatch,
+      pinnedBenchmarkId: pinnedBenchmark?.benchmarkId ?? null,
+      pinnedBenchmarkTitle: pinnedBenchmark?.benchmarkTitle ?? null,
+      pinnedBenchmarkLeague: benchLeague,
+      pinnedBenchmarkMainSkill: benchMainSkill,
+      benchmarkLeagueMatch,
+      benchmarkMainSkillMatch,
+      hasValidReference,
+      warnings: referenceWarnings
+    };
     const dossier = this.dossiers.get(game, snapshot.character.name);
     return {
       game,
@@ -34578,6 +34656,7 @@ var CopilotRuntime = class {
       poe2Wealth,
       poe2KeyData,
       pinnedBenchmark,
+      referenceStatus,
       dossier,
       shoppingList: this.shoppingList.list(game, snapshot.character.name),
       upstream
@@ -35519,6 +35598,22 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         characterName: effectiveCharacter,
         limit: args.limit
       });
+      if (game === "poe2" && res && typeof res === "object") {
+        const rows = Array.isArray(res.snapshots) ? res.snapshots : null;
+        if (rows && rows.length > 0 && rows[0].divine == null) {
+          try {
+            const wealth = await runtime2.upstream.getPoe2Wealth({ characterName: effectiveCharacter });
+            const divine = wealth?.divine ?? null;
+            const exalted = wealth?.exalted ?? null;
+            if (divine != null || exalted != null) {
+              rows[0].divine = divine;
+              rows[0].exalted = exalted;
+              rows[0].wealthSource = "live-latest";
+            }
+          } catch {
+          }
+        }
+      }
       return okResult(String(res?.text ?? ""), res);
     } catch (error2) {
       return errResult(error2);
@@ -36185,7 +36280,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     inputSchema: {
       game: gameEnum,
       snapshotId: external_exports.string().min(1),
-      goalId: external_exports.string().optional()
+      goalId: external_exports.string().optional(),
+      mainSkill: external_exports.string().optional().describe("Build-intent main skill override (CN/EN); defaults to the active goal mainSkill")
     },
     _meta: APP_ONLY_META
   }, async (args) => {
@@ -36827,6 +36923,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
       itemSetId: external_exports.string().optional(),
       itemSetTitle: external_exports.string().optional(),
       tier: tierEnum.optional(),
+      league: external_exports.string().optional().describe("Reference league/season (null when unknown)"),
+      mainSkillName: external_exports.string().optional().describe("Reference main skill, to check it matches the goal"),
       reason: external_exports.string().optional()
     },
     _meta: APP_ONLY_META
@@ -36851,6 +36949,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         itemSetId: args.itemSetId ?? null,
         itemSetTitle: args.itemSetTitle ?? null,
         tier: args.tier ?? null,
+        league: args.league ?? null,
+        mainSkillName: args.mainSkillName ?? null,
         reason: args.reason ?? null
       });
       return okResult("ok", { pinnedBenchmark: pinned });

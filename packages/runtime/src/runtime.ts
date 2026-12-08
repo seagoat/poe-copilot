@@ -44,6 +44,33 @@ import type { ServerConfig } from './config.js';
 import { getPobCatalog } from './pob-catalog.js';
 import { UpstreamMcpHub, UpstreamToolError } from './upstream.js';
 
+/** Build-intent main skill used for the latest PoB export, persisted per snapshot.
+ * The goal stores the CN name (烈焰爆破) while PoB reports EN (Flameblast), so a raw
+ * string comparison always "mismatches" — the export hint is the authoritative signal. */
+interface MainSkillHintRecord {
+  requested: string | null;
+  source: string | null;
+  mainSkill: string | null;
+}
+function readMainSkillHints(dataDir: string): Record<string, MainSkillHintRecord> {
+  try {
+    const file = path.join(dataDir, 'pob-main-skill-hints.json');
+    if (!fs.existsSync(file)) return {};
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, MainSkillHintRecord>) : {};
+  } catch {
+    return {};
+  }
+}
+function writeMainSkillHints(dataDir: string, hints: Record<string, MainSkillHintRecord>): void {
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'pob-main-skill-hints.json'), JSON.stringify(hints, null, 2), 'utf8');
+  } catch {
+    /* best effort only */
+  }
+}
+
 interface AppraisalJobRecord {
   jobId: string;
   itemKey: string | null;
@@ -267,6 +294,7 @@ export class CopilotRuntime {
     game?: GameId;
     snapshotId: string;
     goalId?: string;
+    mainSkill?: string | null;
   }): PobExportJobRecord {
     const game: GameId = params.game ?? 'poe1';
     const jobId = `pob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -281,12 +309,37 @@ export class CopilotRuntime {
 
     void (async () => {
       try {
-        const exported = await this.upstream.exportCharacterPobXml(params.snapshotId, game);
+        // The build goal carries the intended main skill (e.g. 烈焰爆破). Exporting
+        // with it keeps PoB's primary DPS on the skill the player actually plays,
+        // instead of whatever skill happens to have the highest documented DPS.
+        let mainSkill = params.mainSkill ?? null;
+        if (!mainSkill) {
+          try {
+            const snap = await this.upstream.getCharacterSnapshot(game, params.snapshotId);
+            mainSkill = selectGoalForCharacter(this.loadAllGoals(), game, snap.character.name, params.goalId).mainSkill ?? null;
+          } catch {
+            mainSkill = null;
+          }
+        }
+        const exported = await this.upstream.exportCharacterPobXml(params.snapshotId, game, undefined, mainSkill);
         if (!exported.ok || !exported.path) {
           throw new Error('poe-character-mcp pob_export 未返回有效 XML 路径');
         }
         record.xmlPath = exported.path;
         record.translatedPct = exported.translatedPct;
+        if (exported.mainSkillRequested) {
+          try {
+            const hints = readMainSkillHints(this.cfg.dataDir);
+            hints[`${game}:${params.snapshotId}`] = {
+              requested: exported.mainSkillRequested,
+              source: exported.mainSkillSource ?? null,
+              mainSkill: exported.mainSkill ?? null
+            };
+            writeMainSkillHints(this.cfg.dataDir, hints);
+          } catch {
+            /* best effort only */
+          }
+        }
         const dashboard = await this.buildDashboardState({
           game,
           goalId: params.goalId,
@@ -610,6 +663,96 @@ export class CopilotRuntime {
       }
     }
 
+    // ---- reference check: is the goal/benchmark we reason from actually this build? ----
+    const normSkill = (value?: string | null) => String(value ?? '').toLowerCase().replace(/[^a-z0-9一-鿿]+/g, '');
+    const buildMainSkill = pobCalc?.mainSkill ?? null;
+    const goalMainSkill = activeGoal.mainSkill ?? null;
+    let mainSkillHint: MainSkillHintRecord | null = null;
+    try {
+      mainSkillHint = readMainSkillHints(this.cfg.dataDir)[`${game}:${snapshot.snapshotId}`] ?? null;
+    } catch {
+      mainSkillHint = null;
+    }
+    const hintConfirms =
+      Boolean(goalMainSkill) &&
+      Boolean(mainSkillHint?.requested) &&
+      normSkill(mainSkillHint?.requested) === normSkill(goalMainSkill);
+    const mainSkillMatch =
+      goalMainSkill && (buildMainSkill || hintConfirms)
+        ? hintConfirms ||
+          (buildMainSkill
+            ? normSkill(goalMainSkill).includes(normSkill(buildMainSkill)) ||
+              normSkill(buildMainSkill).includes(normSkill(goalMainSkill))
+            : false)
+        : null;
+    const leagueMatch = activeGoal.league && context.league ? activeGoal.league === context.league : null;
+    const benchMainSkill = pinnedBenchmark?.mainSkillName ?? null;
+    const benchLeague = pinnedBenchmark?.league ?? null;
+    const benchmarkLeagueMatch = benchLeague && context.league ? benchLeague === context.league : null;
+    const benchmarkMainSkillMatch =
+      benchMainSkill && goalMainSkill
+        ? normSkill(benchMainSkill).includes(normSkill(goalMainSkill)) ||
+          normSkill(goalMainSkill).includes(normSkill(benchMainSkill))
+        : null;
+    const referenceWarnings: string[] = [];
+    if (leagueMatch === false) {
+      referenceWarnings.push(`参照目标「${activeGoal.title}」属于赛季 ${activeGoal.league}，当前角色在 ${context.league}：跨赛季数值不可直接比较`);
+      contextWarnings.push({
+        code: 'GOAL_LEAGUE_DRIFT',
+        mcp: 'poe-copilot',
+        severity: 'red',
+        message: referenceWarnings[referenceWarnings.length - 1],
+        expected: context.league,
+        actual: activeGoal.league ?? null
+      });
+    }
+    if (mainSkillMatch === false) {
+      referenceWarnings.push(`参照主技能 ${goalMainSkill} 与当前 PoB 主技能 ${buildMainSkill} 不一致：先确认参照再谈缺口`);
+      contextWarnings.push({
+        code: 'GOAL_MAINSKILL_DRIFT',
+        mcp: 'poe-copilot',
+        severity: 'red',
+        message: referenceWarnings[referenceWarnings.length - 1],
+        expected: goalMainSkill,
+        actual: buildMainSkill
+      });
+    }
+    if (benchmarkLeagueMatch === false) {
+      referenceWarnings.push(`已固定参照「${pinnedBenchmark?.benchmarkTitle ?? ''}」属于赛季 ${benchLeague}，当前角色在 ${context.league}`);
+      contextWarnings.push({
+        code: 'BENCHMARK_LEAGUE_DRIFT',
+        mcp: 'poe-copilot',
+        severity: 'yellow',
+        message: referenceWarnings[referenceWarnings.length - 1],
+        expected: context.league,
+        actual: benchLeague ?? null
+      });
+    }
+    if (benchMainSkill && benchmarkMainSkillMatch === false) {
+      referenceWarnings.push(`已固定参照主技能 ${benchMainSkill} 与目标主技能 ${goalMainSkill} 不一致`);
+    }
+    const hasValidReference = Boolean(
+      (leagueMatch === true || mainSkillMatch === true) && leagueMatch !== false && mainSkillMatch !== false
+    );
+    const referenceStatus = {
+      goalId: activeGoal.id,
+      goalTitle: activeGoal.title,
+      goalLeague: activeGoal.league ?? null,
+      characterLeague: context.league,
+      leagueMatch,
+      goalMainSkill,
+      buildMainSkill,
+      mainSkillMatch,
+      pinnedBenchmarkId: pinnedBenchmark?.benchmarkId ?? null,
+      pinnedBenchmarkTitle: pinnedBenchmark?.benchmarkTitle ?? null,
+      pinnedBenchmarkLeague: benchLeague,
+      pinnedBenchmarkMainSkill: benchMainSkill,
+      benchmarkLeagueMatch,
+      benchmarkMainSkillMatch,
+      hasValidReference,
+      warnings: referenceWarnings
+    };
+
     const dossier: CharacterDossier | null = this.dossiers.get(game, snapshot.character.name);
 
     return {
@@ -634,6 +777,7 @@ export class CopilotRuntime {
       poe2Wealth,
       poe2KeyData,
       pinnedBenchmark,
+      referenceStatus,
       dossier,
       shoppingList: this.shoppingList.list(game, snapshot.character.name),
       upstream

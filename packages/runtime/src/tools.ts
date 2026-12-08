@@ -1006,6 +1006,32 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           characterName: effectiveCharacter,
           limit: args.limit
         });
+        // Older PoE2 snapshots predate the season-currency capture, so their rows have
+        // no divine/exalted and the wealth curve looks empty. Enrich the newest row
+        // from the live helper totals and mark the source so the chart is honest.
+        if (game === 'poe2' && res && typeof res === 'object') {
+          const rows = Array.isArray((res as Record<string, unknown>).snapshots)
+            ? ((res as Record<string, unknown>).snapshots as Array<Record<string, unknown>>)
+            : null;
+          if (rows && rows.length > 0 && rows[0].divine == null) {
+            try {
+              const wealthRes = await runtime.upstream.getPoe2Wealth({ characterName: effectiveCharacter });
+              const wealth = (wealthRes?.wealth ?? wealthRes) as {
+                divine?: number | null;
+                exalted?: number | null;
+              } | null;
+              const divine = wealth?.divine ?? null;
+              const exalted = wealth?.exalted ?? null;
+              if (divine != null || exalted != null) {
+                rows[0].divine = divine;
+                rows[0].exalted = exalted;
+                rows[0].wealthSource = 'live-latest';
+              }
+            } catch {
+              /* best effort only */
+            }
+          }
+        }
         return okResult(String(res?.text ?? ''), res as Record<string, unknown>);
       } catch (error) {
         return errResult(error);
@@ -1852,7 +1878,8 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       inputSchema: {
         game: gameEnum,
         snapshotId: z.string().min(1),
-        goalId: z.string().optional()
+        goalId: z.string().optional(),
+        mainSkill: z.string().optional().describe('Build-intent main skill override (CN/EN); defaults to the active goal mainSkill')
       },
       _meta: APP_ONLY_META
     },
@@ -2678,6 +2705,8 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         itemSetId: z.string().optional(),
         itemSetTitle: z.string().optional(),
         tier: tierEnum.optional(),
+        league: z.string().optional().describe('Reference league/season (null when unknown)'),
+        mainSkillName: z.string().optional().describe('Reference main skill, to check it matches the goal'),
         reason: z.string().optional()
       },
       _meta: APP_ONLY_META
@@ -2702,6 +2731,8 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           itemSetId: args.itemSetId ?? null,
           itemSetTitle: args.itemSetTitle ?? null,
           tier: args.tier ?? null,
+          league: args.league ?? null,
+          mainSkillName: args.mainSkillName ?? null,
           reason: args.reason ?? null
         });
         return okResult('ok', { pinnedBenchmark: pinned });

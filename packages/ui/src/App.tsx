@@ -1824,17 +1824,35 @@ export function AppView() {
                   <div className="muted">
                     快照 {snapshot.snapshotId} · {state.game.toUpperCase()} · 目标「{activeGoal.title}」
                   </div>
+                  {state.referenceStatus && (
+                    <div className="muted" style={{ marginTop: 2, fontSize: 11 }}>
+                      参照：{state.referenceStatus.goalTitle}
+                      {' · '}赛季{state.referenceStatus.leagueMatch === true ? '✅' : state.referenceStatus.leagueMatch === false ? '⚠不一致' : '❓'}
+                      {' · '}主技能
+                      {state.referenceStatus.mainSkillMatch === true
+                        ? `✅ ${state.referenceStatus.buildMainSkill ?? ''}`
+                        : state.referenceStatus.mainSkillMatch === false
+                          ? `⚠ 参照 ${state.referenceStatus.goalMainSkill ?? '?'} / 实算 ${state.referenceStatus.buildMainSkill ?? '?'}`
+                          : '❓未标注'}
+                      {state.referenceStatus.pinnedBenchmarkTitle
+                        ? ` · 固定参照「${state.referenceStatus.pinnedBenchmarkTitle}」`
+                        : ' · 未固定参考 BD'}
+                    </div>
+                  )}
                 </div>
                 {canMessage && (
                   <button
                     className="btn btn-xs btn-primary"
                     onClick={() =>
                       sendChatPrompt(
-                        `基于最新快照 ${snapshot.snapshotId}（${state.game.toUpperCase()} ${snapshot.character.name}）的属性与身上装备，帮我指出最该优先补的短板（抗性/生存/输出），并按投入产出比排序。`
+                        `按参照体检（${state.game.toUpperCase()} ${snapshot.character.name} · 快照 ${snapshot.snapshotId}）：
+1) 先确认参照系：goal「${activeGoal.title}」的赛季（${state.referenceStatus?.goalLeague ?? '未标注'}）vs 角色赛季（${state.referenceStatus?.characterLeague ?? snapshot.character.league ?? '未知'}）、参照主技能（${state.referenceStatus?.goalMainSkill ?? '未标注'}）vs PoB 实算主技能（${state.referenceStatus?.buildMainSkill ?? '未计算'}）。若不一致或没有有效参照：先给出找参照方案（同赛季 / 同升华 / 同主技能，poe.ninja 或 pobb.in），不要直接给换装建议。
+2) 参照确认后，用 PoB 客观值（DPS/EHP/物理承伤/四抗/关键阈值）对照参照维度，列出真实缺口。
+3) 按 Δ收益/投入成本排序，给出 3-5 条可执行建议，并写进 manage_todo（含成本/预期收益/验证方式）。`
                       )
                     }
                   >
-                    让 Copilot 解读
+                    按参照体检
                   </button>
                 )}
               </div>
