@@ -2462,10 +2462,11 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
   registrar.registerTool(
     'get_wealth',
     {
-      title: 'Get liquid currency wealth (unbound vs bound)',
+      title: 'Get liquid currency wealth (PoE1 stash) / season currency (PoE2)',
       description:
-        'Compute exact tradable unbound Divine/Chaos/currency counts separated from lockedToAccount bound currency ' +
-        'from the newest stash-bearing PoE1 local snapshot (zero network calls).',
+        'PoE1: exact tradable unbound Divine/Chaos/currency counts separated from lockedToAccount bound currency from the ' +
+        'newest stash-bearing local snapshot (zero network calls). PoE2: no public stash/bag API exists, so this returns the ' +
+        'per-role season currency totals (divine/exalted orbs) the WeGame helper shows — the closest thing to liquid wealth.',
       inputSchema: {
         game: gameEnum,
         snapshot: z.string().optional().describe('Optional snapshot ID; defaults to latest with stash fallback')
@@ -2474,6 +2475,27 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     async (args) => {
       try {
         const game: GameId = args.game ?? 'poe1';
+        if (game === 'poe2') {
+          const res = await runtime.upstream.getPoe2Wealth({ snapshot: args.snapshot });
+          const w = (res.wealth ?? null) as
+            | { divine?: number | null; exalted?: number | null; yesterdayDivine?: number | null; yesterdayExalted?: number | null }
+            | null;
+          if (!w) {
+            return okResult('该 PoE2 快照没有赛季通货数据（旧快照或接口未返回）；可加 live=true 重查', { game, wealth: null });
+          }
+          const bits = [
+            `神圣石 ${w.divine ?? '?'}D`,
+            `崇高石 ${w.exalted ?? '?'}`,
+            w.yesterdayDivine || w.yesterdayExalted
+              ? `昨日 ${w.yesterdayDivine ?? 0}D / ${w.yesterdayExalted ?? 0}`
+              : '昨日无变化'
+          ];
+          const text =
+            `PoE2 赛季通货（快照 ${res.snapshotId ?? args.snapshot ?? 'latest'}）：\n` +
+            `- ${bits.join(' | ')}\n` +
+            `- 说明：PoE2 无仓库/背包公开 API，这是 WeGame 助手展示的赛季累计值，不是可交易身家的精确口径。`;
+          return okResult(text, { game, ...res });
+        }
         const wealth = await runtime.upstream.getWealthSummary(game, args.snapshot);
         if (!wealth) {
           return okResult('当前游戏或快照暂不支持自动身家统计（目前仅 PoE1 仓库快照支持）。', { wealth: null });

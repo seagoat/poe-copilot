@@ -32279,6 +32279,21 @@ var UpstreamMcpHub = class {
   async removePoe2Character(characterName) {
     return this.callRaw(this.character, "poe2_remove_character", { characterName }, 3e4);
   }
+  /**
+   * PoE2 season currency (divine/exalted orbs). PoE2 has no stash API, so this is
+   * the closest equivalent to PoE1 liquid wealth: totals the WeGame helper page
+   * shows per role. Reads the newest snapshot unless `live` asks the API now.
+   */
+  async getPoe2Wealth(params = {}) {
+    const args = {};
+    if (params.characterName)
+      args.characterName = params.characterName;
+    if (params.snapshot)
+      args.snapshot = params.snapshot;
+    if (params.live)
+      args.live = true;
+    return this.callRaw(this.character, "poe2_wealth", args, params.live ? 6e4 : 3e4);
+  }
   async getCharacterSnapshot(game, snapshot) {
     const charArgs = { game, includeItems: true };
     if (snapshot)
@@ -34377,6 +34392,29 @@ var CopilotRuntime = class {
     const rawWealth = await this.upstream.getWealthSummary(game, snapshot.snapshotId);
     const hasMeaningfulWealth = Boolean(rawWealth && (rawWealth.stashTabCount || rawWealth.stashTabsScanned || rawWealth.liquidUnbound.divine > 0 || rawWealth.liquidUnbound.chaos > 0 || rawWealth.liquidUnbound.exalted > 0 || rawWealth.accountBound.divine > 0 || rawWealth.accountBound.chaos > 0));
     const wealth = hasMeaningfulWealth ? rawWealth : null;
+    let poe2Wealth = null;
+    if (game === "poe2") {
+      try {
+        const res = await this.upstream.getPoe2Wealth({
+          characterName: snapshot.character.name,
+          snapshot: snapshot.snapshotId
+        });
+        const raw = res.wealth ?? null;
+        if (raw) {
+          const num = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
+          poe2Wealth = {
+            divine: num(raw.divine),
+            exalted: num(raw.exalted),
+            yesterdayDivine: num(raw.yesterdayDivine),
+            yesterdayExalted: num(raw.yesterdayExalted),
+            snapshotId: typeof res.snapshotId === "string" ? res.snapshotId : snapshot.snapshotId,
+            source: typeof raw.source === "string" ? raw.source : null
+          };
+        }
+      } catch {
+        poe2Wealth = null;
+      }
+    }
     const availableCharacters = await this.upstream.listCharacters(game);
     const pinnedBenchmark = this.pinnedBenchmarks.get(game, snapshot.character.name);
     const upstream = opts.includeUpstreamHealth !== false ? await this.upstream.getHealthSummary() : {
@@ -34481,6 +34519,7 @@ var CopilotRuntime = class {
       pobSupplement,
       treeScan,
       wealth,
+      poe2Wealth,
       pinnedBenchmark,
       dossier,
       shoppingList: this.shoppingList.list(game, snapshot.character.name),
@@ -36571,8 +36610,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     }
   });
   registrar.registerTool("get_wealth", {
-    title: "Get liquid currency wealth (unbound vs bound)",
-    description: "Compute exact tradable unbound Divine/Chaos/currency counts separated from lockedToAccount bound currency from the newest stash-bearing PoE1 local snapshot (zero network calls).",
+    title: "Get liquid currency wealth (PoE1 stash) / season currency (PoE2)",
+    description: "PoE1: exact tradable unbound Divine/Chaos/currency counts separated from lockedToAccount bound currency from the newest stash-bearing local snapshot (zero network calls). PoE2: no public stash/bag API exists, so this returns the per-role season currency totals (divine/exalted orbs) the WeGame helper shows \u2014 the closest thing to liquid wealth.",
     inputSchema: {
       game: gameEnum,
       snapshot: external_exports.string().optional().describe("Optional snapshot ID; defaults to latest with stash fallback")
@@ -36580,6 +36619,22 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
   }, async (args) => {
     try {
       const game = args.game ?? "poe1";
+      if (game === "poe2") {
+        const res = await runtime2.upstream.getPoe2Wealth({ snapshot: args.snapshot });
+        const w = res.wealth ?? null;
+        if (!w) {
+          return okResult("\u8BE5 PoE2 \u5FEB\u7167\u6CA1\u6709\u8D5B\u5B63\u901A\u8D27\u6570\u636E\uFF08\u65E7\u5FEB\u7167\u6216\u63A5\u53E3\u672A\u8FD4\u56DE\uFF09\uFF1B\u53EF\u52A0 live=true \u91CD\u67E5", { game, wealth: null });
+        }
+        const bits = [
+          `\u795E\u5723\u77F3 ${w.divine ?? "?"}D`,
+          `\u5D07\u9AD8\u77F3 ${w.exalted ?? "?"}`,
+          w.yesterdayDivine || w.yesterdayExalted ? `\u6628\u65E5 ${w.yesterdayDivine ?? 0}D / ${w.yesterdayExalted ?? 0}` : "\u6628\u65E5\u65E0\u53D8\u5316"
+        ];
+        const text = `PoE2 \u8D5B\u5B63\u901A\u8D27\uFF08\u5FEB\u7167 ${res.snapshotId ?? args.snapshot ?? "latest"}\uFF09\uFF1A
+- ${bits.join(" | ")}
+- \u8BF4\u660E\uFF1APoE2 \u65E0\u4ED3\u5E93/\u80CC\u5305\u516C\u5F00 API\uFF0C\u8FD9\u662F WeGame \u52A9\u624B\u5C55\u793A\u7684\u8D5B\u5B63\u7D2F\u8BA1\u503C\uFF0C\u4E0D\u662F\u53EF\u4EA4\u6613\u8EAB\u5BB6\u7684\u7CBE\u786E\u53E3\u5F84\u3002`;
+        return okResult(text, { game, ...res });
+      }
       const wealth = await runtime2.upstream.getWealthSummary(game, args.snapshot);
       if (!wealth) {
         return okResult("\u5F53\u524D\u6E38\u620F\u6216\u5FEB\u7167\u6682\u4E0D\u652F\u6301\u81EA\u52A8\u8EAB\u5BB6\u7EDF\u8BA1\uFF08\u76EE\u524D\u4EC5 PoE1 \u4ED3\u5E93\u5FEB\u7167\u652F\u6301\uFF09\u3002", { wealth: null });

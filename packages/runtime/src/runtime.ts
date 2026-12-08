@@ -430,6 +430,38 @@ export class CopilotRuntime {
           rawWealth.accountBound.chaos > 0)
     );
     const wealth: WealthSummary | null = hasMeaningfulWealth ? rawWealth : null;
+    // PoE2 has no stash API: use the WeGame season currency totals instead.
+    let poe2Wealth: {
+      divine: number | null;
+      exalted: number | null;
+      yesterdayDivine: number | null;
+      yesterdayExalted: number | null;
+      snapshotId?: string | null;
+      source?: string | null;
+    } | null = null;
+    if (game === 'poe2') {
+      try {
+        const res = await this.upstream.getPoe2Wealth({
+          characterName: snapshot.character.name,
+          snapshot: snapshot.snapshotId
+        });
+        const raw = (res.wealth ?? null) as Record<string, unknown> | null;
+        if (raw) {
+          const num = (value: unknown): number | null =>
+            typeof value === 'number' && Number.isFinite(value) ? value : null;
+          poe2Wealth = {
+            divine: num(raw.divine),
+            exalted: num(raw.exalted),
+            yesterdayDivine: num(raw.yesterdayDivine),
+            yesterdayExalted: num(raw.yesterdayExalted),
+            snapshotId: typeof res.snapshotId === 'string' ? res.snapshotId : snapshot.snapshotId,
+            source: typeof raw.source === 'string' ? raw.source : null
+          };
+        }
+      } catch {
+        poe2Wealth = null;
+      }
+    }
     const availableCharacters = await this.upstream.listCharacters(game);
     const pinnedBenchmark: PinnedBenchmark | null = this.pinnedBenchmarks.get(game, snapshot.character.name);
     const upstream =
@@ -551,6 +583,7 @@ export class CopilotRuntime {
       pobSupplement,
       treeScan,
       wealth,
+      poe2Wealth,
       pinnedBenchmark,
       dossier,
       shoppingList: this.shoppingList.list(game, snapshot.character.name),

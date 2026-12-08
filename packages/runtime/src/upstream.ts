@@ -252,6 +252,19 @@ export class UpstreamMcpHub {
     return this.callRaw<Record<string, unknown>>(this.character, 'poe2_remove_character', { characterName }, 30000);
   }
 
+  /**
+   * PoE2 season currency (divine/exalted orbs). PoE2 has no stash API, so this is
+   * the closest equivalent to PoE1 liquid wealth: totals the WeGame helper page
+   * shows per role. Reads the newest snapshot unless `live` asks the API now.
+   */
+  async getPoe2Wealth(params: { characterName?: string | null; snapshot?: string | null; live?: boolean } = {}): Promise<Record<string, unknown>> {
+    const args: Record<string, unknown> = {};
+    if (params.characterName) args.characterName = params.characterName;
+    if (params.snapshot) args.snapshot = params.snapshot;
+    if (params.live) args.live = true;
+    return this.callRaw<Record<string, unknown>>(this.character, 'poe2_wealth', args, params.live ? 60000 : 30000);
+  }
+
   async getCharacterSnapshot(game: GameId, snapshot?: string): Promise<CharacterSnapshot> {
     const charArgs: Record<string, unknown> = { game, includeItems: true };
     if (snapshot) charArgs.snapshot = snapshot;

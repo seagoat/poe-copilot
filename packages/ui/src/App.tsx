@@ -1377,6 +1377,18 @@ export function AppView() {
                 )}
               </button>
             )}
+            {state.poe2Wealth && (
+              <span
+                className="badge badge-info"
+                title={
+                  `PoE2 赛季通货（快照 ${state.poe2Wealth.snapshotId ?? snapshot.snapshotId}）：神圣石 ${state.poe2Wealth.divine ?? '?'}D / 崇高石 ${state.poe2Wealth.exalted ?? '?'}` +
+                  '。PoE2 没有公开仓库/背包 API，这是 WeGame 助手展示的赛季累计值，不是可交易身家的精确口径。'
+                }
+                style={{ alignSelf: 'center' }}
+              >
+                💰 {state.poe2Wealth.divine ?? '?'}D · {state.poe2Wealth.exalted ?? '?'}崇高
+              </span>
+            )}
             <button
               className="btn btn-xs"
               disabled={Boolean(busyLabel) || exportShareBusy}
@@ -2777,6 +2789,21 @@ export function AppView() {
                   )}
                 </div>
               </div>
+
+              {state.poe2Wealth && (
+                <div className="chips" style={{ marginTop: 4 }}>
+                  <span className="badge badge-info">神圣石 {state.poe2Wealth.divine ?? '?'}D</span>
+                  <span className="badge badge-info">崇高石 {state.poe2Wealth.exalted ?? '?'}</span>
+                  {state.poe2Wealth.yesterdayDivine || state.poe2Wealth.yesterdayExalted ? (
+                    <span className="badge badge-yellow">
+                      昨日 +{state.poe2Wealth.yesterdayDivine ?? 0}D / +{state.poe2Wealth.yesterdayExalted ?? 0} 崇高
+                    </span>
+                  ) : null}
+                  <span className="muted" style={{ fontSize: 11 }}>
+                    PoE2 无仓库/背包 API：这是 WeGame 助手展示的赛季累计值（快照 {state.poe2Wealth.snapshotId ?? snapshot.snapshotId}），不是可交易身家的精确口径
+                  </span>
+                </div>
+              )}
 
               {state.wealth ? (
                 <div className="chips" style={{ marginTop: 4 }}>

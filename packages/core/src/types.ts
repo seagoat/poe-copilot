@@ -902,6 +902,19 @@ export interface CopilotDashboardState {
   pobSupplement?: PobCharacterSupplement | null;
   treeScan?: PobTreeScanCacheEntry | null;
   wealth?: WealthSummary | null;
+  /**
+   * PoE2 only: season currency totals from the WeGame companion API.
+   * PoE2 has no public stash/bag API, so this replaces stash-derived wealth with
+   * the divine/exalted numbers the helper page shows for the role.
+   */
+  poe2Wealth?: {
+    divine: number | null;
+    exalted: number | null;
+    yesterdayDivine: number | null;
+    yesterdayExalted: number | null;
+    snapshotId?: string | null;
+    source?: string | null;
+  } | null;
   pinnedBenchmark?: PinnedBenchmark | null;
   dossier?: CharacterDossier | null;
   shoppingList?: ShoppingListItem[];
