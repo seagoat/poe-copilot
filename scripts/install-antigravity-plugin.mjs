@@ -66,10 +66,23 @@ console.log(`已生成 ${path.join(PLUGIN, 'mcp_config.json')}`);
 
 if (install) {
   const target = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'poe-copilot');
-  fs.rmSync(target, { recursive: true, force: true });
+  // Antigravity may hold the plugin directory open while it runs (Windows EPERM on
+  // delete). Fall back to renaming it aside, then to copying over it in place.
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  try {
+    fs.rmSync(target, { recursive: true, force: true });
+  } catch (error) {
+    console.warn(`! 无法删除 ${target}（${error.code ?? error.message}），改用备份+覆盖`);
+    try {
+      fs.renameSync(target, `${target}.bak-${stamp}`);
+    } catch {
+      console.warn('! 重命名也失败，直接覆盖写入（可能有旧文件残留）');
+    }
+  }
   fs.mkdirSync(target, { recursive: true });
-  fs.cpSync(PLUGIN, target, { recursive: true });
+  fs.cpSync(PLUGIN, target, { recursive: true, force: true });
   console.log(`已安装到 ${target}（Antigravity 会自动发现）`);
+  if (fs.existsSync(`${target}.bak-${stamp}`)) console.log(`旧版本备份：${target}.bak-${stamp}`);
 } else {
   console.log('安装：Antigravity → /plugin → Install from local directory → 选择 ' + PLUGIN);
   console.log('或重跑本脚本加 --install 直接复制到 ~/.gemini/config/plugins/poe-copilot');
