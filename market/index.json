@@ -9,9 +9,43 @@
     "zh": "流放之路构筑副驾：快照、PoB 实算、市集、诊断与待办。"
   },
   "metadata": {
-    "categories": {},
-    "labels": {},
-    "sortKeys": {}
+    "categories": {
+      "game": {
+        "title": {
+          "en": "Game helpers",
+          "zh": "游戏辅助"
+        }
+      }
+    },
+    "labels": {
+      "dsh-plugin": {
+        "title": {
+          "en": "DSH plugin",
+          "zh": "DSH 插件"
+        }
+      },
+      "path-of-exile": {
+        "title": {
+          "en": "Path of Exile",
+          "zh": "流放之路"
+        }
+      },
+      "path-of-building": {
+        "title": {
+          "en": "Path of Building",
+          "zh": "PoB 实算"
+        }
+      }
+    },
+    "sortKeys": {
+      "publishTime": {
+        "title": {
+          "en": "Newest",
+          "zh": "最新发布"
+        },
+        "order": "desc"
+      }
+    }
   },
   "plugins": [
     {
@@ -31,24 +65,37 @@
         "directory": "release/dsh-bundle"
       },
       "metadata": {
+        "category": "game",
         "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "dsh-bundle",
+          "deepseek-harness",
           "poe",
-          "path of exile",
+          "path-of-exile",
+          "poe2",
           "build",
           "copilot",
-          "pob"
+          "pob",
+          "path-of-building"
         ],
-        "labels": [],
-        "sortKeys": {}
+        "labels": [
+          "dsh-plugin",
+          "path-of-exile",
+          "path-of-building"
+        ],
+        "sortKeys": {
+          "publishTime": 1796723914
+        }
       },
       "versions": [
         {
           "version": "0.1.0",
-          "publishTimestamp": 1796723904,
+          "publishTimestamp": 1796723914,
           "source": {
             "type": "git",
             "url": "https://github.com/seagoat/poe-copilot",
-            "commit": "b6d0cc259a3451dd995b340145c521acb6b76697",
+            "commit": "7538cc1aab903d2f19ccb9ab62be36abaa62243b",
             "path": "release/dsh-bundle"
           },
           "engines": {

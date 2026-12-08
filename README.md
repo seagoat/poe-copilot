@@ -2,6 +2,9 @@
 
 # PoE Build Copilot（`poe-copilot`）
 
+[![DSH plugin](https://img.shields.io/badge/DSH-plugin-5b8def?style=flat-square)](https://github.com/seagoat/poe-copilot/blob/main/packages/dsh-bundle/package.json) [![MCP server](https://img.shields.io/badge/MCP-server-8a9bb9?style=flat-square)](https://github.com/seagoat/poe-trade-mcp) [![market index](https://img.shields.io/badge/DSH%20market-index-2ea043?style=flat-square)](https://raw.githubusercontent.com/seagoat/poe-copilot/main/market/index.json)
+<!-- DSH-plugin-badge -->
+
 流放之路（国服腾讯 + PoE2 WeGame）的构筑副驾：**游戏无关的诊断内核 + 传输无关的 runtime + 每个宿主一套 UI**。
 同一套数据与工具，跑在 DSH 侧边栏、Antigravity 插件和独立网页里。
 
@@ -62,7 +65,7 @@ Linux / macOS 想用 PoB 实算只有两条路：wine/Lutris 跑 Windows 版，�
 
 | 宿主 | 安装方式 |
 |---|---|
-| **DSH** | Plugins → Install from local directory → 选 `packages/dsh-bundle`；或在 Settings 添加插件市场索引 `https://raw.githubusercontent.com/seagoat/poe-copilot/main/market/index.json`（Discover 里一键安装 `poe-copilot-dsh`） |
+| **DSH** | 本仓库同时是一个 **DSH 插件包**（`packages/dsh-bundle`，含 `dsh.bundle.patch` 与 `dsh.client` 声明，发布名 `poe-copilot-dsh`）：Plugins → Install from local directory → 选 `packages/dsh-bundle`；或在 Settings 添加插件市场索引 `https://raw.githubusercontent.com/seagoat/poe-copilot/main/market/index.json`（Discover 里一键安装 `poe-copilot-dsh`） |
 | **Antigravity** | `node scripts/install-antigravity-plugin.mjs --install`，或 `/plugin` → Install from local directory → 选 `plugin/` |
 | **独立网页** | `pnpm start:standalone` → <http://127.0.0.1:4719/> |
 

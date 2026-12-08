@@ -25,5 +25,26 @@
   },
   "devDependencies": {
     "esbuild": "^0.25.12"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "deepseek-harness",
+    "poe",
+    "path-of-exile",
+    "poe2",
+    "mcp",
+    "model-context-protocol",
+    "copilot",
+    "path-of-building"
+  ],
+  "homepage": "https://github.com/seagoat/poe-copilot#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seagoat/poe-copilot.git"
+  },
+  "bugs": {
+    "url": "https://github.com/seagoat/poe-copilot/issues"
   }
 }

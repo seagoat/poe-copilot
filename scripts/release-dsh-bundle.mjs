@@ -84,6 +84,10 @@ const releasePkg = {
   private: true,
   type: 'module',
   description: pkg.description,
+  keywords: pkg.keywords,
+  homepage: pkg.homepage,
+  repository: pkg.repository,
+  bugs: pkg.bugs,
   exports: {
     '.': './lib/host.js',
     './client': './client.js',

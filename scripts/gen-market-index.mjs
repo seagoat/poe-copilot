@@ -33,7 +33,19 @@ const index = {
     en: 'Build copilot for Path of Exile: snapshots, PoB math, trade, diagnostics and TODOs.',
     zh: '流放之路构筑副驾：快照、PoB 实算、市集、诊断与待办。'
   },
-  metadata: { categories: {}, labels: {}, sortKeys: {} },
+  metadata: {
+    categories: {
+      game: { title: { en: 'Game helpers', zh: '游戏辅助' } }
+    },
+    labels: {
+      'dsh-plugin': { title: { en: 'DSH plugin', zh: 'DSH 插件' } },
+      'path-of-exile': { title: { en: 'Path of Exile', zh: '流放之路' } },
+      'path-of-building': { title: { en: 'Path of Building', zh: 'PoB 实算' } }
+    },
+    sortKeys: {
+      publishTime: { title: { en: 'Newest', zh: '最新发布' }, order: 'desc' }
+    }
+  },
   plugins: [
     {
       name: pkg.name,
@@ -45,7 +57,24 @@ const index = {
       author: 'seagoat',
       homepage: 'https://github.com/seagoat/poe-copilot',
       repository: { url: 'https://github.com/seagoat/poe-copilot', directory: 'release/dsh-bundle' },
-      metadata: { keywords: ['poe', 'path of exile', 'build', 'copilot', 'pob'], labels: [], sortKeys: {} },
+      metadata: {
+        category: 'game',
+        keywords: [
+          'dsh',
+          'dsh-plugin',
+          'dsh-bundle',
+          'deepseek-harness',
+          'poe',
+          'path-of-exile',
+          'poe2',
+          'build',
+          'copilot',
+          'pob',
+          'path-of-building'
+        ],
+        labels: ['dsh-plugin', 'path-of-exile', 'path-of-building'],
+        sortKeys: { publishTime: publishTimestamp }
+      },
       versions: [
         {
           version: pkg.version,
