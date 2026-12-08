@@ -34844,8 +34844,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     title: "App add a PoE2 character from a WeGame share link",
     description: "App-only: register another PoE2 character channel from a WeGame companion share link (or bare share_code) and fetch its first snapshot. character-mcp persists it under <poe2.root>/data/share_codes/roles.json so characters_list game=poe2 lists it; the share code is never echoed in full.",
     inputSchema: {
-      characterName: external_exports.string().min(1).describe("Character name shown in PoE2 (channel name)"),
       shareLink: external_exports.string().min(16).describe("Full WeGame share link (contains share_code=...) or the bare share_code"),
+      characterName: external_exports.string().optional().describe("Optional override; normally omitted because the API returns the role name"),
       fetch: external_exports.boolean().optional().describe("Fetch the first snapshot immediately (default true)"),
       accountName: external_exports.string().optional().describe("Optional account label for display"),
       league: external_exports.string().optional().describe("Optional league label")
@@ -34854,8 +34854,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
   }, async (args) => {
     try {
       const data = await runtime.upstream.addPoe2Character({
-        characterName: String(args.characterName),
         shareLink: String(args.shareLink),
+        ...typeof args.characterName === "string" && args.characterName.trim() ? { characterName: args.characterName.trim() } : {},
         fetch: args.fetch !== false,
         accountName: typeof args.accountName === "string" ? args.accountName : void 0,
         league: typeof args.league === "string" ? args.league : void 0
