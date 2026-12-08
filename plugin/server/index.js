@@ -35853,7 +35853,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     title: "App add a PoE2 character from a WeGame share link",
     description: "App-only: register another PoE2 character channel from a WeGame companion share link (or bare share_code) and fetch its first snapshot. character-mcp persists it under <poe2.root>/data/share_codes/roles.json so characters_list game=poe2 lists it; the share code is never echoed in full.",
     inputSchema: {
-      shareLink: external_exports.string().min(16).describe("Full WeGame share link (contains share_code=...) or the bare share_code"),
+      shareLink: external_exports.string().min(16).describe("WeGame share link ('.../#/share/<code>' or '...?share_code=<code>') or the bare share_code"),
       characterName: external_exports.string().optional().describe("Optional override; normally omitted because the API returns the role name"),
       fetch: external_exports.boolean().optional().describe("Fetch the first snapshot immediately (default true)"),
       accountName: external_exports.string().optional().describe("Optional account label for display"),

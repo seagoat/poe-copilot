@@ -1552,7 +1552,10 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         'its first snapshot. character-mcp persists it under <poe2.root>/data/share_codes/roles.json so characters_list ' +
         'game=poe2 lists it; the share code is never echoed in full.',
       inputSchema: {
-        shareLink: z.string().min(16).describe('Full WeGame share link (contains share_code=...) or the bare share_code'),
+        shareLink: z
+          .string()
+          .min(16)
+          .describe("WeGame share link ('.../#/share/<code>' or '...?share_code=<code>') or the bare share_code"),
         characterName: z
           .string()
           .optional()

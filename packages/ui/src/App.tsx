@@ -1776,7 +1776,7 @@ export function AppView() {
                     <input
                       className="input"
                       style={{ minWidth: 300, flex: 1 }}
-                      placeholder="WeGame 分享链接（含 share_code=...）或直接粘贴 share_code"
+                      placeholder="WeGame 分享链接（.../#/share/... 或 ?share_code=...）或直接粘贴 share_code"
                       value={poe2ShareDraft}
                       onChange={(event) => setPoe2ShareDraft(event.target.value)}
                     />
