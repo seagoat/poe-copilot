@@ -1,3 +1,22 @@
+
+### Path of Building（实算必需，可选但强烈推荐）
+
+PoB 实算 / `ΔDPS` / 天赋扫描需要一份 **headless PoB**。不用手动装：
+
+```bash
+node scripts/install-pob.mjs           # 自动下载 PoB1(624MB 源码) + PoB2(365MB 源码) 并写配置
+node scripts/install-pob.mjs --game poe2
+node scripts/install-pob.mjs --check   # 只看当前装了没
+node scripts/install-pob.mjs --game poe1 --from D:/PoeCharm/PathOfBuildingCommunity-Portable  # 用已有安装
+```
+
+脚本会下载官方 release 的**源码包**（GUI 便携包没有 `src/HeadlessWrapper.lua`，不能用于实算），
+解压到 `~/.poe-copilot/pob/poe1|poe2`，并写入 home config 的 `pobDir` / `pob2Dir` /
+`treeDataDir` / `poe2.treeDataDir`；PoE1 还会顺带拉取 PoeCharm 的 zh-rCN 中文→英文表。
+
+- Windows：源码包自带 `runtime/lua51.dll`，装完即可用
+- Linux/macOS：源码同一套，但需要系统 LuaJIT：`sudo apt install libluajit-5.1-2`（脚本会检测并提示）
+
 # PoE Build Copilot（`poe-copilot`）
 
 流放之路（国服腾讯 + PoE2 WeGame）的构筑副驾：**游戏无关的诊断内核 + 传输无关的 runtime + 每个宿主一套 UI**。

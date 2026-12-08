@@ -3266,8 +3266,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path17) {
-      let input = path17;
+    function removeDotSegments(path18) {
+      let input = path18;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3341,11 +3341,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path17) {
-      if (path17 === "" || path17[0] === "/") {
-        return removeDotSegments(path17);
+    function removeDotSegmentsRelative(path18) {
+      if (path18 === "" || path18[0] === "/") {
+        return removeDotSegments(path18);
       }
-      const segments = path17.split("/");
+      const segments = path18.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3708,8 +3708,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path17 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path17 && path17 !== "/" ? path17 : void 0;
+        const path18 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path18 && path18 !== "/" ? path18 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7246,12 +7246,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs18, exportName) {
+    function addFormats(ajv, list, fs19, exportName) {
       var _a;
       var _b;
       (_a = (_b = ajv.opts.code).formats) !== null && _a !== void 0 ? _a : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs18[f]);
+        ajv.addFormat(f, fs19[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -7264,8 +7264,8 @@ var require_windows = __commonJS({
   "node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/windows.js"(exports, module) {
     module.exports = isexe;
     isexe.sync = sync;
-    var fs18 = __require("fs");
-    function checkPathExt(path17, options) {
+    var fs19 = __require("fs");
+    function checkPathExt(path18, options) {
       var pathext = options.pathExt !== void 0 ? options.pathExt : process.env.PATHEXT;
       if (!pathext) {
         return true;
@@ -7276,25 +7276,25 @@ var require_windows = __commonJS({
       }
       for (var i = 0; i < pathext.length; i++) {
         var p = pathext[i].toLowerCase();
-        if (p && path17.substr(-p.length).toLowerCase() === p) {
+        if (p && path18.substr(-p.length).toLowerCase() === p) {
           return true;
         }
       }
       return false;
     }
-    function checkStat(stat, path17, options) {
+    function checkStat(stat, path18, options) {
       if (!stat.isSymbolicLink() && !stat.isFile()) {
         return false;
       }
-      return checkPathExt(path17, options);
+      return checkPathExt(path18, options);
     }
-    function isexe(path17, options, cb) {
-      fs18.stat(path17, function(er, stat) {
-        cb(er, er ? false : checkStat(stat, path17, options));
+    function isexe(path18, options, cb) {
+      fs19.stat(path18, function(er, stat) {
+        cb(er, er ? false : checkStat(stat, path18, options));
       });
     }
-    function sync(path17, options) {
-      return checkStat(fs18.statSync(path17), path17, options);
+    function sync(path18, options) {
+      return checkStat(fs19.statSync(path18), path18, options);
     }
   }
 });
@@ -7304,14 +7304,14 @@ var require_mode = __commonJS({
   "node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/mode.js"(exports, module) {
     module.exports = isexe;
     isexe.sync = sync;
-    var fs18 = __require("fs");
-    function isexe(path17, options, cb) {
-      fs18.stat(path17, function(er, stat) {
+    var fs19 = __require("fs");
+    function isexe(path18, options, cb) {
+      fs19.stat(path18, function(er, stat) {
         cb(er, er ? false : checkStat(stat, options));
       });
     }
-    function sync(path17, options) {
-      return checkStat(fs18.statSync(path17), options);
+    function sync(path18, options) {
+      return checkStat(fs19.statSync(path18), options);
     }
     function checkStat(stat, options) {
       return stat.isFile() && checkMode(stat, options);
@@ -7335,7 +7335,7 @@ var require_mode = __commonJS({
 // node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/index.js
 var require_isexe = __commonJS({
   "node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/index.js"(exports, module) {
-    var fs18 = __require("fs");
+    var fs19 = __require("fs");
     var core;
     if (process.platform === "win32" || global.TESTING_WINDOWS) {
       core = require_windows();
@@ -7344,7 +7344,7 @@ var require_isexe = __commonJS({
     }
     module.exports = isexe;
     isexe.sync = sync;
-    function isexe(path17, options, cb) {
+    function isexe(path18, options, cb) {
       if (typeof options === "function") {
         cb = options;
         options = {};
@@ -7354,7 +7354,7 @@ var require_isexe = __commonJS({
           throw new TypeError("callback not provided");
         }
         return new Promise(function(resolve, reject) {
-          isexe(path17, options || {}, function(er, is) {
+          isexe(path18, options || {}, function(er, is) {
             if (er) {
               reject(er);
             } else {
@@ -7363,7 +7363,7 @@ var require_isexe = __commonJS({
           });
         });
       }
-      core(path17, options || {}, function(er, is) {
+      core(path18, options || {}, function(er, is) {
         if (er) {
           if (er.code === "EACCES" || options && options.ignoreErrors) {
             er = null;
@@ -7373,9 +7373,9 @@ var require_isexe = __commonJS({
         cb(er, is);
       });
     }
-    function sync(path17, options) {
+    function sync(path18, options) {
       try {
-        return core.sync(path17, options || {});
+        return core.sync(path18, options || {});
       } catch (er) {
         if (options && options.ignoreErrors || er.code === "EACCES") {
           return false;
@@ -7391,7 +7391,7 @@ var require_isexe = __commonJS({
 var require_which = __commonJS({
   "node_modules/.pnpm/which@2.0.2/node_modules/which/which.js"(exports, module) {
     var isWindows = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
-    var path17 = __require("path");
+    var path18 = __require("path");
     var COLON = isWindows ? ";" : ":";
     var isexe = require_isexe();
     var getNotFoundError = (cmd) => Object.assign(new Error(`not found: ${cmd}`), { code: "ENOENT" });
@@ -7429,7 +7429,7 @@ var require_which = __commonJS({
           return opt.all && found.length ? resolve(found) : reject(getNotFoundError(cmd));
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path17.join(pathPart, cmd);
+        const pCmd = path18.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
         resolve(subStep(p, i, 0));
       });
@@ -7456,7 +7456,7 @@ var require_which = __commonJS({
       for (let i = 0; i < pathEnv.length; i++) {
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path17.join(pathPart, cmd);
+        const pCmd = path18.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
         for (let j = 0; j < pathExt.length; j++) {
           const cur = p + pathExt[j];
@@ -7504,7 +7504,7 @@ var require_path_key = __commonJS({
 var require_resolveCommand = __commonJS({
   "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/resolveCommand.js"(exports, module) {
     "use strict";
-    var path17 = __require("path");
+    var path18 = __require("path");
     var which = require_which();
     var getPathKey = require_path_key();
     function getPathExt(env) {
@@ -7526,7 +7526,7 @@ var require_resolveCommand = __commonJS({
       try {
         resolved = which.sync(parsed.command, {
           path: env[getPathKey({ env })],
-          pathExt: withoutPathExt ? path17.delimiter : getPathExt(env)
+          pathExt: withoutPathExt ? path18.delimiter : getPathExt(env)
         });
       } catch (e) {
       } finally {
@@ -7535,7 +7535,7 @@ var require_resolveCommand = __commonJS({
         }
       }
       if (resolved) {
-        resolved = path17.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
+        resolved = path18.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
       }
       return resolved;
     }
@@ -7622,8 +7622,8 @@ var require_shebang_command = __commonJS({
       if (!match) {
         return null;
       }
-      const [path17, argument] = match[0].replace(/#! ?/, "").split(" ");
-      const binary = path17.split("/").pop();
+      const [path18, argument] = match[0].replace(/#! ?/, "").split(" ");
+      const binary = path18.split("/").pop();
       if (binary === "env") {
         return argument;
       }
@@ -7636,20 +7636,20 @@ var require_shebang_command = __commonJS({
 var require_readShebang = __commonJS({
   "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/readShebang.js"(exports, module) {
     "use strict";
-    var fs18 = __require("fs");
+    var fs19 = __require("fs");
     var shebangCommand = require_shebang_command();
     function readShebang(command) {
       const size = 150;
       const buffer = Buffer.alloc(size);
       let fd;
       try {
-        fd = fs18.openSync(command, "r");
-        fs18.readSync(fd, buffer, 0, size, 0);
+        fd = fs19.openSync(command, "r");
+        fs19.readSync(fd, buffer, 0, size, 0);
       } catch (e) {
       } finally {
         if (fd !== void 0) {
           try {
-            fs18.closeSync(fd);
+            fs19.closeSync(fd);
           } catch (e) {
           }
         }
@@ -7664,7 +7664,7 @@ var require_readShebang = __commonJS({
 var require_parse = __commonJS({
   "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/parse.js"(exports, module) {
     "use strict";
-    var path17 = __require("path");
+    var path18 = __require("path");
     var resolveCommand = require_resolveCommand();
     var escape2 = require_escape();
     var readShebang = require_readShebang();
@@ -7698,9 +7698,9 @@ var require_parse = __commonJS({
       const commandFile = detectShebang(parsed);
       const needsShell = !isExecutableRegExp.test(commandFile);
       if (parsed.options.forceShell || needsShell) {
-        parsed.command = path17.normalize(parsed.command);
+        parsed.command = path18.normalize(parsed.command);
         if (isBatchFile(parsed, commandFile)) {
-          parsed.command = escape2.batchCommand(commandFile ? path17.normalize(commandFile) : parsed.command);
+          parsed.command = escape2.batchCommand(commandFile ? path18.normalize(commandFile) : parsed.command);
           parsed.args = parsed.args.map((arg) => escape2.batchArgument(arg));
         } else {
           parsed.command = escape2.command(parsed.command);
@@ -7799,7 +7799,7 @@ var require_cross_spawn = __commonJS({
       enoent.hookChildProcess(spawned, parsed);
       return spawned;
     }
-    function spawnSync(command, args, options) {
+    function spawnSync2(command, args, options) {
       const parsed = parse3(command, args, options);
       const result = cp.spawnSync(parsed.command, parsed.args, parsed.options);
       result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
@@ -7807,7 +7807,7 @@ var require_cross_spawn = __commonJS({
     }
     module.exports = spawn2;
     module.exports.spawn = spawn2;
-    module.exports.sync = spawnSync;
+    module.exports.sync = spawnSync2;
     module.exports._parse = parse3;
     module.exports._enoent = enoent;
   }
@@ -7890,17 +7890,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path17) {
-      const ctrl = callVisitor(key, node, visitor, path17);
+    function visit_(key, node, visitor, path18) {
+      const ctrl = callVisitor(key, node, visitor, path18);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path17, ctrl);
-        return visit_(key, ctrl, visitor, path17);
+        replaceNode(key, path18, ctrl);
+        return visit_(key, ctrl, visitor, path18);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path17 = Object.freeze(path17.concat(node));
+          path18 = Object.freeze(path18.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path17);
+            const ci = visit_(i, node.items[i], visitor, path18);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -7911,13 +7911,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path17 = Object.freeze(path17.concat(node));
-          const ck = visit_("key", node.key, visitor, path17);
+          path18 = Object.freeze(path18.concat(node));
+          const ck = visit_("key", node.key, visitor, path18);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path17);
+          const cv = visit_("value", node.value, visitor, path18);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -7938,17 +7938,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path17) {
-      const ctrl = await callVisitor(key, node, visitor, path17);
+    async function visitAsync_(key, node, visitor, path18) {
+      const ctrl = await callVisitor(key, node, visitor, path18);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path17, ctrl);
-        return visitAsync_(key, ctrl, visitor, path17);
+        replaceNode(key, path18, ctrl);
+        return visitAsync_(key, ctrl, visitor, path18);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path17 = Object.freeze(path17.concat(node));
+          path18 = Object.freeze(path18.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path17);
+            const ci = await visitAsync_(i, node.items[i], visitor, path18);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -7959,13 +7959,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path17 = Object.freeze(path17.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path17);
+          path18 = Object.freeze(path18.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path18);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path17);
+          const cv = await visitAsync_("value", node.value, visitor, path18);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -7992,23 +7992,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path17) {
+    function callVisitor(key, node, visitor, path18) {
       if (typeof visitor === "function")
-        return visitor(key, node, path17);
+        return visitor(key, node, path18);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path17);
+        return visitor.Map?.(key, node, path18);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path17);
+        return visitor.Seq?.(key, node, path18);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path17);
+        return visitor.Pair?.(key, node, path18);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path17);
+        return visitor.Scalar?.(key, node, path18);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path17);
+        return visitor.Alias?.(key, node, path18);
       return void 0;
     }
-    function replaceNode(key, path17, node) {
-      const parent = path17[path17.length - 1];
+    function replaceNode(key, path18, node) {
+      const parent = path18[path18.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -8620,10 +8620,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path17, value) {
+    function collectionFromPath(schema, path18, value) {
       let v = value;
-      for (let i = path17.length - 1; i >= 0; --i) {
-        const k = path17[i];
+      for (let i = path18.length - 1; i >= 0; --i) {
+        const k = path18[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -8642,7 +8642,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path17) => path17 == null || typeof path17 === "object" && !!path17[Symbol.iterator]().next().done;
+    var isEmptyPath = (path18) => path18 == null || typeof path18 === "object" && !!path18[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -8672,11 +8672,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path17, value) {
-        if (isEmptyPath(path17))
+      addIn(path18, value) {
+        if (isEmptyPath(path18))
           this.add(value);
         else {
-          const [key, ...rest] = path17;
+          const [key, ...rest] = path18;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -8690,8 +8690,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path17) {
-        const [key, ...rest] = path17;
+      deleteIn(path18) {
+        const [key, ...rest] = path18;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -8705,8 +8705,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path17, keepScalar) {
-        const [key, ...rest] = path17;
+      getIn(path18, keepScalar) {
+        const [key, ...rest] = path18;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -8724,8 +8724,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path17) {
-        const [key, ...rest] = path17;
+      hasIn(path18) {
+        const [key, ...rest] = path18;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -8735,8 +8735,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path17, value) {
-        const [key, ...rest] = path17;
+      setIn(path18, value) {
+        const [key, ...rest] = path18;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -11251,9 +11251,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path17, value) {
+      addIn(path18, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path17, value);
+          this.contents.addIn(path18, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -11328,14 +11328,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path17) {
-        if (Collection.isEmptyPath(path17)) {
+      deleteIn(path18) {
+        if (Collection.isEmptyPath(path18)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path17) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path18) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -11350,10 +11350,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path17, keepScalar) {
-        if (Collection.isEmptyPath(path17))
+      getIn(path18, keepScalar) {
+        if (Collection.isEmptyPath(path18))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path17, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path18, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -11364,10 +11364,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path17) {
-        if (Collection.isEmptyPath(path17))
+      hasIn(path18) {
+        if (Collection.isEmptyPath(path18))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path17) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path18) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -11384,13 +11384,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path17, value) {
-        if (Collection.isEmptyPath(path17)) {
+      setIn(path18, value) {
+        if (Collection.isEmptyPath(path18)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path17), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path18), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path17, value);
+          this.contents.setIn(path18, value);
         }
       }
       /**
@@ -13351,9 +13351,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path17) => {
+    visit.itemAtPath = (cst, path18) => {
       let item = cst;
-      for (const [field, index] of path17) {
+      for (const [field, index] of path18) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -13362,23 +13362,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path17) => {
-      const parent = visit.itemAtPath(cst, path17.slice(0, -1));
-      const field = path17[path17.length - 1][0];
+    visit.parentCollection = (cst, path18) => {
+      const parent = visit.itemAtPath(cst, path18.slice(0, -1));
+      const field = path18[path18.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path17, item, visitor) {
-      let ctrl = visitor(item, path17);
+    function _visit(path18, item, visitor) {
+      let ctrl = visitor(item, path18);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path17.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path18.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -13389,10 +13389,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path17);
+            ctrl = ctrl(item, path18);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path17) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path18) : ctrl;
     }
     exports.visit = visit;
   }
@@ -14694,14 +14694,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs18 = this.flowScalar(this.type);
+              const fs19 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs18, sep: [] });
+                map.items.push({ start, key: fs19, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs18);
+                this.stack.push(fs19);
               } else {
-                Object.assign(it, { key: fs18, sep: [] });
+                Object.assign(it, { key: fs19, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -14829,13 +14829,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs18 = this.flowScalar(this.type);
+              const fs19 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs18, sep: [] });
+                fc.items.push({ start: [], key: fs19, sep: [] });
               else if (it.sep)
-                this.stack.push(fs18);
+                this.stack.push(fs19);
               else
-                Object.assign(it, { key: fs18, sep: [] });
+                Object.assign(it, { key: fs19, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -15144,7 +15144,7 @@ var require_dist2 = __commonJS({
 });
 
 // packages/server/src/index.ts
-import fs17 from "node:fs";
+import fs18 from "node:fs";
 
 // node_modules/.pnpm/@modelcontextprotocol+sdk@1.32.2_zod@3.25.76/node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
 import process2 from "node:process";
@@ -15345,10 +15345,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path17) {
-  if (!path17)
+function getElementAtPath(obj, path18) {
+  if (!path18)
     return obj;
-  return path17.reduce((acc, key) => acc?.[key], obj);
+  return path18.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -15668,11 +15668,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path17, issues) {
+function prefixIssues(path18, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path17);
+    iss.path.unshift(path18);
     return iss;
   });
 }
@@ -21894,8 +21894,8 @@ function getErrorMap() {
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path17, errorMaps, issueData } = params;
-  const fullPath = [...path17, ...issueData.path || []];
+  const { data, path: path18, errorMaps, issueData } = params;
+  const fullPath = [...path18, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -22011,11 +22011,11 @@ var errorUtil;
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path17, key) {
+  constructor(parent, value, path18, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path17;
+    this._path = path18;
     this._key = key;
   }
   get path() {
@@ -25587,11 +25587,11 @@ function normalizeObjectSchema(schema) {
   }
   return void 0;
 }
-function getDotPath(path17) {
-  if (path17.length === 0) {
+function getDotPath(path18) {
+  if (path18.length === 0) {
     return "object root";
   }
-  return path17.reduce((acc, seg, index) => {
+  return path18.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -30672,9 +30672,12 @@ var UiStateStore = class {
         if (clean !== void 0)
           next[key] = clean;
       }
+      const now = Date.now();
+      const previous = Date.parse(current.updatedAt);
+      const stamp = Number.isFinite(previous) && now <= previous ? previous + 1 : now;
       const result = {
         version: 1,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        updatedAt: new Date(stamp).toISOString(),
         source,
         ui: next
       };
@@ -32684,9 +32687,9 @@ var UpstreamMcpHub = class {
   async findExportedPobXml(snapshotId, opts) {
     const game = opts?.game ?? "poe1";
     const cacheKey = `${game}:${snapshotId}`;
-    const cached2 = this.exportedXmlBySnapshot.get(cacheKey);
-    if (cached2 && fs12.existsSync(cached2))
-      return cached2;
+    const cached3 = this.exportedXmlBySnapshot.get(cacheKey);
+    if (cached3 && fs12.existsSync(cached3))
+      return cached3;
     if (game === "poe2") {
       try {
         const poe2Root = path12.resolve(path12.dirname(this.cfg.characterMcpEntry), "..", "..", "poe2_cn");
@@ -34009,6 +34012,45 @@ function resolveSessionFile(pipelineRoot) {
   }
   return path14.join(pipelineRoot, "session.txt");
 }
+function normaliseName(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+function latestSnapshotIdentity(pipelineRoot) {
+  const empty = { accountName: null, characterName: null };
+  const dataDir = path14.join(pipelineRoot, "data");
+  const candidates = [];
+  try {
+    const latest = fs14.readFileSync(path14.join(dataDir, "latest.txt"), "utf8").trim();
+    if (latest)
+      candidates.push(latest);
+  } catch {
+  }
+  try {
+    const index = JSON.parse(fs14.readFileSync(path14.join(dataDir, "index.json"), "utf8"));
+    for (const entry of (index.snapshots ?? []).slice().reverse()) {
+      const id = typeof entry.snapshotId === "string" ? entry.snapshotId : "";
+      if (id && !candidates.includes(id))
+        candidates.push(id);
+    }
+  } catch {
+  }
+  for (const id of candidates) {
+    for (const rel of [path14.join("normalized", "summary.json"), path14.join("raw", "manifest.json")]) {
+      try {
+        const raw = JSON.parse(fs14.readFileSync(path14.join(dataDir, "snapshots", id, rel), "utf8"));
+        const character = raw.character ?? {};
+        const identity = {
+          accountName: normaliseName(raw.accountName),
+          characterName: normaliseName(character.name) ?? normaliseName(raw.characterName)
+        };
+        if (identity.accountName || identity.characterName)
+          return identity;
+      } catch {
+      }
+    }
+  }
+  return empty;
+}
 function readSessionStatus(cfg2) {
   const pipelineRoot = resolvePipelineRoot(cfg2);
   const loginUrl = "https://poe.game.qq.com/";
@@ -34030,8 +34072,9 @@ function readSessionStatus(cfg2) {
     };
   }
   const pipelineConfig = readPipelineConfig(pipelineRoot);
-  const targetCharacter = typeof pipelineConfig.characterName === "string" && pipelineConfig.characterName.trim() ? pipelineConfig.characterName.trim() : null;
-  const accountName = typeof pipelineConfig.accountName === "string" && pipelineConfig.accountName.trim() ? pipelineConfig.accountName.trim() : null;
+  const identity = latestSnapshotIdentity(pipelineRoot);
+  const targetCharacter = identity.characterName ?? normaliseName(pipelineConfig.characterName);
+  const accountName = identity.accountName ?? normaliseName(pipelineConfig.accountName);
   const league = typeof pipelineConfig.league === "string" && pipelineConfig.league.trim() ? pipelineConfig.league.trim() : null;
   const file = resolveSessionFile(pipelineRoot);
   let text = "";
@@ -34437,8 +34480,8 @@ var CopilotRuntime = class {
               scan
             });
           } else {
-            const cached2 = this.treeScans.get(game, snapshot.character.name);
-            treeScan = cached2 ? { ...cached2, triggerReason: "cached" } : null;
+            const cached3 = this.treeScans.get(game, snapshot.character.name);
+            treeScan = cached3 ? { ...cached3, triggerReason: "cached" } : null;
           }
         } catch {
           treeScan = this.treeScans.get(game, snapshot.character.name);
@@ -34925,9 +34968,63 @@ ${topGaps}` : "\n\u5F53\u524D\u786C\u89C4\u5219\u65E0\u7EA2/\u9EC4\u706F\u7F3A\u
 }
 
 // packages/runtime/dist/tools.js
-import fs16 from "node:fs";
-import path16 from "node:path";
+import fs17 from "node:fs";
+import path17 from "node:path";
 import { createHash } from "node:crypto";
+
+// packages/runtime/dist/pipeline-runner.js
+import fs16 from "node:fs";
+import os from "node:os";
+import path16 from "node:path";
+import { spawnSync } from "node:child_process";
+var PORTABLE_ROOT = path16.join(os.homedir(), ".poe-copilot", "tools");
+function isExecutable(file) {
+  try {
+    fs16.accessSync(file, fs16.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+var cached2 = null;
+function poe1Runner() {
+  if (cached2)
+    return cached2;
+  if (process.platform === "win32") {
+    cached2 = { ok: true, command: "powershell.exe" };
+    return cached2;
+  }
+  const candidates = [];
+  if (process.env.POE1CN_PS)
+    candidates.push(process.env.POE1CN_PS);
+  candidates.push(path16.join(PORTABLE_ROOT, "pwsh", "pwsh"), "pwsh");
+  for (const candidate of candidates) {
+    if (candidate.includes(path16.sep) && !isExecutable(candidate))
+      continue;
+    const probe = spawnSync(candidate, ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"], {
+      encoding: "utf8",
+      timeout: 15e3
+    });
+    if (probe.status !== 0)
+      continue;
+    process.env.POE1CN_PS = candidate;
+    const shimDir = path16.join(PORTABLE_ROOT, "bin");
+    const parts = (process.env.PATH ?? "").split(path16.delimiter).filter(Boolean);
+    if (fs16.existsSync(shimDir) && !parts.includes(shimDir)) {
+      process.env.PATH = [shimDir, ...parts].join(path16.delimiter);
+    }
+    cached2 = { ok: true, command: candidate };
+    return cached2;
+  }
+  cached2 = {
+    ok: false,
+    command: null,
+    hint: `\u672C\u673A\uFF08${process.platform}\uFF09\u6CA1\u627E\u5230 PowerShell \u89E3\u91CA\u5668\u3002\u88C5\u4FBF\u643A\u7248\uFF1A\u5728\u4ED3\u5E93\u91CC\u8DD1 \`node scripts/install-pwsh.mjs\`\uFF08\u63D2\u4EF6\u5B89\u88C5\u7684\u8DD1 \`node install-pwsh.mjs\`\uFF09\uFF0C\u5B83\u4F1A\u4E0B\u8F7D\u5230 ~/.poe-copilot/tools/pwsh \u5E76\u5EFA\u597D curl.exe \u57AB\u7247\uFF0C\u65E0\u9700 root\u3002\u88C5\u597D\u540E\u6293\u53D6\u3001\u9A8C\u8BC1\u767B\u5F55\u6001\u3001\u62A5\u544A\u3001PoB \u5BFC\u51FA\u3001\u4E66\u7B7E\u5305\u5BFC\u5165\u5168\u90E8\u53EF\u7528\uFF1B\u5E02\u96C6\u67E5\u4EF7\u3001poe.ninja \u884C\u60C5\u3001\u5DF2\u6709\u5FEB\u7167\u7684\u8BCA\u65AD\u672C\u6765\u5C31\u4E0D\u4F9D\u8D56\u7BA1\u7EBF\u3002`
+  };
+  return cached2;
+}
+
+// packages/runtime/dist/tools.js
 var gameEnum = external_exports.enum(["poe1", "poe2"]).optional().describe("Game: poe1 (default) or poe2");
 var tradeSearchSchema = {
   game: gameEnum,
@@ -35046,8 +35143,10 @@ function defineCopilotTools(registrar, runtime2) {
   }, async (args) => {
     try {
       const game = args.game ?? "poe1";
-      if (game === "poe1" && process.platform !== "win32") {
-        throw new Error(`PoE1 \u6293\u53D6\u8981\u6C42 Windows PowerShell \u7BA1\u7EBF\uFF08\u5F53\u524D\u5E73\u53F0 ${process.platform}\uFF09\u3002\u5728 Windows \u673A\u5668\u4E0A\u6293\u53D6\u540E\u628A ~/.poe-copilot \u6574\u4E2A\u76EE\u5F55\u62F7\u8FC7\u6765\uFF0C\u6216\u6539\u7528\u5DF2\u77E5\u7684\u5FEB\u7167\u6587\u4EF6\uFF1B\u672C\u673A\u7684\u8BCA\u65AD/\u5F85\u529E/\u5E02\u96C6/poe.ninja/PoB \u5B9E\u7B97\u90FD\u8FD8\u80FD\u7528\u3002`);
+      if (game === "poe1") {
+        const runner = poe1Runner();
+        if (!runner.ok)
+          throw new Error(runner.hint ?? "PoE1 \u6293\u53D6\u9700\u8981 PowerShell \u8FD0\u884C\u73AF\u5883\uFF0C\u672C\u673A\u672A\u627E\u5230\u3002");
       }
       const capture = await runtime2.upstream.fetchNewSnapshot(game, Boolean(args.noStash));
       const state = await runtime2.buildDashboardState({
@@ -35445,7 +35544,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         try {
           let xmlHash;
           try {
-            xmlHash = createHash("sha256").update(fs16.readFileSync(xmlPath)).digest("hex").slice(0, 16);
+            xmlHash = createHash("sha256").update(fs17.readFileSync(xmlPath)).digest("hex").slice(0, 16);
           } catch {
             xmlHash = void 0;
           }
@@ -36233,7 +36332,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         triggerReason: "manual",
         scan
       });
-      const displayLabel = isAdHocXml ? path16.basename(xmlPath, ".xml") : `${snap.character.name} Lv${snap.character.level}`;
+      const displayLabel = isAdHocXml ? path17.basename(xmlPath, ".xml") : `${snap.character.name} Lv${snap.character.level}`;
       const lines = [
         `[PoB ${game.toUpperCase()} \u5929\u8D4B\u626B\u63CF \xB7 ${displayLabel} \xB7 ${scan.calcMs}ms] \u6392\u5E8F=${scan.sortBy} \u6B65\u6570\u2264${scan.maxDist} \u8BD1\u540D=${scan.translationSource ?? "en"}`
       ];
@@ -37360,9 +37459,9 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     const html = renderShareableReportHtml(state);
     const safeChar = state.snapshot.character.name.replace(/[\\/:*?"<>|]+/g, "_");
     const fileName = `${safeChar}-${state.snapshot.snapshotId}-share.html`;
-    const targetPath = args.outPath ? path16.resolve(args.outPath) : path16.join(runtime2.cfg.dataDir, "exports", fileName);
-    fs16.mkdirSync(path16.dirname(targetPath), { recursive: true });
-    fs16.writeFileSync(targetPath, html, "utf8");
+    const targetPath = args.outPath ? path17.resolve(args.outPath) : path17.join(runtime2.cfg.dataDir, "exports", fileName);
+    fs17.mkdirSync(path17.dirname(targetPath), { recursive: true });
+    fs17.writeFileSync(targetPath, html, "utf8");
     return {
       path: targetPath,
       fileName,
@@ -39040,11 +39139,11 @@ async function runSelftest() {
       dataDir: cfg2.dataDir,
       bundledGoalsDir: cfg2.bundledGoalsDir,
       uiHtmlPath: cfg2.uiHtmlPath,
-      uiHtmlExists: fs17.existsSync(cfg2.uiHtmlPath),
-      uiHtmlBytes: fs17.existsSync(cfg2.uiHtmlPath) ? fs17.statSync(cfg2.uiHtmlPath).size : 0,
-      characterMcpExists: fs17.existsSync(cfg2.characterMcpEntry),
-      tradeMcpExists: fs17.existsSync(cfg2.tradeMcpEntry),
-      appraisalMcpExists: fs17.existsSync(cfg2.appraisalMcpEntry)
+      uiHtmlExists: fs18.existsSync(cfg2.uiHtmlPath),
+      uiHtmlBytes: fs18.existsSync(cfg2.uiHtmlPath) ? fs18.statSync(cfg2.uiHtmlPath).size : 0,
+      characterMcpExists: fs18.existsSync(cfg2.characterMcpEntry),
+      tradeMcpExists: fs18.existsSync(cfg2.tradeMcpEntry),
+      appraisalMcpExists: fs18.existsSync(cfg2.appraisalMcpEntry)
     }
   };
   let ok = true;

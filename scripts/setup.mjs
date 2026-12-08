@@ -120,6 +120,13 @@ fs.mkdirSync(HOME, { recursive: true });
 fs.writeFileSync(configFile, JSON.stringify(config, null, 2) + '\n', 'utf8');
 log(`写入配置 ${configFile}`);
 
+if (flag('with-pob')) {
+  log('安装 Path of Building（--with-pob）');
+  run(process.execPath, [path.join(REPO_ROOT, 'scripts/install-pob.mjs'), '--home', HOME], REPO_ROOT, {
+    allowFailure: true
+  });
+}
+
 if (!flag('no-doctor')) {
   log('运行 doctor');
   run(process.execPath, [path.join(REPO_ROOT, 'scripts/doctor.mjs'), '--home', HOME], REPO_ROOT, { allowFailure: true });
@@ -128,7 +135,7 @@ if (!flag('no-doctor')) {
 console.log(`
 下一步：
   1. 登录态：浏览器登录 https://poe.game.qq.com ，把 POESESSID 粘贴到面板「更新登录态」页（或直接写 ${path.join(REPOS_DIR, 'poe1cn-pipeline', 'session.txt')}）
-  2. PoB（可选）：安装 PoeCharm 便携版，或在 ${configFile} 里设置 pobDir
+  2. PoB（可选但推荐）：node scripts/install-pob.mjs 自动下载 PoB1/PoB2（约 365MB/个）
   3. DSH：Plugins → Install from local directory → ${path.join(REPO_ROOT, 'packages/dsh-bundle')}
   4. Antigravity：node scripts/install-antigravity-plugin.mjs
   5. 独立网页：pnpm start:standalone → http://127.0.0.1:4719/

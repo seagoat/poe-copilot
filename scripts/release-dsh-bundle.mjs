@@ -94,6 +94,7 @@ const releasePkg = {
     'lib/host.js',
     'bootstrap.mjs',
     'install-pwsh.mjs',
+    'install-pob.mjs',
     'repos.json',
     'client.js',
     'cordis.patch.yml',
@@ -124,6 +125,7 @@ const copy = (rel) => {
 };
 for (const rel of ['lib/host.js', 'client.js', 'locale', 'docs', 'icon.svg', 'ui', 'goals']) copy(rel);
 fs.copyFileSync(path.join(REPO_ROOT, 'scripts/bootstrap-repos.mjs'), path.join(OUT, 'bootstrap.mjs'));
+fs.copyFileSync(path.join(REPO_ROOT, 'scripts/install-pob.mjs'), path.join(OUT, 'install-pob.mjs'));
 // Non-Windows installs need this next to the bundle: the panel tells them to run it.
 fs.copyFileSync(path.join(REPO_ROOT, 'scripts/install-pwsh.mjs'), path.join(OUT, 'install-pwsh.mjs'));
 

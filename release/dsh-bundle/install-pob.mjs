@@ -1,0 +1,420 @@
+#!/usr/bin/env node
+// Install Path of Building (PoE1) and Path of Building 2 (PoE2) for PoE Copilot.
+//
+//   node scripts/install-pob.mjs                    # both games (Windows portable zips)
+//   node scripts/install-pob.mjs --game poe2        # only PoB2 (~365 MB)
+//   node scripts/install-pob.mjs --game poe1        # only PoB1 (~624 MB) + CN translate CSVs
+//   node scripts/install-pob.mjs --dry-run          # show what would be downloaded
+//   node scripts/install-pob.mjs --check            # report current install/config only
+//   node scripts/install-pob.mjs --game poe1 --from D:/PoeCharm/...   # register an existing install
+//
+// What it does
+//   1. downloads the release source archive from GitHub (git tag zip, cached in <home>/downloads)
+//   2. extracts it to <home>/pob/poe1 | poe2 and verifies the headless layout
+//      (src/HeadlessWrapper.lua + runtime/ with the Lua runtime)
+//      Windows: runtime/lua51.dll ships in the repo. Linux/macOS: the same sources run
+//      against system libluajit-5.1 (apt install libluajit-5.1-2), which this script probes.
+//   3. points the shared home config at it: pobDir / pob2Dir, plus treeDataDir
+//      (PoE1) and poe2.treeDataDir so the tree scans resolve without manual edits
+//   4. PoE1 only: fetches the PoeCharm zh-rCN CSV tables (~6 MB) used to translate
+//      CN item/gem names into the English names PoB expects
+//
+// The GUI "portable" zips do NOT contain src/HeadlessWrapper.lua, so they are the wrong
+// artifact for headless calculation — the release source archive is what pob-calc-mcp
+// needs on every platform.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const args = process.argv.slice(2);
+const has = (name) => args.includes(`--${name}`);
+const opt = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
+};
+
+const HOME = path.resolve(opt('home', process.env.POE_COPILOT_HOME || path.join(os.homedir(), '.poe-copilot')));
+const CONFIG_FILE = path.join(HOME, 'config.json');
+const DOWNLOADS = path.join(HOME, 'downloads');
+const DRY_RUN = has('dry-run');
+const FORCE = has('force');
+const CHECK_ONLY = has('check');
+const NO_CONFIG = has('no-config');
+const WITH_TRANSLATE = !has('no-translate');
+const GAME = String(opt('game', 'all')).toLowerCase();
+const FROM = opt('from', null);
+const IS_WINDOWS = process.platform === 'win32';
+
+const GAMES = {
+  poe1: {
+    label: 'PoB1',
+    repo: 'PathOfBuildingCommunity/PathOfBuilding',
+    configKey: 'pobDir',
+    treePrefix: '3',
+    envUrl: 'POB1_URL'
+  },
+  poe2: {
+    label: 'PoB2',
+    repo: 'PathOfBuildingCommunity/PathOfBuilding-PoE2',
+    configKey: 'pob2Dir',
+    treePrefix: '0',
+    envUrl: 'POB2_URL'
+  }
+};
+
+const TRANSLATE_REPO = 'Chuanhsing/PoeCharm';
+const TRANSLATE_DIR = path.join(HOME, 'translate', 'zh-rCN');
+
+function log(message) {
+  console.log(message);
+}
+function fail(message) {
+  console.error(`x ${message}`);
+  process.exitCode = 1;
+}
+
+function readConfig() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeConfig(config) {
+  fs.mkdirSync(HOME, { recursive: true });
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2) + '\n', 'utf8');
+}
+
+function exists(p) {
+  try {
+    return fs.existsSync(p);
+  } catch {
+    return false;
+  }
+}
+
+function isHeadlessPob(root) {
+  const wrapper = path.join(root, 'src', 'HeadlessWrapper.lua');
+  const lua = IS_WINDOWS ? path.join(root, 'runtime', 'lua51.dll') : path.join(root, 'runtime');
+  return exists(wrapper) && exists(lua);
+}
+
+/** Newest TreeData table under the layouts PoB uses (<root>/TreeData or <root>/src/TreeData). */
+function newestTreeDir(root, prefix) {
+  const bases = [path.join(root, 'TreeData'), path.join(root, 'src', 'TreeData')];
+  let best = null;
+  for (const base of bases) {
+    if (!exists(base)) continue;
+    for (const name of fs.readdirSync(base)) {
+      if (!new RegExp(`^${prefix}_\\d+`).test(name)) continue;
+      const numeric = name
+        .split('_')
+        .slice(0, 2)
+        .map((n) => Number.parseInt(n, 10));
+      if (numeric.some((n) => Number.isNaN(n))) continue;
+      if (!best || numeric[0] > best.numeric[0] || (numeric[0] === best.numeric[0] && numeric[1] > best.numeric[1])) {
+        best = { numeric, dir: path.join(base, name) };
+      }
+    }
+  }
+  return best ? best.dir : null;
+}
+
+async function fetchJson(url) {
+  const res = await fetch(url, { headers: { 'user-agent': 'poe-copilot-install-pob' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  return res.json();
+}
+
+async function resolveAsset(game) {
+  const spec = GAMES[game];
+  const override = process.env[spec.envUrl];
+  if (override) return { url: override, size: null, tag: 'from ' + spec.envUrl };
+  const release = await fetchJson(`https://api.github.com/repos/${spec.repo}/releases/latest`);
+  const tag = release.tag_name;
+  if (!tag) throw new Error(`${spec.repo}: cannot resolve the latest release tag`);
+  // Source archive, not the GUI installer: only this layout has src/HeadlessWrapper.lua.
+  return {
+    url: `https://codeload.github.com/${spec.repo}/zip/refs/tags/${tag}`,
+    size: null,
+    tag
+  };
+}
+
+async function download(url, dest, expectedSize) {
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  if (exists(dest) && expectedSize && fs.statSync(dest).size === expectedSize) {
+    log(`  cached ${path.basename(dest)} (${fmtSize(expectedSize)})`);
+    return dest;
+  }
+  const tmp = `${dest}.part`;
+  fs.rmSync(tmp, { force: true });
+  log(`  downloading ${url}`);
+  const res = await fetch(url, { headers: { 'user-agent': 'poe-copilot-install-pob' }, redirect: 'follow' });
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} while downloading`);
+  const total = expectedSize ?? Number(res.headers.get('content-length')) ?? 0;
+  let received = 0;
+  let lastTick = 0;
+  const out = fs.createWriteStream(tmp);
+  for await (const chunk of res.body) {
+    out.write(chunk);
+    received += chunk.length;
+    const now = Date.now();
+    if (now - lastTick > 3000) {
+      lastTick = now;
+      const pct = total ? ` (${Math.round((received / total) * 100)}%)` : '';
+      log(`  ${fmtSize(received)}${total ? ' / ' + fmtSize(total) : ''}${pct}`);
+    }
+  }
+  await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
+  if (total && received !== total) throw new Error(`size mismatch: got ${received}, expected ${total}`);
+  fs.rmSync(dest, { force: true });
+  fs.renameSync(tmp, dest);
+  return dest;
+}
+
+function fmtSize(bytes) {
+  if (!bytes) return '0 B';
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function extractZip(zip, dest) {
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
+  const attempts = [
+    ['tar', ['-xf', zip, '-C', dest]],
+    ['python', ['-c', 'import sys,zipfile;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])', zip, dest]],
+    ['python3', ['-c', 'import sys,zipfile;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])', zip, dest]]
+  ];
+  for (const [cmd, argv] of attempts) {
+    const probe = spawnSync(cmd, ['--version'], { encoding: 'utf8' });
+    if (probe.error) continue;
+    const res = spawnSync(cmd, argv, { stdio: 'inherit' });
+    if (res.status === 0) return;
+  }
+  throw new Error('no zip extractor available (tried tar / python / python3)');
+}
+
+/** Find the directory that actually contains src/HeadlessWrapper.lua inside an extracted tree. */
+function findPobRoot(dir, depth = 0) {
+  if (depth > 4) return null;
+  if (isHeadlessPob(dir)) return dir;
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const found = findPobRoot(path.join(dir, entry.name), depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+function moveDir(from, to) {
+  fs.rmSync(to, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  try {
+    fs.renameSync(from, to);
+  } catch {
+    // different drives / cross-device: copy then remove
+    fs.cpSync(from, to, { recursive: true });
+    fs.rmSync(from, { recursive: true, force: true });
+  }
+}
+
+async function installGame(game) {
+  const spec = GAMES[game];
+  const target = path.join(HOME, 'pob', game);
+  log(`\n== ${spec.label} ==`);
+  if (isHeadlessPob(target) && !FORCE) {
+    log(`  already installed: ${target}`);
+    return target;
+  }
+
+  let root = null;
+  if (FROM) {
+    log(`  using --from ${FROM}`);
+    if (!exists(FROM)) throw new Error(`--from path does not exist: ${FROM}`);
+    if (FROM.toLowerCase().endsWith('.zip')) {
+      const tmp = path.join(HOME, 'downloads', `from-${path.basename(FROM, path.extname(FROM))}`);
+      extractZip(FROM, tmp);
+      const found = findPobRoot(tmp);
+      if (!found) throw new Error(`no src/HeadlessWrapper.lua inside ${FROM}`);
+      moveDir(found, target);
+      root = target;
+    } else if (isHeadlessPob(FROM)) {
+      // Register in place: no copy of a 600 MB install, just point the config at it.
+      root = path.resolve(FROM);
+    } else {
+      const found = findPobRoot(FROM);
+      if (!found) throw new Error(`${FROM} is neither a PoB install nor a folder containing one`);
+      root = path.resolve(found);
+    }
+  } else {
+    const resolved = await resolveAsset(game);
+    log(`  release ${resolved.tag} (source archive)`);
+    if (DRY_RUN) return null;
+    const zipName = `${spec.repo.split('/')[1]}-${resolved.tag}.zip`;
+    const zip = await download(resolved.url, path.join(DOWNLOADS, zipName), resolved.size ?? undefined);
+    const tmp = path.join(DOWNLOADS, `extract-${game}`);
+    log('  extracting ...');
+    extractZip(zip, tmp);
+    const found = findPobRoot(tmp);
+    if (!found) throw new Error(`extracted archive has no src/HeadlessWrapper.lua: ${tmp}`);
+    moveDir(found, target);
+    fs.rmSync(tmp, { recursive: true, force: true });
+    root = target;
+  }
+
+  if (!isHeadlessPob(root)) {
+    throw new Error(
+      `not a headless PoB root (need src/HeadlessWrapper.lua + a runtime/ dir): ${root}`
+    );
+  }
+  log(`  installed: ${root}`);
+  if (!IS_WINDOWS) probeLinuxLuaJit(root);
+  return root;
+}
+
+/** PoB's headless host dlopen()s libluajit-5.1 on Linux/macOS; without it the engine cannot boot. */
+function probeLinuxLuaJit(root) {
+  const python = ['python3', 'python'].find((cmd) => !spawnSync(cmd, ['--version'], { encoding: 'utf8' }).error);
+  if (!python) {
+    log('  ! python not found, cannot verify LuaJIT (needed by the headless worker)');
+    return;
+  }
+  const probe = spawnSync(
+    python,
+    ['-c', "import ctypes; ctypes.CDLL('libluajit-5.1.so.2'); print('ok')"],
+    { encoding: 'utf8' }
+  );
+  if (probe.status !== 0 || !String(probe.stdout).includes('ok')) {
+    log('  ! system LuaJIT is missing — install it or PoB calculation will fail:');
+    log('      Debian/Ubuntu: sudo apt install libluajit-5.1-2');
+    log('      Fedora:        sudo dnf install luajit');
+    log('      macOS:         brew install luajit');
+  } else {
+    log('  LuaJIT: ok');
+  }
+}
+
+/** PoeCharm zh-rCN CSVs: CN->EN tables PoE1 export needs so PoB can parse the XML. */
+async function installTranslate() {
+  log('\n== PoE1 CN->EN translate tables (PoeCharm zh-rCN) ==');
+  if (exists(path.join(TRANSLATE_DIR, 'Items_Weapons.txt.csv')) && !FORCE) {
+    log(`  already present: ${TRANSLATE_DIR}`);
+    return TRANSLATE_DIR;
+  }
+  if (DRY_RUN) {
+    log('  would download 70 CSV files from Chuanhsing/PoeCharm/Data/Translate/zh-rCN');
+    return null;
+  }
+  const listing = await fetchJson(
+    `https://api.github.com/repos/${TRANSLATE_REPO}/contents/Data/Translate/zh-rCN`
+  );
+  const files = (Array.isArray(listing) ? listing : []).filter((f) => f.type === 'file' && f.download_url);
+  if (files.length === 0) throw new Error('zh-rCN listing is empty');
+  fs.mkdirSync(TRANSLATE_DIR, { recursive: true });
+  let done = 0;
+  for (const file of files) {
+    const dest = path.join(TRANSLATE_DIR, file.name);
+    if (exists(dest) && fs.statSync(dest).size === file.size) {
+      done += 1;
+      continue;
+    }
+    const res = await fetch(file.download_url, { headers: { 'user-agent': 'poe-copilot-install-pob' } });
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${file.name}`);
+    fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+    done += 1;
+    if (done % 20 === 0) log(`  ${done}/${files.length} files`);
+  }
+  log(`  ${files.length} CSV files -> ${TRANSLATE_DIR}`);
+  return TRANSLATE_DIR;
+}
+
+function check() {
+  const config = readConfig();
+  for (const game of Object.keys(GAMES)) {
+    const spec = GAMES[game];
+    const target = path.join(HOME, 'pob', game);
+    const configured = config[spec.configKey];
+    const installed = isHeadlessPob(target);
+    const configuredOk = typeof configured === 'string' && isHeadlessPob(configured);
+    log(`\n${spec.label}: ${installed ? target : configuredOk ? configured : '(not installed)'}`);
+    if (!installed && !configuredOk && configured) log(`  config ${spec.configKey}=${configured} is not a headless PoB root`);
+  }
+  log(`\ntranslate: ${exists(path.join(TRANSLATE_DIR, 'Items_Weapons.txt.csv')) ? TRANSLATE_DIR : '(missing)'}`);
+  log(`config: ${CONFIG_FILE}`);
+}
+
+async function main() {
+  if (CHECK_ONLY) {
+    check();
+    return;
+  }
+  if (!['all', 'poe1', 'poe2'].includes(GAME)) {
+    throw new Error(`--game must be poe1|poe2|all (got ${GAME})`);
+  }
+  if (FROM && GAME === 'all') {
+    throw new Error('--from requires an explicit --game poe1|poe2');
+  }
+  const games = GAME === 'all' ? ['poe1', 'poe2'] : [GAME];
+  log(`PoE Copilot PoB installer`);
+  log(`  home: ${HOME}`);
+  log(`  platform: ${process.platform}${IS_WINDOWS ? '' : ' (portable zips need Windows; use --from)'}`);
+  if (DRY_RUN) log('  mode: dry-run');
+
+  const config = readConfig();
+  const next = { version: 1, ...config };
+  for (const game of games) {
+    const root = await installGame(game);
+    if (!root) continue;
+    if (!NO_CONFIG) next[GAMES[game].configKey] = root;
+    if (game === 'poe1') {
+      const tree = newestTreeDir(root, GAMES[game].treePrefix);
+      if (tree && !NO_CONFIG && (!config.treeDataDir || FORCE)) {
+        next.treeDataDir = tree;
+        log(`  treeDataDir -> ${tree}`);
+      }
+      if (WITH_TRANSLATE) {
+        const translate = await installTranslate();
+        if (translate && !NO_CONFIG && (!config.translateZhDir || FORCE)) {
+          next.translateZhDir = translate;
+          log(`  translateZhDir -> ${translate}`);
+        }
+      }
+    }
+    if (game === 'poe2') {
+      const tree = newestTreeDir(root, GAMES[game].treePrefix);
+      if (tree) {
+        const poe2 = { ...(config.poe2 && typeof config.poe2 === 'object' ? config.poe2 : {}) };
+        if (!poe2.treeDataDir || FORCE) {
+          poe2.treeDataDir = tree;
+          if (!NO_CONFIG) next.poe2 = poe2;
+          log(`  poe2.treeDataDir -> ${tree}`);
+        }
+      }
+    }
+  }
+  if (!NO_CONFIG && !DRY_RUN) {
+    writeConfig(next);
+    log(`\nconfig updated: ${CONFIG_FILE}`);
+  }
+  log(`
+下一步：
+  1. 重启 DSH 插件 / standalone（让 pob-calc-mcp 读到新配置）
+  2. node scripts/doctor.mjs  —— PoB 一项应显示 ✓
+  3. 面板 → 校准 → 需要有 PoB XML（抓一份新快照后自动导出）
+`);
+}
+
+main().catch((error) => {
+  console.error(`\nx ${error && error.message ? error.message : String(error)}`);
+  process.exit(1);
+});

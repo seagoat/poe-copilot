@@ -38,6 +38,7 @@ interface TimelineSnapshot {
     gems?: number | null;
     divine?: number | null;
     chaos?: number | null;
+    exalted?: number | null;
     gearSlots?: string[];
   } | null;
 }
@@ -354,7 +355,7 @@ export function HistoryPanel({
           {showTable ? '收起明细' : '快照明细'}
         </button>
         <span style={muted}>
-          {game === 'poe2' ? 'PoE2 WeGame 历史（不含仓库通货）' : `PoB 缓存样本 ${cachedCount} 个`}
+          {game === 'poe2' ? 'PoE2 WeGame 历史（赛季累计 D / 崇高，无仓库接口）' : `PoB 缓存样本 ${cachedCount} 个`}
         </span>
       </div>
       {error && <div className="banner info" style={{ color: '#f08a8a' }}>{error}</div>}
@@ -365,7 +366,7 @@ export function HistoryPanel({
             <thead>
               <tr>
                 {(game === 'poe2'
-                  ? ['时间', 'Lv', '天赋', '技能', 'DPS', 'EHP', '与上一快照']
+                  ? ['时间', 'Lv', '天赋', '技能', 'D', '崇高', 'DPS', 'EHP', '与上一快照']
                   : ['时间', 'Lv', '天赋', '宝石', 'D', 'C', 'DPS', 'EHP', '与上一快照']
                 ).map((label) => (
                   <th key={label} style={thStyle}>
@@ -381,8 +382,9 @@ export function HistoryPanel({
                 if (delta.gearSlots?.length) bits.push(`装备 ${delta.gearSlots.join('/')}`);
                 if (delta.nodes) bits.push(`天赋 ${delta.nodes > 0 ? '+' : ''}${delta.nodes}`);
                 if (delta.gems) bits.push(`${game === 'poe2' ? '技能' : '宝石'} ${delta.gems > 0 ? '+' : ''}${delta.gems}`);
-                if (game === 'poe1' && delta.divine) bits.push(`D ${delta.divine > 0 ? '+' : ''}${delta.divine}`);
+                if (delta.divine) bits.push(`D ${delta.divine > 0 ? '+' : ''}${delta.divine}`);
                 if (game === 'poe1' && delta.chaos) bits.push(`C ${delta.chaos > 0 ? '+' : ''}${delta.chaos}`);
+                if (game === 'poe2' && delta.exalted) bits.push(`崇高 ${delta.exalted > 0 ? '+' : ''}${delta.exalted}`);
                 return (
                   <tr key={row.snapshotId}>
                     <td style={tdStyle}>{shortTime(row.time)}</td>

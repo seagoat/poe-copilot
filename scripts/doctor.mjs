@@ -140,20 +140,37 @@ function checkPipeline(cfg) {
   }
 }
 
+/** A PoB dir only counts when the headless entry point + Lua runtime are really there. */
+function isHeadlessPob(dir) {
+  if (!dir || !exists(dir)) return false;
+  const wrapper = path.join(dir, 'src', 'HeadlessWrapper.lua');
+  const runtime =
+    process.platform === 'win32' ? path.join(dir, 'runtime', 'lua51.dll') : path.join(dir, 'runtime');
+  return exists(wrapper) && exists(runtime);
+}
+
 function checkPob(cfg) {
+  const home = path.join(os.homedir(), '.poe-copilot');
   const candidates = [
     cfg.pobDir,
+    path.join(home, 'pob', 'poe1'),
     path.join(os.homedir(), 'PoeCharm/PathOfBuildingCommunity-Portable'),
     'D:/PoeCharm/PathOfBuildingCommunity-Portable',
     path.join(cfg.reposDir ?? '', 'PathOfBuildingCommunity/PathOfBuilding')
   ].filter(Boolean);
-  const found = candidates.find((p) => exists(p));
+  const found = candidates.find((p) => isHeadlessPob(p));
   if (found) ok('Path of Building（可选）', found);
-  else warn('Path of Building（可选）', '未找到 PoB：实算/天赋扫描不可用。装 PoeCharm 便携版，或在 config.json 里设 pobDir');
-  if (cfg.pob2Dir) {
-    if (exists(cfg.pob2Dir)) ok('PoB2（可选）', cfg.pob2Dir);
-    else warn('PoB2（可选）', `pob2Dir 不存在：${cfg.pob2Dir}`);
-  }
+  else
+    warn(
+      'Path of Building（可选）',
+      '未找到可用的 headless PoB：实算/天赋扫描不可用。运行 node scripts/install-pob.mjs 自动下载'
+    );
+  const pob2Candidates = [cfg.pob2Dir, path.join(home, 'pob', 'poe2')].filter(Boolean);
+  const found2 = pob2Candidates.find((p) => isHeadlessPob(p));
+  if (found2) ok('PoB2（可选）', found2);
+  else if (cfg.pob2Dir) warn('PoB2（可选）', 'pob2Dir 不是可用的 headless PoB：' + cfg.pob2Dir);
+  const translate = path.join(home, 'translate', 'zh-rCN');
+  if (exists(translate)) ok('PoE1 中文翻译表（可选）', translate);
 }
 
 function checkUi(cfg) {
