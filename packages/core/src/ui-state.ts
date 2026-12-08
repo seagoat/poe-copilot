@@ -87,9 +87,15 @@ export class UiStateStore {
         const clean = sanitize(value);
         if (clean !== undefined) next[key] = clean;
       }
+      // Two patches can land inside the same millisecond (fast disks, tmpfs), and
+      // `updatedAt` is how the other harness decides the state actually changed —
+      // so keep it strictly increasing instead of letting it repeat.
+      const now = Date.now();
+      const previous = Date.parse(current.updatedAt);
+      const stamp = Number.isFinite(previous) && now <= previous ? previous + 1 : now;
       const result: UiStateFile = {
         version: 1,
-        updatedAt: new Date().toISOString(),
+        updatedAt: new Date(stamp).toISOString(),
         source,
         ui: next
       };

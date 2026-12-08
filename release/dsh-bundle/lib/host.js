@@ -29662,9 +29662,12 @@ var UiStateStore = class {
         if (clean !== void 0)
           next[key] = clean;
       }
+      const now = Date.now();
+      const previous = Date.parse(current.updatedAt);
+      const stamp = Number.isFinite(previous) && now <= previous ? previous + 1 : now;
       const result = {
         version: 1,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        updatedAt: new Date(stamp).toISOString(),
         source,
         ui: next
       };
