@@ -392,13 +392,16 @@ function probeLinuxLuaJit(root) {
     log('  ! python not found, cannot verify LuaJIT (needed by the headless worker)');
     return;
   }
+  const localSo = ['libluajit-5.1.so', 'libluajit-5.1.so.2'].map((n) => path.join(root, 'runtime', n)).find((p) => exists(p));
+  // The worker loads <pob>/runtime first, so a vendored .so is all that matters.
+  const libPath = localSo || 'libluajit-5.1.so.2';
   const probe = spawnSync(
     python,
-    ['-c', "import ctypes; ctypes.CDLL('libluajit-5.1.so.2'); print('ok')"],
+    ['-c', 'import ctypes,sys; ctypes.CDLL(sys.argv[1]); print("ok")', libPath],
     { encoding: 'utf8' }
   );
   if (probe.status !== 0 || !String(probe.stdout).includes('ok')) {
-    log('  ! system LuaJIT is missing — install it or PoB calculation will fail:');
+    log('  ! LuaJIT not usable — PoB calculation will fail:');
     log('      Debian/Ubuntu: sudo apt install libluajit-5.1-2');
     log('      Fedora:        sudo dnf install luajit');
     log('      macOS:         brew install luajit');
