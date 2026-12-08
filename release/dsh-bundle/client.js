@@ -12,12 +12,12 @@
  * `agent.inbox.followup()` (a real turn) or `.inject()` (context only).
  */
 window.__ModuleLoader__.load({
-  id: '@local/poe-copilot-dsh',
+  id: 'poe-copilot-dsh',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
 
-    const TAB_ID = '@local/poe-copilot-dsh/panel';
+    const TAB_ID = 'poe-copilot-dsh/panel';
     const TAB_KIND = 'poe-copilot';
 
     /** Frame element of the mounted panel, used to find its Session owner. */

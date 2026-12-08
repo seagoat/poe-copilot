@@ -128,8 +128,29 @@ fs.copyFileSync(path.join(REPO_ROOT, 'scripts/bootstrap-repos.mjs'), path.join(O
 fs.copyFileSync(path.join(REPO_ROOT, 'scripts/install-pwsh.mjs'), path.join(OUT, 'install-pwsh.mjs'));
 
 // 3. Patch with the release package name (it is what DSH will mount).
-const patch = fs.readFileSync(path.join(SRC, 'cordis.patch.yml'), 'utf8').replaceAll('@local/poe-copilot-dsh', 'poe-copilot-dsh');
+//
+// The client half has to be renamed too: the browser module loader keys its
+// factory table by the boot-graph entry id, which is the mounted package name.
+// `__ModuleLoader__.load({ id: '@local/…' })` therefore registers a factory no
+// row can claim, the entry fails with "loaded without registering", and the
+// right-sidebar tab silently never mounts (no error in the panel — the page
+// just has no Copilot tab). Keep the dev id in SRC; rename only the release.
+const RENAME = ['@local/poe-copilot-dsh', 'poe-copilot-dsh'];
+const rename = (text) => text.replaceAll(RENAME[0], RENAME[1]);
+const patch = rename(fs.readFileSync(path.join(SRC, 'cordis.patch.yml'), 'utf8'));
 fs.writeFileSync(path.join(OUT, 'cordis.patch.yml'), patch, 'utf8');
+
+const clientOut = path.join(OUT, 'client.js');
+const client = rename(fs.readFileSync(clientOut, 'utf8'));
+if (client.includes(RENAME[0])) {
+  throw new Error(`release: ${RENAME[0]} still present in client.js after the rename`);
+}
+// The id the factory registers under must be the package name, or the module
+// never binds to its graph row.
+if (!client.includes(`id: '${RENAME[1]}'`)) {
+  throw new Error(`release: client.js does not register id: '${RENAME[1]}' — the sidebar tab will not mount`);
+}
+fs.writeFileSync(clientOut, client, 'utf8');
 
 // Size for the log line (du is not available on every Windows shell).
 const walkSize = (dir) => {
