@@ -151,6 +151,8 @@ export function AppView() {
   /** Which game the panel was last on; restored from shared ui-state so opening
    * the panel resumes PoE2 instead of always booting PoE1. */
   const bootGameRef = useRef<GameId>('poe1');
+  /** true once the shared ui-state has been read; the boot load waits for it. */
+  const [uiRestored, setUiRestored] = useState(false);
   const [exportShareBusy, setExportShareBusy] = useState(false);
 
   const canMessage = Boolean(caps?.message);
@@ -280,6 +282,7 @@ export function AppView() {
           // UI state is a convenience; never block the panel on it.
         }
         uiSaveReady.current = true;
+        setUiRestored(true);
       } catch (err) {
         setErrorMsg(
           `无法连接 ${transport.kind === 'dsh' ? 'DSH' : 'Antigravity'} 宿主：${err instanceof Error ? err.message : String(err)}`
@@ -302,7 +305,7 @@ export function AppView() {
 
   // Fallback load if connected on a surface without initial ontoolresult
   useEffect(() => {
-    if (!connected || state || !canCallServer) return;
+    if (!connected || !uiRestored || state || !canCallServer) return;
     const timer = setTimeout(() => {
       if (state) return;
       const bootGame = bootGameRef.current;
@@ -317,7 +320,7 @@ export function AppView() {
       })();
     }, 600);
     return () => clearTimeout(timer);
-  }, [connected, state, canCallServer, loadState]);
+  }, [connected, uiRestored, state, canCallServer, loadState]);
 
   const handleSelectCharacter = useCallback(
     async (snapshotId: string) => {
