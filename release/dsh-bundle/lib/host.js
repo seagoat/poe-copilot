@@ -31257,6 +31257,18 @@ var UpstreamMcpHub = class {
       return [];
     }
   }
+  /**
+   * PoE2: register a new role from a WeGame companion share link (or bare share
+   * code) and optionally fetch its first snapshot. character-mcp persists it in
+   * <poe2.root>/data/share_codes/roles.json, so characters_list picks it up.
+   */
+  async addPoe2Character(params) {
+    return this.callRaw(this.character, "poe2_add_character", { ...params }, 18e4);
+  }
+  /** PoE2: remove a runtime-registered role (config-defined roles are untouched). */
+  async removePoe2Character(characterName) {
+    return this.callRaw(this.character, "poe2_remove_character", { characterName }, 3e4);
+  }
   async getCharacterSnapshot(game, snapshot) {
     const charArgs = { game, includeItems: true };
     if (snapshot)
@@ -34827,6 +34839,46 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
       dashboard: job.dashboard ?? null,
       error: job.error ?? null
     });
+  });
+  registrar.registerTool("app_add_poe2_character", {
+    title: "App add a PoE2 character from a WeGame share link",
+    description: "App-only: register another PoE2 character channel from a WeGame companion share link (or bare share_code) and fetch its first snapshot. character-mcp persists it under <poe2.root>/data/share_codes/roles.json so characters_list game=poe2 lists it; the share code is never echoed in full.",
+    inputSchema: {
+      characterName: external_exports.string().min(1).describe("Character name shown in PoE2 (channel name)"),
+      shareLink: external_exports.string().min(16).describe("Full WeGame share link (contains share_code=...) or the bare share_code"),
+      fetch: external_exports.boolean().optional().describe("Fetch the first snapshot immediately (default true)"),
+      accountName: external_exports.string().optional().describe("Optional account label for display"),
+      league: external_exports.string().optional().describe("Optional league label")
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const data = await runtime.upstream.addPoe2Character({
+        characterName: String(args.characterName),
+        shareLink: String(args.shareLink),
+        fetch: args.fetch !== false,
+        accountName: typeof args.accountName === "string" ? args.accountName : void 0,
+        league: typeof args.league === "string" ? args.league : void 0
+      });
+      return okResult(data.fetched ? "fetched" : "registered", data);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_remove_poe2_character", {
+    title: "App remove a runtime-added PoE2 character",
+    description: "App-only: remove a character from the PoE2 runtime role registry (data/share_codes/roles.json). Roles defined in config.poe2.shareCodes or the primary share code are untouched; snapshots stay on disk.",
+    inputSchema: {
+      characterName: external_exports.string().min(1).describe("Character channel name to remove")
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const data = await runtime.upstream.removePoe2Character(String(args.characterName));
+      return okResult("ok", data);
+    } catch (error2) {
+      return errResult(error2);
+    }
   });
   registrar.registerTool("app_load_stash_layout", {
     title: "App load 1:1 stash/bag/equipment layout",
