@@ -1,21 +1,57 @@
-![PoE Copilot panel in the DSH right sidebar](preview.svg)
+![PoE Copilot 面板（DSH 右侧栏）](screenshots/hero.jpg)
 
-# PoE Build Copilot
+# PoE 构筑 Copilot
 
-The same build copilot that runs as an Antigravity side-pane MCP App, mounted as a
-native **DSH right-sidebar tab**. One shared runtime, two harnesses.
+PoE1 + PoE2 的构筑副驾，装在 **DSH 右侧栏**里：抓取本地快照、跑真实 PoB 计算、诊断缺口、维护待办、看仓库布局、查价与历史曲线。同一个 runtime 同时供三个宿主使用——DSH 右侧栏、Antigravity 侧边栏 MCP App、独立网页版，所以面板、DSH agent、Antigravity agent 对同一个工具的理解永远一致。
 
-## What the tab does
+## 六个工作区
 
-- **Diagnostics** — hard-rule gaps (resistances, survival, gem quality, gear slots) for
-  the active PoE1 / PoE2 character against a `build-goal.yaml`.
-- **TODOs** — snapshot-bound checklist; items linked to a gap auto-reverify after each
-  fresh snapshot.
-- **Layout** — 1:1 stash grid with real item sizes and in-game row/column labels.
-- **Gear / appraisal** — rare-item valuation against the CN price database.
-- **Trade** — rate-limited market search.
-- **PoB workbench** — real `ΔDPS` / `ΔEHP` / `ΔMaxHit` through `pob-calc-mcp`, plus
-  spectre / Animate Guardian supplement editing.
+### 角色总览
+
+当前角色 / 等级 / 升华 / 所属赛季 / 生效的 `build-goal.yaml` 一眼可见；四抗（PoB 实算来源标注）、生命、护甲、闪避、EHP、物理最大承伤、精魂；PoE2 额外接 WeGame 官方面板数值（生命/法力/闪避/四抗/精魂/稀有度/移速/属性/技能面板 DPS），并显示「参照检查」：参照 BD 的赛季、主技能是否与当前实际一致。顶部还能切换 PoE1/PoE2、抓新快照、导出分享页。
+
+### 参考系（校准）
+![参考系与参考 BD](screenshots/benchmark.jpg)
+
+先对参照，再谈配装。poe.ninja 实时大盘（整个联盟 / 同升华 / 同主技能分布、趋势），pobb.in / 本地 XML / 代码 导入参考 BD，挑一个 pin 成「主路线」；新版本会检查**同赛季、同升华、同主技能**，不匹配会直接标红提示，避免拿榴弹 BD 给烈焰爆破角色开药方。
+
+### 诊断缺口
+![诊断缺口与 PoB 实算](screenshots/diagnostics.jpg)
+
+硬规则缺口（抗性、生存、宝石等级/品质、装备槽）之外，重点是 **PoB 实时计算**：换装模拟（原地加减词缀看 ΔDPS/ΔEHP/ΔMaxHit）、天赋树扫描（1~4 点内可达的强力 Notable / Keystone、可安全移除的低价值点），结果带 Δ 值，直接回答「这件装备值不值得换」。
+
+### 待办
+![待办清单](screenshots/todos.jpg)
+
+待办绑定快照：缺口自动生成、每个新快照自动复核是否已解决；也可以手动加（含成本/预期收益/验证方式），按 P0/P1/P2 排序，历史缺口留在「结构化待办」里可追溯。
+
+### 装备与布局
+![1:1 仓库与装备布局](screenshots/layout.jpg)
+
+1:1 真实格子还原（PoE1 仓库 12×12、特殊页签用自己的坐标；装备 + 背包也在同一块画布上），按位置/稀有度筛选、点格子看完整词缀、直接进价或加进市集搜索；切换页签可对照游戏内实际方位。
+
+### 历史曲线
+![身家与 PoB 指标曲线](screenshots/history.jpg)
+
+跨快照追踪身家（神圣石/混沌石/崇高石）、天赋点数、装备数，以及 PoB 实算的 DPS、总 EHP、物理最大承伤、生命+护盾、三抗/混沌抗；PoE2 额外显示赛季神圣石 / 崇高石，旧快照没有记录时用实时值补一个最新点并标注来源。
+
+## 数据从哪来
+
+| 数据 | 来源 |
+| --- | --- |
+| 角色 / 装备 / 仓库快照 | `poe-character-mcp`（PoE1 走官方 API + 本地仓，PoE2 走 WeGame 分享链接） |
+| PoB 实算（DPS/EHP/抗性/换装模拟/天赋扫描） | `pob-calc-mcp`（本地 PoB / PoB2） |
+| 市集搜索、价格 | `poe-trade-mcp`（国服 trade，限速串行队列） |
+| 物品估价 | `poe-appraisal-mcp`（同基底分层池 + 词缀价格敏感度） |
+
+面板只读、不碰游戏客户端；点「刷新」重新抓一份快照，所有缺口/曲线随之更新。
+
+## 推荐工作流
+
+1. **参考系**：先确认参照 BD（同赛季 / 同升华 / 同主技能），没有就找一份并 pin 住。
+2. **角色总览**：看四抗是否满、EHP/物承是否达标、精魂够不够。
+3. **诊断缺口**：用 PoB 换装模拟和天赋扫描量化「差多少」。
+4. **待办**：只做 Δ收益/成本比最高的几条，做完勾掉，下次快照自动复核。
 
 ## How it is wired
 
@@ -28,56 +64,8 @@ native **DSH right-sidebar tab**. One shared runtime, two harnesses.
 | Agent side (DSH) | `poe_diagnose_build`, `poe_manage_todo`, `poe_pob_diff_item`, `poe_benchmark_*`, `poe_wealth`, … registered through `ctx.tools` |
 | Agent side (Antigravity) | the MCP server (`packages/server`) uses the same runtime |
 
-Because the tool table is shared, the panel, the DSH agent and the Antigravity agent never
-disagree about what a tool means — a fix in `defineCopilotTools` lands in all three.
+Because the tool table is shared, the panel, the DSH agent and the Antigravity agent never disagree about what a tool means — a fix in `defineCopilotTools` lands in all three.
 
 ## Native agent tools
 
-Eleven tools are registered directly with the DSH tool registry (JSON Schema converted from
-the very same zod shapes the MCP transport uses), plus one `poe_copilot` meta-tool that runs
-any other table tool by name — so the long tail costs one schema instead of forty.
-`app_*` tools stay panel-internal.
-
-Tools that need a long-running upstream call (`refresh_snapshot`, `pob_*`) still work through
-the meta-tool; nothing blocks the agent's turn on a socket.
-
-## Cross-harness handoff
-
-`config.dataDir` points at **the directory the running Antigravity plugin uses**
-(`~/.gemini/antigravity/plugin_data/poe-copilot`), so TODOs, item annotations, PoB
-supplements, tree scans, custom goals and pinned benchmarks are one journal across both
-harnesses: pin a decision in one, pick it up in the other. The repository's `.data`
-directory only ever holds selftest/smoke leftovers.
-
-Writes are atomic (`tmp` + rename) behind a `.lock` file, so two harnesses writing at
-the same moment no longer lose an update.
-
-The panel polls `GET /poe/api/stamp` (15 s) and reloads the dashboard whenever another
-harness touched the shared files — the agent's own `poe_manage_todo` writes show up
-without a manual refresh.
-
-The active panel is shared too (`ui-state.json`): switch to 交易 in Antigravity, open the
-DSH tab, and it resumes there. Merge-on-write, read-on-mount, debounced — never a live
-mirror, so the two harnesses cannot fight over focus.
-
-## Panel → conversation
-
-Two directions, both host-side:
-
-| Panel action | Route | Host call |
-| --- | --- | --- |
-| 挂入上下文 (context only, does not wake the agent) | `POST /poe/api/inject` `{mode:'context'}` | `agent.inject(message)` |
-| 发到对话 (queues an ordinary follow-up turn) | `POST /poe/api/inject` `{mode:'prompt'}` | `agent.followup(message)` |
-
-The panel lives in an iframe and cannot see its Session, so the tab's client half
-reads `data-sidebar-right-session` from its sidebar ancestors and passes that id
-along; the Host resolves the agent through `ctx.get('agents').get(id)`, trying both
-`<uuid>` and `session-<uuid>` spellings.
-
-## Upstream MCP children
-
-The runtime lazily spawns `poe-character-mcp`, `poe-trade-mcp`, `poe-appraisal-mcp`,
-`pob-calc-mcp` and `poe-ninja-mcp` on first use. Caches, snapshots and the
-cross-process rate-limit ledger live in the upstream repositories, so a second
-instance (this bundle and the DSH MCP mounts) shares one cache and one request
-budget instead of duplicating them.
+Eleven tools are registered directly with the DSH tool registry (JSON Schema converted from the very same zod shapes the MCP transport uses), plus one `poe_copilot` meta-tool that runs any other table tool by name — so the long tail costs one schema instead of forty. `app_*` tools stay panel-internal.
