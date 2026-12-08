@@ -345,6 +345,17 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
   }
   const cfg = resolveConfig(config);
 
+  // One cookie, one file. The login page (/poe/session) writes
+  // <pipelineRoot>/session.txt and the pipeline reads exactly that; poe-trade-mcp
+  // has its own candidate list whose defaults are Windows dev paths
+  // (poe-trade-mcp/src/config.mjs DEFAULT_SESSION_FILES), so on any other install it
+  // finds no POESESSID and the panel reports "market tools have no credentials" while
+  // the session badge next to it is green. Point it at the same file. MCP children
+  // inherit this process's env and spawn after this line.
+  if (!process.env.POE_TRADE_SESSION_FILE) {
+    process.env.POE_TRADE_SESSION_FILE = path.join(cfg.pipelineRoot, 'session.txt');
+  }
+
   // The pipeline's own config.json (account + character) is local state and ships
   // only as config.example.json. Bundle-first installs never ran setup.mjs, so
   // `validate` would die with "Config file not found" before it ever reached the

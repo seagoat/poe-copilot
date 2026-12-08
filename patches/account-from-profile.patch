@@ -1,0 +1,88 @@
+# Resolve the account name from /api/profile instead of trusting config.json
+# Base: poe1cn-pipeline pin 0b1a9a4fdd4c (the copy the plugin bootstraps)
+# Apply: git apply --wildcards -p1 < this-file  (or copy the diff hunks by hand)
+
+--- a/PoE1CN.ps1
++++ b/PoE1CN.ps1
+@@ -67,7 +67,11 @@
+     if (-not [IO.File]::Exists($Path)) { throw ("Config file not found: " + $Path) }
+     $cfg = Read-Poe1CnJson -Path $Path
+     if ($cfg -eq $null) { throw ("Config file is not valid JSON: " + $Path) }
+-    foreach ($req in @("baseUrl", "accountName", "sessionFile")) {
++    # accountName is deliberately NOT required: it is not an input, it is a fact the
++    # API hands back for the cookie in session.txt (/api/profile). An entry here only
++    # overrides that resolution for the multi-account case. Requiring it forced every
++    # install to seed a placeholder the first get-characters then rejected with 403.
++    foreach ($req in @("baseUrl", "sessionFile")) {
+         if (-not (Test-Poe1CnProp -Object $cfg -Name $req) -or [string]::IsNullOrEmpty([string](Get-Poe1CnProp -Object $cfg -Path $req))) {
+             throw ("Config missing required key: " + $req)
+         }
+@@ -549,6 +553,36 @@
+     }
+ }
+ 
++function Resolve-CnAccountFromProfile {
++    <#
++    .SYNOPSIS
++        The account name is not a user input: the session already belongs to an
++        account, and /api/profile returns it authoritatively. config.accountName is
++        only an override for the multi-account case.
++    #>
++    param($Config, [AllowEmptyString()][string]$Session)
++    try {
++        $cookie = Get-Poe1CnCookieHeader -SessionText $Session
++        if ([string]::IsNullOrEmpty($cookie)) { return $Config }
++        $base = [string](Get-Poe1CnProp -Object $Config -Path "baseUrl")
++        if ([string]::IsNullOrWhiteSpace($base)) { $base = "https://poe.game.qq.com" }
++        $raw = (& curl.exe -s --max-time 20 -H "Cookie: $cookie" -H "Accept: application/json" (($base.TrimEnd("/")) + "/api/profile")) -join ""
++        if ([string]::IsNullOrWhiteSpace($raw)) { return $Config }
++        $profile = $raw | ConvertFrom-Json
++        $name = [string](Get-Poe1CnProp -Object $profile -Path "name")
++        if ([string]::IsNullOrWhiteSpace($name)) { return $Config }
++        $configured = [string](Get-Poe1CnProp -Object $Config -Path "accountName")
++        if ($configured -ne $name) {
++            Write-CnInfo ("account: " + $name + " (from /api/profile; config had " + $configured + ")")
++            $Config | Add-Member -NotePropertyName accountName -NotePropertyValue $name -Force
++        }
++        return $Config
++    } catch {
++        Write-CnInfo ("account: profile lookup failed, keeping config value (" + $_.Exception.Message + ")")
++        return $Config
++    }
++}
++
+ try {
+     switch ($Verb.ToLowerInvariant()) {
+         "help" {
+@@ -558,6 +592,7 @@
+         "validate" {
+             $cfg = Get-CnConfig -Path $ConfigPath
+             $session = Get-CnSession -Config $cfg
++            $cfg = Resolve-CnAccountFromProfile -Config $cfg -Session $session
+             if (Get-Command Get-Poe1CnSessionInfo -ErrorAction SilentlyContinue) {
+                 Write-CnSessionStatus
+             }
+@@ -578,6 +613,7 @@
+         "fetch" {
+             $cfg = Get-CnConfig -Path $ConfigPath
+             $session = Get-CnSession -Config $cfg
++            $cfg = Resolve-CnAccountFromProfile -Config $cfg -Session $session
+             Write-CnSessionStatus
+             $snapshotId = "latest"
+             if ($Snapshot -ne "latest") { $snapshotId = $Snapshot } else { $snapshotId = New-Poe1CnTimestamp }
+@@ -587,6 +623,7 @@
+         "update" {
+             $cfg = Get-CnConfig -Path $ConfigPath
+             $session = Get-CnSession -Config $cfg
++            $cfg = Resolve-CnAccountFromProfile -Config $cfg -Session $session
+             Write-CnSessionStatus
+             $snapshotId = New-Poe1CnTimestamp
+             $ok = Invoke-CnFetch -Config $cfg -SessionId $session -SnapshotId $snapshotId -NoStash:$NoStash -CharacterName $CharacterName
+@@ -600,6 +637,7 @@
+         "watch" {
+             $cfg = Get-CnConfig -Path $ConfigPath
+             $session = Get-CnSession -Config $cfg
++            $cfg = Resolve-CnAccountFromProfile -Config $cfg -Session $session
+             Write-CnSessionStatus
+             $n = 0
+             while ($true) {

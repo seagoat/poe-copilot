@@ -15,9 +15,9 @@ export interface SessionStatus {
   sessionFile: string | null;
   loginUrl: string;
   expired: boolean;
-  /** Character the pipeline config currently targets (config.json.characterName). */
+  /** Character the pipeline targets: newest snapshot identity, else config.json. */
   targetCharacter: string | null;
-  /** Account the pipeline config targets (config.json.accountName). */
+  /** Account the API accepted for this cookie: newest snapshot, else config.json. */
   accountName: string | null;
   league: string | null;
   lastFailure: { snapshotId?: string; at?: string | null; error?: string | null } | null;
@@ -60,6 +60,55 @@ function resolveSessionFile(pipelineRoot: string): string {
   return path.join(pipelineRoot, 'session.txt');
 }
 
+function normaliseName(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * The identity recorded by the newest snapshot: `normalized/summary.json`, with
+ * `raw/manifest.json` as the fallback. This is what the CN API actually accepted for
+ * the cookie in session.txt — the only authoritative source on disk, since the cookie
+ * itself carries no account, and config.json may still hold an installer placeholder.
+ */
+function latestSnapshotIdentity(pipelineRoot: string): { accountName: string | null; characterName: string | null } {
+  const empty = { accountName: null, characterName: null };
+  const dataDir = path.join(pipelineRoot, 'data');
+  const candidates: string[] = [];
+  try {
+    const latest = fs.readFileSync(path.join(dataDir, 'latest.txt'), 'utf8').trim();
+    if (latest) candidates.push(latest);
+  } catch {
+    // no latest.txt yet
+  }
+  try {
+    const index = JSON.parse(fs.readFileSync(path.join(dataDir, 'index.json'), 'utf8')) as {
+      snapshots?: Array<Record<string, unknown>>;
+    };
+    for (const entry of (index.snapshots ?? []).slice().reverse()) {
+      const id = typeof entry.snapshotId === 'string' ? entry.snapshotId : '';
+      if (id && !candidates.includes(id)) candidates.push(id);
+    }
+  } catch {
+    // no index yet
+  }
+  for (const id of candidates) {
+    for (const rel of [path.join('normalized', 'summary.json'), path.join('raw', 'manifest.json')]) {
+      try {
+        const raw = JSON.parse(fs.readFileSync(path.join(dataDir, 'snapshots', id, rel), 'utf8')) as Record<string, unknown>;
+        const character = (raw.character ?? {}) as Record<string, unknown>;
+        const identity = {
+          accountName: normaliseName(raw.accountName),
+          characterName: normaliseName(character.name) ?? normaliseName(raw.characterName)
+        };
+        if (identity.accountName || identity.characterName) return identity;
+      } catch {
+        // try the next candidate
+      }
+    }
+  }
+  return empty;
+}
+
 export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: string }): SessionStatus {
   const pipelineRoot = resolvePipelineRoot(cfg);
   const loginUrl = 'https://poe.game.qq.com/';
@@ -81,14 +130,13 @@ export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: strin
     };
   }
   const pipelineConfig = readPipelineConfig(pipelineRoot);
-  const targetCharacter =
-    typeof pipelineConfig.characterName === 'string' && pipelineConfig.characterName.trim()
-      ? pipelineConfig.characterName.trim()
-      : null;
-  const accountName =
-    typeof pipelineConfig.accountName === 'string' && pipelineConfig.accountName.trim()
-      ? pipelineConfig.accountName.trim()
-      : null;
+  const identity = latestSnapshotIdentity(pipelineRoot);
+  const targetCharacter = identity.characterName ?? normaliseName(pipelineConfig.characterName);
+  // The account name is answered by the API, not typed by a human: every snapshot
+  // records the accountName the server accepted. Prefer that over config.json, which
+  // may still hold the installer's "YourAccount#0000" placeholder (or a typo that
+  // already cost a 403) and would otherwise be shown in the panel as if it were true.
+  const accountName = identity.accountName ?? normaliseName(pipelineConfig.accountName);
   const league = typeof pipelineConfig.league === 'string' && pipelineConfig.league.trim() ? pipelineConfig.league.trim() : null;
   const file = resolveSessionFile(pipelineRoot);
   let text = '';
