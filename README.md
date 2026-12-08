@@ -1,21 +1,4 @@
 
-### Path of Building（实算必需，可选但强烈推荐）
-
-PoB 实算 / `ΔDPS` / 天赋扫描需要一份 **headless PoB**。不用手动装：
-
-```bash
-node scripts/install-pob.mjs           # 自动下载 PoB1(624MB 源码) + PoB2(365MB 源码) 并写配置
-node scripts/install-pob.mjs --game poe2
-node scripts/install-pob.mjs --check   # 只看当前装了没
-node scripts/install-pob.mjs --game poe1 --from D:/PoeCharm/PathOfBuildingCommunity-Portable  # 用已有安装
-```
-
-脚本会下载官方 release 的**源码包**（GUI 便携包没有 `src/HeadlessWrapper.lua`，不能用于实算），
-解压到 `~/.poe-copilot/pob/poe1|poe2`，并写入 home config 的 `pobDir` / `pob2Dir` /
-`treeDataDir` / `poe2.treeDataDir`；PoE1 还会顺带拉取 PoeCharm 的 zh-rCN 中文→英文表。
-
-- Windows：源码包自带 `runtime/lua51.dll`，装完即可用
-- Linux/macOS：源码同一套，但需要系统 LuaJIT：`sudo apt install libluajit-5.1-2`（脚本会检测并提示）
 
 # PoE Build Copilot（`poe-copilot`）
 
@@ -31,7 +14,8 @@ node scripts/install-pob.mjs --game poe1 --from D:/PoeCharm/PathOfBuildingCommun
 
 ## 快速安装
 
-前置：**Windows**（PoE1 管线是 PowerShell）、**Node ≥ 22**、**pnpm**、**git**。
+前置：**Node ≥ 22**、**pnpm**、**git**。PoE1 抓取在任何平台都能跑（用便携 PowerShell），
+**但 PoB 实算/天赋扫描只有 Windows 支持**（见下方平台支持表）。
 
 ```powershell
 git clone https://github.com/seagoat/poe-copilot.git
@@ -52,8 +36,27 @@ node scripts/doctor.mjs
 1. **登录态（必需）**：浏览器登录 <https://poe.game.qq.com>，F12 → Cookies 复制 `POESESSID`，
    粘贴到面板「更新登录态」页（只写本机 `session.txt`，不进对话、不上传）。之后可跑
    `node scripts/doctor.mjs` 检查。
-2. **PoB（可选，实算需要）**：装 PoeCharm 便携版，或在 `~/.poe-copilot/config.json` 里设置 `pobDir`
-   指向 `Path of Building` 安装目录。
+2. **PoB（可选，实算需要，仅 Windows）**：
+
+```bash
+node scripts/install-pob.mjs           # 自动下载 PoB1(624MB 源码) + PoB2(365MB 源码) 并写配置
+node scripts/install-pob.mjs --game poe2
+node scripts/install-pob.mjs --check   # 只看当前装了没
+node scripts/install-pob.mjs --game poe1 --from D:/PoeCharm/PathOfBuildingCommunity-Portable
+```
+
+脚本下载的是官方 release 的**源码包**（GUI 便携包没有 `src/HeadlessWrapper.lua`，不能用于实算），
+解压到 `~/.poe-copilot/pob/poe1|poe2`，并写入 home config 的 `pobDir` / `pob2Dir` /
+`treeDataDir` / `poe2.treeDataDir`；PoE1 还会拉取 PoeCharm 的 zh-rCN 中文→英文表。
+
+**平台支持**：
+
+| 平台 | PoB 实算 / 天赋扫描 | 抓取 / 市集 / 估价 / poe.ninja / 诊断 / 历史 |
+|---|---|---|
+| Windows | ✅ 完整支持（`install-pob.mjs` 一键装） | ✅ |
+| Linux / macOS | ❌ 不支持（官方只有 Windows 构建，缺 `lua-utf8` 等原生模块） | ✅ （PoE1 用便携 pwsh） |
+
+Linux / macOS 想用 PoB 实算只有两条路：wine/Lutris 跑 Windows 版，或把 PoB 计算留在 Windows 机器上。
 
 然后按宿主安装：
 
@@ -77,8 +80,12 @@ node scripts/doctor.mjs          # 应显示「PoE1 抓取/导入 — …/tools/
 ```
 
 DSH 插件会自动把垫片目录加进子进程 `PATH`、并把 `POE1CN_PS` 指向该 pwsh，无需手工配置；
-`POE_PWSH=/path/to/pwsh` 可以覆盖。**PoB 实算仍是 Windows 专属**（引擎加载 PoB 自带的
-`runtime/lua51.dll`），没有 PoB 也不影响诊断、市集、行情与历史。
+`POE_PWSH=/path/to/pwsh` 可以覆盖。
+
+**PoB 实算 / 天赋扫描不在这张平台上支持**：Path of Building 官方只发布 Windows 构建，Linux/macOS
+下即使自己拿源码 + LuaJIT 也只能让引擎启动，加载 build 时缺 `lua-utf8`/re2 等原生模块（已实测）。
+需要 PoB 数值时，请在 Windows 机器上装（`node scripts/install-pob.mjs`）并把结果对照使用；
+没有 PoB 不影响抓取、市集、行情、诊断与历史曲线。
 
 ## 架构概览
 

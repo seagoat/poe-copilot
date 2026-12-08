@@ -163,7 +163,9 @@ function checkPob(cfg) {
   else
     warn(
       'Path of Building（可选）',
-      '未找到可用的 headless PoB：实算/天赋扫描不可用。运行 node scripts/install-pob.mjs 自动下载'
+      process.platform === 'win32'
+        ? '未找到可用的 headless PoB：实算/天赋扫描不可用。运行 node scripts/install-pob.mjs 自动下载'
+        : 'PoB 实算/天赋扫描在 Linux/macOS 不支持（官方只有 Windows 构建）；抓取/市集/诊断/历史不受影响'
     );
   const pob2Candidates = [cfg.pob2Dir, path.join(home, 'pob', 'poe2')].filter(Boolean);
   const found2 = pob2Candidates.find((p) => isHeadlessPob(p));

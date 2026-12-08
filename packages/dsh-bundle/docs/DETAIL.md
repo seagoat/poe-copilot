@@ -40,13 +40,13 @@ PoE1 + PoE2 的构筑副驾，装在 **DSH 右侧栏**里：抓取本地快照�
 | 数据 | 来源 |
 | --- | --- |
 | 角色 / 装备 / 仓库快照 | `poe-character-mcp`（PoE1 走官方 API + 本地仓，PoE2 走 WeGame 分享链接） |
-| PoB 实算（DPS/EHP/抗性/换装模拟/天赋扫描） | `pob-calc-mcp`（本地 PoB / PoB2） |
+| PoB 实算（DPS/EHP/抗性/换装模拟/天赋扫描） | `pob-calc-mcp`（本地 PoB / PoB2，**仅 Windows**） |
 | 市集搜索、价格 | `poe-trade-mcp`（国服 trade，限速串行队列） |
 | 物品估价 | `poe-appraisal-mcp`（同基底分层池 + 词缀价格敏感度） |
 
 面板只读、不碰游戏客户端；点「刷新」重新抓一份快照，所有缺口/曲线随之更新。
 
-首次安装还需要 PoB 实算引擎：`node scripts/install-pob.mjs` 会自动下载官方 PoB1/PoB2 源码包并写好配置（Windows 自带 Lua 运行时；Linux 需 `libluajit-5.1`）。
+首次安装还需要 PoB 实算引擎：`node scripts/install-pob.mjs` 会自动下载官方 PoB1/PoB2 源码包并写好配置（**仅 Windows**：官方 PoB 只有 Windows 构建，Linux/macOS 缺 `lua-utf8` 等原生模块，实算/天赋扫描不可用；抓取、市集、估价、poe.ninja、诊断、历史在 Linux/macOS 正常）。
 
 ## 推荐工作流
 

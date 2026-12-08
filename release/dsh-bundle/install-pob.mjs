@@ -13,8 +13,11 @@
 //   1. downloads the release source archive from GitHub (git tag zip, cached in <home>/downloads)
 //   2. extracts it to <home>/pob/poe1 | poe2 and verifies the headless layout
 //      (src/HeadlessWrapper.lua + runtime/ with the Lua runtime)
-//      Windows: runtime/lua51.dll ships in the repo. Linux/macOS: the same sources run
-//      against system libluajit-5.1 (apt install libluajit-5.1-2), which this script probes.
+//      Windows: runtime/lua51.dll ships in the repo and this works.
+//      Linux/macOS: NOT SUPPORTED — upstream only ships Windows builds, and loading a
+//      build needs native modules (lua-utf8/re2/...) that the repo does not provide for
+//      Linux. Use wine/Lutris + the Windows build, a Windows machine, or --from with
+//      an existing working install. --force-source installs the sources but cannot
 //   3. points the shared home config at it: pobDir / pob2Dir, plus treeDataDir
 //      (PoE1) and poe2.treeDataDir so the tree scans resolve without manual edits
 //   4. PoE1 only: fetches the PoeCharm zh-rCN CSV tables (~6 MB) used to translate
