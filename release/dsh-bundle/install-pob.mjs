@@ -42,6 +42,7 @@ const FORCE = has('force');
 const CHECK_ONLY = has('check');
 const NO_CONFIG = has('no-config');
 const WITH_TRANSLATE = !has('no-translate');
+const WITH_LUAJIT = !has('no-luajit');
 const GAME = String(opt('game', 'all')).toLowerCase();
 const FROM = opt('from', null);
 const IS_WINDOWS = process.platform === 'win32';
@@ -223,10 +224,11 @@ function fmtSize(bytes) {
 function extractZip(zip, dest) {
   fs.rmSync(dest, { recursive: true, force: true });
   fs.mkdirSync(dest, { recursive: true });
+  // GNU tar (Linux) cannot read zips; bsdtar (Windows) can; python zipfile always can.
   const attempts = [
-    ['tar', ['-xf', zip, '-C', dest]],
+    ['python3', ['-c', 'import sys,zipfile;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])', zip, dest]],
     ['python', ['-c', 'import sys,zipfile;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])', zip, dest]],
-    ['python3', ['-c', 'import sys,zipfile;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])', zip, dest]]
+    ['tar', ['-xf', zip, '-C', dest]]
   ];
   for (const [cmd, argv] of attempts) {
     const probe = spawnSync(cmd, ['--version'], { encoding: 'utf8' });
@@ -317,8 +319,70 @@ async function installGame(game) {
     );
   }
   log(`  installed: ${root}`);
+  if (!IS_WINDOWS && WITH_LUAJIT) fetchLuaJitNoSudo(root);
   if (!IS_WINDOWS) probeLinuxLuaJit(root);
   return root;
+}
+
+/**
+ * PoB's headless host dlopen()s libluajit-5.1 on Linux/macOS. Instead of requiring
+ * sudo, pull the distro package with `apt-get download` (userland, no root) and drop
+ * the .so into <pob>/runtime where the worker looks first.
+ */
+function fetchLuaJitNoSudo(root) {
+  const runtime = path.join(root, 'runtime');
+  const dest = path.join(runtime, 'libluajit-5.1.so');
+  const names = ['libluajit-5.1.so.2', 'libluajit-5.1.so'];
+  if (names.some((name) => exists(path.join(runtime, name)))) return true;
+  const tmp = path.join(HOME, 'downloads', 'luajit-deb');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+  const has = (cmd) => !spawnSync(cmd, ['--version'], { encoding: 'utf8' }).error;
+  let deb = null;
+  if (has('apt-get')) {
+    const res = spawnSync('apt-get', ['download', 'libluajit-5.1-2'], { cwd: tmp, encoding: 'utf8' });
+    if (res.status === 0) {
+      deb = fs.readdirSync(tmp).find((f) => f.endsWith('.deb')) ?? null;
+    }
+  }
+  if (!deb) {
+    log('  ! 无法自动获取 LuaJIT（需要 apt-get，或手动安装）');
+    return false;
+  }
+  const extracted = path.join(tmp, 'x');
+  fs.mkdirSync(extracted, { recursive: true });
+  if (has('dpkg-deb')) spawnSync('dpkg-deb', ['-x', path.join(tmp, deb), extracted], { encoding: 'utf8' });
+  else spawnSync('ar', ['x', path.join(tmp, deb)], { cwd: tmp, encoding: 'utf8' });
+  let so = null;
+  const walk = (dir, depth = 0) => {
+    if (so || depth > 5) return;
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, depth + 1);
+      else if (/^libluajit-5\.1\.so(\.[0-9]+)*$/.test(entry.name)) so = full;
+    }
+  };
+  walk(tmp);
+  if (!so) {
+    log('  ! LuaJIT .so not found inside the downloaded package');
+    return false;
+  }
+  fs.copyFileSync(so, path.join(runtime, path.basename(so)));
+  fs.rmSync(dest, { force: true });
+  try {
+    fs.symlinkSync(path.basename(so), dest);
+  } catch {
+    fs.copyFileSync(so, dest);
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+  log(`  LuaJIT -> ${runtime}/${path.basename(so)}`);
+  return true;
 }
 
 /** PoB's headless host dlopen()s libluajit-5.1 on Linux/macOS; without it the engine cannot boot. */
