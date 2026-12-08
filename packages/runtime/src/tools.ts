@@ -1544,6 +1544,61 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
   );
 
   registrar.registerTool(
+    'app_add_poe2_character',
+    {
+      title: 'App add a PoE2 character from a WeGame share link',
+      description:
+        'App-only: register another PoE2 character channel from a WeGame companion share link (or bare share_code) and fetch ' +
+        'its first snapshot. character-mcp persists it under <poe2.root>/data/share_codes/roles.json so characters_list ' +
+        'game=poe2 lists it; the share code is never echoed in full.',
+      inputSchema: {
+        characterName: z.string().min(1).describe('Character name shown in PoE2 (channel name)'),
+        shareLink: z.string().min(16).describe('Full WeGame share link (contains share_code=...) or the bare share_code'),
+        fetch: z.boolean().optional().describe('Fetch the first snapshot immediately (default true)'),
+        accountName: z.string().optional().describe('Optional account label for display'),
+        league: z.string().optional().describe('Optional league label')
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const data = await runtime.upstream.addPoe2Character({
+          characterName: String(args.characterName),
+          shareLink: String(args.shareLink),
+          fetch: args.fetch !== false,
+          accountName: typeof args.accountName === 'string' ? args.accountName : undefined,
+          league: typeof args.league === 'string' ? args.league : undefined
+        });
+        return okResult(data.fetched ? 'fetched' : 'registered', data);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_remove_poe2_character',
+    {
+      title: 'App remove a runtime-added PoE2 character',
+      description:
+        'App-only: remove a character from the PoE2 runtime role registry (data/share_codes/roles.json). Roles defined in ' +
+        'config.poe2.shareCodes or the primary share code are untouched; snapshots stay on disk.',
+      inputSchema: {
+        characterName: z.string().min(1).describe('Character channel name to remove')
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const data = await runtime.upstream.removePoe2Character(String(args.characterName));
+        return okResult('ok', data);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
     'app_load_stash_layout',
     {
       title: 'App load 1:1 stash/bag/equipment layout',

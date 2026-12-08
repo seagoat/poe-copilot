@@ -32267,6 +32267,18 @@ var UpstreamMcpHub = class {
       return [];
     }
   }
+  /**
+   * PoE2: register a new role from a WeGame companion share link (or bare share
+   * code) and optionally fetch its first snapshot. character-mcp persists it in
+   * <poe2.root>/data/share_codes/roles.json, so characters_list picks it up.
+   */
+  async addPoe2Character(params) {
+    return this.callRaw(this.character, "poe2_add_character", { ...params }, 18e4);
+  }
+  /** PoE2: remove a runtime-registered role (config-defined roles are untouched). */
+  async removePoe2Character(characterName) {
+    return this.callRaw(this.character, "poe2_remove_character", { characterName }, 3e4);
+  }
   async getCharacterSnapshot(game, snapshot) {
     const charArgs = { game, includeItems: true };
     if (snapshot)
@@ -34818,6 +34830,9 @@ function defineCopilotTools(registrar, runtime2) {
   }, async (args) => {
     try {
       const game = args.game ?? "poe1";
+      if (game === "poe1" && process.platform !== "win32") {
+        throw new Error(`PoE1 \u6293\u53D6\u8981\u6C42 Windows PowerShell \u7BA1\u7EBF\uFF08\u5F53\u524D\u5E73\u53F0 ${process.platform}\uFF09\u3002\u5728 Windows \u673A\u5668\u4E0A\u6293\u53D6\u540E\u628A ~/.poe-copilot \u6574\u4E2A\u76EE\u5F55\u62F7\u8FC7\u6765\uFF0C\u6216\u6539\u7528\u5DF2\u77E5\u7684\u5FEB\u7167\u6587\u4EF6\uFF1B\u672C\u673A\u7684\u8BCA\u65AD/\u5F85\u529E/\u5E02\u96C6/poe.ninja/PoB \u5B9E\u7B97\u90FD\u8FD8\u80FD\u7528\u3002`);
+      }
       const capture = await runtime2.upstream.fetchNewSnapshot(game, Boolean(args.noStash));
       const state = await runtime2.buildDashboardState({
         game,
@@ -35833,6 +35848,46 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
       dashboard: job.dashboard ?? null,
       error: job.error ?? null
     });
+  });
+  registrar.registerTool("app_add_poe2_character", {
+    title: "App add a PoE2 character from a WeGame share link",
+    description: "App-only: register another PoE2 character channel from a WeGame companion share link (or bare share_code) and fetch its first snapshot. character-mcp persists it under <poe2.root>/data/share_codes/roles.json so characters_list game=poe2 lists it; the share code is never echoed in full.",
+    inputSchema: {
+      characterName: external_exports.string().min(1).describe("Character name shown in PoE2 (channel name)"),
+      shareLink: external_exports.string().min(16).describe("Full WeGame share link (contains share_code=...) or the bare share_code"),
+      fetch: external_exports.boolean().optional().describe("Fetch the first snapshot immediately (default true)"),
+      accountName: external_exports.string().optional().describe("Optional account label for display"),
+      league: external_exports.string().optional().describe("Optional league label")
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const data = await runtime2.upstream.addPoe2Character({
+        characterName: String(args.characterName),
+        shareLink: String(args.shareLink),
+        fetch: args.fetch !== false,
+        accountName: typeof args.accountName === "string" ? args.accountName : void 0,
+        league: typeof args.league === "string" ? args.league : void 0
+      });
+      return okResult(data.fetched ? "fetched" : "registered", data);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_remove_poe2_character", {
+    title: "App remove a runtime-added PoE2 character",
+    description: "App-only: remove a character from the PoE2 runtime role registry (data/share_codes/roles.json). Roles defined in config.poe2.shareCodes or the primary share code are untouched; snapshots stay on disk.",
+    inputSchema: {
+      characterName: external_exports.string().min(1).describe("Character channel name to remove")
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const data = await runtime2.upstream.removePoe2Character(String(args.characterName));
+      return okResult("ok", data);
+    } catch (error2) {
+      return errResult(error2);
+    }
   });
   registrar.registerTool("app_load_stash_layout", {
     title: "App load 1:1 stash/bag/equipment layout",

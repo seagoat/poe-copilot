@@ -113,6 +113,9 @@ export function AppView() {
   const [characterDraft, setCharacterDraft] = useState('');
   const [leagueDraft, setLeagueDraft] = useState('');
   const [accountBusy, setAccountBusy] = useState(false);
+  const [poe2CharacterDraft, setPoe2CharacterDraft] = useState('');
+  const [poe2ShareDraft, setPoe2ShareDraft] = useState('');
+  const [poe2AddBusy, setPoe2AddBusy] = useState(false);
   const [stashCandidates, setStashCandidates] = useState<AppraisalCandidate[]>([]);
   const [appraisals, setAppraisals] = useState<Record<string, AppraisalResult>>({});
   const [appraisingKey, setAppraisingKey] = useState<string | null>(null);
@@ -807,6 +810,42 @@ export function AppView() {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
       setAccountBusy(false);
+    }
+  };
+
+  // Add another PoE2 character channel from a WeGame share link. The role is
+  // persisted by character-mcp (data/share_codes/roles.json) and shows up in the
+  // character switcher after the first snapshot is fetched.
+  const applyAddPoe2Character = async () => {
+    const name = poe2CharacterDraft.trim();
+    const shareLink = poe2ShareDraft.trim();
+    if (!name || !shareLink) {
+      setErrorMsg('请填写角色名和 WeGame 分享链接（或 share_code）');
+      return;
+    }
+    setPoe2AddBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await callServer<{
+        fetched?: boolean;
+        snapshotId?: string;
+        characterName?: string;
+        character?: { name?: string | null; level?: number | null; className?: string | null } | null;
+      }>('app_add_poe2_character', { characterName: name, shareLink, fetch: true });
+      const who = res.character?.name ?? name;
+      const bits = [
+        res.character?.level ? `Lv${res.character.level}` : null,
+        res.character?.className ?? null,
+        res.snapshotId ? `快照 ${res.snapshotId}` : null
+      ].filter(Boolean);
+      showToast(`已接入 PoE2 角色 ${who}${bits.length ? `（${bits.join(' · ')}）` : ''}`);
+      setPoe2CharacterDraft('');
+      setPoe2ShareDraft('');
+      await loadState({ game: 'poe2', ...(res.snapshotId ? { snapshot: res.snapshotId } : {}) });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPoe2AddBusy(false);
     }
   };
 
@@ -1719,9 +1758,37 @@ export function AppView() {
                   </div>
                 </details>
               ) : (
-                <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
-                  PoE2 角色接入说明：通过 WeGame 助手分享码拉取角色/装备/技能/天赋（自动轮换续期，存于 <code>poe2_cn/data/share_code.txt</code>，无需 Cookie）；顶部角色下拉框可在已配置的多个 PoE2 分享码角色间切换。
-                </div>
+                <details style={{ marginTop: 6 }}>
+                  <summary className="muted" style={{ cursor: 'pointer' }}>
+                    添加 PoE2 角色（WeGame 分享链接；角色/装备/技能/天赋自动轮换续期，无需 Cookie）
+                  </summary>
+                  <div className="form-row" style={{ marginTop: 6 }}>
+                    <input
+                      className="input"
+                      style={{ minWidth: 130 }}
+                      placeholder="角色名（游戏内显示）"
+                      value={poe2CharacterDraft}
+                      onChange={(event) => setPoe2CharacterDraft(event.target.value)}
+                    />
+                    <input
+                      className="input"
+                      style={{ minWidth: 260, flex: 1 }}
+                      placeholder="WeGame 分享链接（含 share_code=...）或直接粘贴 share_code"
+                      value={poe2ShareDraft}
+                      onChange={(event) => setPoe2ShareDraft(event.target.value)}
+                    />
+                    <button
+                      className="btn btn-xs btn-primary"
+                      disabled={poe2AddBusy}
+                      onClick={() => void applyAddPoe2Character()}
+                    >
+                      {poe2AddBusy ? '接入并抓取…' : '添加并抓取'}
+                    </button>
+                  </div>
+                  <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+                    已接入的角色会出现在顶部角色下拉框；分享码只保存在本机 <code>poe2_cn/data/share_codes/</code>，不回显完整值。
+                  </div>
+                </details>
               )}
             </div>
 

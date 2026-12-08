@@ -231,6 +231,26 @@ export class UpstreamMcpHub {
     }
   }
 
+  /**
+   * PoE2: register a new role from a WeGame companion share link (or bare share
+   * code) and optionally fetch its first snapshot. character-mcp persists it in
+   * <poe2.root>/data/share_codes/roles.json, so characters_list picks it up.
+   */
+  async addPoe2Character(params: {
+    characterName: string;
+    shareLink: string;
+    fetch?: boolean;
+    accountName?: string;
+    league?: string;
+  }): Promise<Record<string, unknown>> {
+    return this.callRaw<Record<string, unknown>>(this.character, 'poe2_add_character', { ...params }, 180000);
+  }
+
+  /** PoE2: remove a runtime-registered role (config-defined roles are untouched). */
+  async removePoe2Character(characterName: string): Promise<Record<string, unknown>> {
+    return this.callRaw<Record<string, unknown>>(this.character, 'poe2_remove_character', { characterName }, 30000);
+  }
+
   async getCharacterSnapshot(game: GameId, snapshot?: string): Promise<CharacterSnapshot> {
     const charArgs: Record<string, unknown> = { game, includeItems: true };
     if (snapshot) charArgs.snapshot = snapshot;
