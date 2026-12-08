@@ -120,9 +120,28 @@ async function ensureRepo(name, sha) {
   const roots = fs.readdirSync(extractDir).filter((n) => fs.statSync(path.join(extractDir, n)).isDirectory());
   if (roots.length !== 1) throw new Error(`unexpected archive layout for ${name}: ${roots.join(', ')}`);
   const extracted = path.join(extractDir, roots[0]);
+  // poe1cn-pipeline is both the code checkout and the data dir (snapshots/,
+  // session.txt). Losing that on every pin bump is data loss, so move user state
+  // aside and restore it after the swap.
+  const PRESERVE = ['data', 'session.txt', 'config.json'];
+  const stash = path.join(REPO_ROOT, '.upgrade-backup', name);
+  fs.rmSync(stash, { recursive: true, force: true });
+  fs.mkdirSync(stash, { recursive: true });
+  const kept = [];
+  for (const rel of PRESERVE) {
+    const from = path.join(dir, rel);
+    if (fs.existsSync(from)) {
+      fs.renameSync(from, path.join(stash, rel));
+      kept.push(rel);
+    }
+  }
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   fs.renameSync(extracted, dir);
+  for (const rel of kept) {
+    fs.renameSync(path.join(stash, rel), path.join(dir, rel));
+  }
+  fs.rmSync(stash, { recursive: true, force: true });
   fs.rmSync(tmpDir, { recursive: true, force: true });
   if (!exists(entry)) throw new Error(`${name}: archive missing ${ENTRY[name]}`);
   log(`${name}: ready -> ${dir}`);
