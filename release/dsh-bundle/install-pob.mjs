@@ -65,6 +65,27 @@ const GAMES = {
 
 const TRANSLATE_REPO = 'Chuanhsing/PoeCharm';
 const TRANSLATE_DIR = path.join(HOME, 'translate', 'zh-rCN');
+// The directory listing is fixed and small enough to embed: using the GitHub contents
+// API here breaks on shared IPs because of the unauthenticated 60 req/h rate limit.
+const TRANSLATE_FILES = [
+  'Build.csv', 'BuildDisplayStats.csv', 'BuildListControl.csv', 'CalcBreakdown.csv',
+  'CalcDefence.csv', 'CalcOffence.csv', 'CalcSections.csv', 'CalcSetup.csv', 'CalcsTab.csv',
+  'CompareBuySimilar.csv', 'ComparePowerReportListControl.csv', 'CompareTab.csv',
+  'ConfigOptions.csv', 'ConfigTab.csv', 'Data.csv', 'ExtBuildListControl.csv', 'Flask_tag.csv',
+  'GUI.csv', 'GemSelectControl.csv', 'Gems_data.csv', 'Gems_data.txt.csv', 'Gems_tag.csv',
+  'Help.csv', 'ImportTab.csv', 'ItemDBControl.csv', 'ItemListControl.csv',
+  'ItemSetListControl.csv', 'ItemsTab.csv', 'Items_Accessories.txt.csv', 'Items_Armour.txt.csv',
+  'Items_Flasks.txt.csv', 'Items_Gems.csv', 'Items_Gems.txt.csv', 'Items_Jewels.txt.csv',
+  'Items_Minions.csv', 'Items_Oils.csv', 'Items_Weapons.txt.csv', 'Main.csv',
+  'MinionListControl.csv', 'Minions_tag.csv', 'ModMap.csv', 'Monsters.csv', 'NotesTab.csv',
+  'PartyTab.csv', 'PassiveTreeView.csv', 'PoBArchivesProvider.csv',
+  'PowerReportListControl.csv', 'Query_Mod.csv', 'SharedItemListControl.csv',
+  'SharedItemSetListControl.csv', 'SkillsTab.csv', 'Tatto.csv', 'TattooPassives.csv',
+  'Test.csv', 'TimelessJewelListControl.csv', 'TradeQuery.csv', 'TradeQueryGenerator.csv',
+  'Tree.csv', 'TreeTab.csv', 'Uniques.txt.csv', 'Unsorted.csv', 'Z.csv', 'passiveTree.csv',
+  'statDescriptions.csv', 'stats_words_prefix.csv', 'stats_words_suffix.csv', 'tree_dn.csv',
+  'tree_rt.csv', 'tree_sd.csv', 'unused.csv'
+];
 
 function log(message) {
   console.log(message);
@@ -124,17 +145,35 @@ function newestTreeDir(root, prefix) {
 }
 
 async function fetchJson(url) {
-  const res = await fetch(url, { headers: { 'user-agent': 'poe-copilot-install-pob' } });
+  const headers = { 'user-agent': 'poe-copilot-install-pob' };
+  if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const res = await fetch(url, { headers });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   return res.json();
+}
+
+/** `/releases/latest` redirects to /tag/<tag> — no API quota, unlike api.github.com. */
+async function resolveTag(repo) {
+  try {
+    const res = await fetch(`https://github.com/${repo}/releases/latest`, {
+      redirect: 'manual',
+      headers: { 'user-agent': 'poe-copilot-install-pob' }
+    });
+    const location = res.headers.get('location') || '';
+    const match = location.match(/\/tag\/(.+)$/);
+    if (match) return decodeURIComponent(match[1]);
+  } catch {
+    // fall through to the API
+  }
+  const release = await fetchJson(`https://api.github.com/repos/${repo}/releases/latest`);
+  return release.tag_name;
 }
 
 async function resolveAsset(game) {
   const spec = GAMES[game];
   const override = process.env[spec.envUrl];
   if (override) return { url: override, size: null, tag: 'from ' + spec.envUrl };
-  const release = await fetchJson(`https://api.github.com/repos/${spec.repo}/releases/latest`);
-  const tag = release.tag_name;
+  const tag = await resolveTag(spec.repo);
   if (!tag) throw new Error(`${spec.repo}: cannot resolve the latest release tag`);
   // Source archive, not the GUI installer: only this layout has src/HeadlessWrapper.lua.
   return {
@@ -315,26 +354,26 @@ async function installTranslate() {
     log('  would download 70 CSV files from Chuanhsing/PoeCharm/Data/Translate/zh-rCN');
     return null;
   }
-  const listing = await fetchJson(
-    `https://api.github.com/repos/${TRANSLATE_REPO}/contents/Data/Translate/zh-rCN`
-  );
-  const files = (Array.isArray(listing) ? listing : []).filter((f) => f.type === 'file' && f.download_url);
-  if (files.length === 0) throw new Error('zh-rCN listing is empty');
   fs.mkdirSync(TRANSLATE_DIR, { recursive: true });
+  const base = `https://raw.githubusercontent.com/${TRANSLATE_REPO}/main/Data/Translate/zh-rCN`;
   let done = 0;
-  for (const file of files) {
-    const dest = path.join(TRANSLATE_DIR, file.name);
-    if (exists(dest) && fs.statSync(dest).size === file.size) {
+  let skipped = 0;
+  for (const name of TRANSLATE_FILES) {
+    const dest = path.join(TRANSLATE_DIR, name);
+    if (exists(dest) && fs.statSync(dest).size > 0) {
       done += 1;
       continue;
     }
-    const res = await fetch(file.download_url, { headers: { 'user-agent': 'poe-copilot-install-pob' } });
-    if (!res.ok) throw new Error(`HTTP ${res.status} for ${file.name}`);
+    const res = await fetch(`${base}/${name}`, { headers: { 'user-agent': 'poe-copilot-install-pob' } });
+    if (!res.ok) {
+      skipped += 1;
+      continue;
+    }
     fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
     done += 1;
-    if (done % 20 === 0) log(`  ${done}/${files.length} files`);
+    if (done % 20 === 0) log(`  ${done}/${TRANSLATE_FILES.length} files`);
   }
-  log(`  ${files.length} CSV files -> ${TRANSLATE_DIR}`);
+  log(`  ${done}/${TRANSLATE_FILES.length} CSV files -> ${TRANSLATE_DIR}${skipped ? ` (${skipped} skipped)` : ''}`);
   return TRANSLATE_DIR;
 }
 
@@ -367,7 +406,7 @@ async function main() {
   const games = GAME === 'all' ? ['poe1', 'poe2'] : [GAME];
   log(`PoE Copilot PoB installer`);
   log(`  home: ${HOME}`);
-  log(`  platform: ${process.platform}${IS_WINDOWS ? '' : ' (portable zips need Windows; use --from)'}`);
+  log(`  platform: ${process.platform}`);
   if (DRY_RUN) log('  mode: dry-run');
 
   const config = readConfig();
