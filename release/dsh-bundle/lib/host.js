@@ -15147,6 +15147,7 @@ var require_dist2 = __commonJS({
 
 // src/host.ts
 import fs17 from "node:fs";
+import os2 from "node:os";
 import path17 from "node:path";
 import { createRequire } from "node:module";
 import { spawn as spawn2, spawnSync } from "node:child_process";
@@ -36471,8 +36472,56 @@ function detectRepoRoot() {
 var REPO_ROOT = process.env.POE_COPILOT_ROOT ?? detectRepoRoot();
 var BUNDLED_UI = fs17.existsSync(path17.join(REPO_ROOT, "packages", "ui", "dist", "index.html")) ? path17.join(REPO_ROOT, "packages", "ui", "dist", "index.html") : path17.join(PACKAGE_DIR, "ui", "index.html");
 var BUNDLED_GOALS = fs17.existsSync(path17.join(REPO_ROOT, "goals")) ? path17.join(REPO_ROOT, "goals") : path17.join(PACKAGE_DIR, "goals");
-var PIPELINE_SUPPORTED = process.platform === "win32";
-var PIPELINE_UNSUPPORTED_HINT = `PoE1 \u6293\u53D6/\u5BFC\u5165\u7BA1\u7EBF\u8981\u6C42 Windows PowerShell 5.1 + curl.exe\uFF0C\u5F53\u524D\u5E73\u53F0\u662F ${process.platform}\uFF0C\u65E0\u6CD5\u5728\u672C\u673A\u8FD0\u884C\u3002\u53EF\u884C\u505A\u6CD5\uFF1A\u5728 Windows \u673A\u5668\u4E0A\u6293\u4E00\u6B21\u5FEB\u7167\uFF08\u6216\u4E66\u7B7E\u5BFC\u51FA\u540E import\uFF09\uFF0C\u518D\u628A\u6574\u4E2A ~/.poe-copilot \u76EE\u5F55\u62F7\u5230\u672C\u673A\uFF1B\u672C\u673A\u5FEB\u7167\u8BFB\u53D6\u3001\u786C\u89C4\u5219\u8BCA\u65AD\u3001\u5F85\u529E\u3001\u5E02\u96C6\u67E5\u4EF7\u3001poe.ninja \u884C\u60C5\u3001PoB \u5B9E\u7B97\uFF08\u7ED9\u5B9A XML\uFF09\u90FD\u4E0D\u4F9D\u8D56 PowerShell\uFF0CPoE2\uFF08WeGame API\uFF09\u5728\u672C\u673A\u4E5F\u80FD\u76F4\u63A5\u6293\u3002`;
+var PIPELINE_SHIM_DIR = path17.join(os2.homedir(), ".poe-copilot", "tools", "bin");
+var PORTABLE_PWSH = path17.join(os2.homedir(), ".poe-copilot", "tools", "pwsh", "pwsh");
+function findPwsh() {
+  const explicit = process.env.POE_PWSH;
+  const candidates = [
+    explicit,
+    PORTABLE_PWSH,
+    "/usr/bin/pwsh",
+    "/usr/local/bin/pwsh",
+    "/opt/microsoft/powershell/7/pwsh",
+    "/snap/bin/pwsh"
+  ].filter((value) => typeof value === "string" && value.length > 0);
+  for (const candidate of candidates) {
+    try {
+      fs17.accessSync(candidate, fs17.constants.X_OK);
+      return candidate;
+    } catch {
+    }
+  }
+  const probe = spawnSync("pwsh", ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"], {
+    encoding: "utf8",
+    timeout: 15e3
+  });
+  return probe.status === 0 ? "pwsh" : null;
+}
+function resolvePipelineRunner() {
+  if (process.platform === "win32") {
+    return {
+      command: "powershell.exe",
+      argv: (script, verb) => [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        // PS 5.1 writes redirected stdout in the console codepage; force UTF-8 so
+        // the Chinese character list survives the trip to the browser page.
+        `[Console]::OutputEncoding=[Text.Encoding]::UTF8; & '${script}' ${verb}`
+      ]
+    };
+  }
+  const pwsh = findPwsh();
+  if (!pwsh) return null;
+  return {
+    command: pwsh,
+    argv: (script, verb) => ["-NoProfile", "-File", script, verb]
+  };
+}
+var PIPELINE_RUNNER = resolvePipelineRunner();
+var PIPELINE_SUPPORTED = PIPELINE_RUNNER !== null;
+var PIPELINE_UNSUPPORTED_HINT = `PoE1 \u6293\u53D6/\u5BFC\u5165\u7BA1\u7EBF\u9700\u8981\u4E00\u4E2A PowerShell \u8FD0\u884C\u65F6\uFF0C\u672C\u673A\uFF08${process.platform}\uFF09\u6CA1\u627E\u5230\u3002\u4E24\u6761\u8DEF\uFF1A\u2460 \u88C5\u4FBF\u643A\u7248 PowerShell 7 \u2014\u2014 \u5728\u4ED3\u5E93\u91CC\u8DD1 \`node scripts/install-pwsh.mjs\`\uFF08\u63D2\u4EF6\u5B89\u88C5\u7684\u5728\u63D2\u4EF6\u76EE\u5F55\u8DD1 \`node install-pwsh.mjs\`\uFF09\uFF0C\u5B83\u4F1A\u4E0B\u8F7D\u5230 ~/.poe-copilot/tools/pwsh \u5E76\u987A\u624B\u5EFA curl.exe \u57AB\u7247\uFF0C\u65E0\u9700 root\uFF1B\u2461 \u5728 Windows \u673A\u5668\u4E0A\u6293\u4E00\u6B21\uFF08\u6216\u4E66\u7B7E\u5BFC\u51FA\u540E import\uFF09\uFF0C\u518D\u628A\u6574\u4E2A ~/.poe-copilot \u76EE\u5F55\u62F7\u8FC7\u6765\u3002\u88C5\u597D\u4E4B\u540E\u672C\u673A\u7684\u6293\u53D6\u3001\u9A8C\u8BC1\u767B\u5F55\u6001\u3001\u62A5\u544A\u3001PoB \u5BFC\u51FA\u3001\u4E66\u7B7E\u5305\u5BFC\u5165\u5168\u90E8\u53EF\u7528\uFF1B\u5E02\u96C6\u67E5\u4EF7\u3001poe.ninja \u884C\u60C5\u3001\u5FEB\u7167\u8BCA\u65AD\u3001PoE2\uFF08WeGame API\uFF09\u672C\u6765\u5C31\u4E0D\u4F9D\u8D56\u7BA1\u7EBF\u3002`;
 var NATIVE_TOOLS = [
   ["poe_diagnose_build", "diagnose_build"],
   ["poe_manage_todo", "manage_todo"],
@@ -36599,6 +36648,13 @@ function structuredOf(result) {
   }
 }
 function apply(ctx, config2 = {}) {
+  if (PIPELINE_RUNNER && process.platform !== "win32") {
+    process.env.POE1CN_PS = PIPELINE_RUNNER.command;
+    const parts = (process.env.PATH ?? "").split(path17.delimiter).filter(Boolean);
+    if (!parts.includes(PIPELINE_SHIM_DIR)) {
+      process.env.PATH = [PIPELINE_SHIM_DIR, ...parts].join(path17.delimiter);
+    }
+  }
   const needsBootstrap = (candidate) => [candidate.characterMcpEntry, candidate.tradeMcpEntry, candidate.pobCalcMcpEntry, candidate.ninjaMcpEntry].some(
     (entry) => !fs17.existsSync(entry)
   );
@@ -36611,6 +36667,20 @@ function apply(ctx, config2 = {}) {
     }
   }
   const cfg = resolveConfig(config2);
+  const seedPipelineConfig = (root) => {
+    const target = path17.join(root, "config.json");
+    const example = path17.join(root, "config.example.json");
+    if (fs17.existsSync(target) || !fs17.existsSync(example)) return;
+    try {
+      const seeded = JSON.parse(fs17.readFileSync(example, "utf8"));
+      if (process.platform !== "win32") {
+        seeded.warehouse = { ...seeded.warehouse ?? {}, pythonExe: "python3" };
+      }
+      fs17.writeFileSync(target, JSON.stringify(seeded, null, 2) + "\n", "utf8");
+    } catch {
+    }
+  };
+  seedPipelineConfig(cfg.pipelineRoot);
   const runtime = new CopilotRuntime(cfg);
   const agents = /* @__PURE__ */ new Map();
   let lastAgent = null;
@@ -37223,12 +37293,10 @@ refresh();setInterval(refresh,15000);
         }
         const started = Date.now();
         const result = await new Promise((resolve) => {
-          const command = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; & '${script}' validate`;
-          const child = spawn2(
-            "powershell.exe",
-            ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
-            { cwd: cfg.pipelineRoot, windowsHide: true }
-          );
+          const child = spawn2(PIPELINE_RUNNER.command, PIPELINE_RUNNER.argv(script, "validate"), {
+            cwd: cfg.pipelineRoot,
+            windowsHide: true
+          });
           let stdout = "";
           let stderr = "";
           const timer = setTimeout(() => child.kill(), 6e4);

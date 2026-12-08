@@ -31,6 +31,19 @@ const exists = (p) => {
     return false;
   }
 };
+
+// Locate the PowerShell 7 the PoE1 pipeline can run under off Windows.
+function findPwsh() {
+  const candidates = [
+    process.env.POE_PWSH,
+    path.join(HOME, 'tools', 'pwsh', 'pwsh'),
+    '/usr/bin/pwsh',
+    '/usr/local/bin/pwsh',
+    '/opt/microsoft/powershell/7/pwsh',
+    '/snap/bin/pwsh'
+  ].filter((value) => typeof value === 'string' && value.length > 0);
+  return candidates.find((candidate) => exists(candidate)) ?? null;
+}
 const readJson = (p) => {
   try {
     return JSON.parse(fs.readFileSync(p, 'utf8'));
@@ -83,14 +96,21 @@ function checkPipeline(cfg) {
   }
   ok('PoE1 管线脚本', script);
 
-  // lib/Api.ps1 hard-requires Windows PowerShell 5.1 + curl.exe. Everything else
-  // (snapshot reading, diagnostics, trade, poe.ninja, PoB math) is plain Node, so
-  // a non-Windows host is a degraded-but-useful install, not a broken one.
-  const ingest = process.platform === 'win32';
-  if (!ingest) {
+  // The pipeline is written for Windows PowerShell 5.1 + curl.exe. PowerShell 7 is
+  // portable and the curl.exe name is satisfied by a symlink, so a non-Windows host
+  // can run it too — it just needs an interpreter. Everything else (snapshot
+  // reading, diagnostics, trade, poe.ninja, PoB math) is plain Node everywhere.
+  const pwsh = process.platform === 'win32' ? 'powershell.exe' : findPwsh();
+  const ingest = Boolean(pwsh);
+  if (process.platform === 'win32') {
+    ok('PoE1 抓取/导入', 'Windows PowerShell');
+  } else if (pwsh) {
+    ok('PoE1 抓取/导入', `${pwsh}（+ ${path.join(HOME, 'tools', 'bin', 'curl.exe')} 垫片）`);
+  } else {
     warn(
       'PoE1 抓取/导入',
-      `本机是 ${process.platform}：管线只能读不能跑 → 在 Windows 机器上 fetch/import 后，把整个 ~/.poe-copilot 拷过来（data/ 里有快照就够）`
+      `本机是 ${process.platform} 且没找到 pwsh → node scripts/install-pwsh.mjs 装便携版 PowerShell 7（无需 root）；` +
+        '或在 Windows 上 fetch/import 后把整个 ~/.poe-copilot 拷过来'
     );
   }
 
@@ -98,7 +118,7 @@ function checkPipeline(cfg) {
   if (!exists(sessionFile)) {
     const detail = '没有 session.txt → 在面板「更新登录态」页粘贴，或直接写入该文件';
     if (ingest) bad('登录态 POESESSID', detail);
-    else warn('登录态 POESESSID', `${detail}（本机不跑管线，可忽略）`);
+    else warn('登录态 POESESSID', `${detail}（本机跑不了管线，可忽略）`);
   } else {
     const stat = fs.statSync(sessionFile);
     const text = fs.readFileSync(sessionFile, 'utf8');

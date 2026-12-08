@@ -93,6 +93,7 @@ const releasePkg = {
   files: [
     'lib/host.js',
     'bootstrap.mjs',
+    'install-pwsh.mjs',
     'repos.json',
     'client.js',
     'cordis.patch.yml',
@@ -123,6 +124,8 @@ const copy = (rel) => {
 };
 for (const rel of ['lib/host.js', 'client.js', 'locale', 'docs', 'icon.svg', 'ui', 'goals']) copy(rel);
 fs.copyFileSync(path.join(REPO_ROOT, 'scripts/bootstrap-repos.mjs'), path.join(OUT, 'bootstrap.mjs'));
+// Non-Windows installs need this next to the bundle: the panel tells them to run it.
+fs.copyFileSync(path.join(REPO_ROOT, 'scripts/install-pwsh.mjs'), path.join(OUT, 'install-pwsh.mjs'));
 
 // 3. Patch with the release package name (it is what DSH will mount).
 const patch = fs.readFileSync(path.join(SRC, 'cordis.patch.yml'), 'utf8').replaceAll('@local/poe-copilot-dsh', 'poe-copilot-dsh');

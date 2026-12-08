@@ -46,6 +46,21 @@ node scripts/doctor.mjs
 
 > 网络必须能访问 `poe.game.qq.com`。历史快照只能从安装后开始累积，脚本无法重建过去的数据。
 
+### 非 Windows 主机（Linux / macOS）
+
+管线是按 Windows PowerShell 5.1 写的，但它依赖的东西都能在别处满足：PowerShell 7 有便携版，
+唯一 Windows 特有的一处只是 HTTP 客户端叫 `curl.exe`（软链接即可）。所以抓取、登录态验证、
+报告、PoB 导出、书签包导入在 Linux / macOS 上同样可用：
+
+```bash
+node scripts/install-pwsh.mjs    # 便携 pwsh → ~/.poe-copilot/tools/pwsh，并建 curl.exe 垫片（无需 root）
+node scripts/doctor.mjs          # 应显示「PoE1 抓取/导入 — …/tools/pwsh/pwsh（+ …/tools/bin/curl.exe 垫片）」
+```
+
+DSH 插件会自动把垫片目录加进子进程 `PATH`、并把 `POE1CN_PS` 指向该 pwsh，无需手工配置；
+`POE_PWSH=/path/to/pwsh` 可以覆盖。**PoB 实算仍是 Windows 专属**（引擎加载 PoB 自带的
+`runtime/lua51.dll`），没有 PoB 也不影响诊断、市集、行情与历史。
+
 ## 架构概览
 
 - `packages/core`：游戏无关模型（`CharacterSnapshot` / `BuildGoalSpec` / `DiagnosticReport` / `TodoItem` / `TradeSearchResult` / `AppraisalResult`）、双读兼容层（`structuredContent ?? JSON.parse(content[0].text)`）、硬规则诊断、快照绑定的 TODO 持久化。

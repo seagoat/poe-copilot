@@ -14,6 +14,7 @@
  * without going through MCP.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
@@ -49,17 +50,82 @@ const BUNDLED_GOALS = fs.existsSync(path.join(REPO_ROOT, 'goals'))
   : path.join(PACKAGE_DIR, 'goals');
 
 // The PoE1 CN data pipeline (fetch / report / PoB export / bundle import) is
-// Windows-only by design: lib/Api.ps1 hard-requires Windows PowerShell 5.1 and
-// `curl.exe`. Everything else here is plain Node — trade, poe.ninja, PoB math on
-// an exported XML, diagnostics over an existing snapshot, and the whole PoE2
-// WeGame path. Report that split instead of failing with a bare
-// `spawn powershell.exe ENOENT` on Linux/macOS.
-const PIPELINE_SUPPORTED = process.platform === 'win32';
+// written for Windows PowerShell 5.1 + `curl.exe`. On Windows it just runs. On
+// Linux/macOS it also runs — PowerShell 7 is portable and the only Windows-ism
+// left is the `curl.exe` name, which a symlink in <home>/tools/bin satisfies —
+// so all this host has to do is pick a runner and put that shim on PATH. When
+// neither exists we say so instead of failing with `spawn powershell.exe ENOENT`.
+// Everything else here is plain Node on every platform: trade, poe.ninja, PoB
+// math on an exported XML, diagnostics over an existing snapshot, and the whole
+// PoE2 WeGame path.
+const PIPELINE_SHIM_DIR = path.join(os.homedir(), '.poe-copilot', 'tools', 'bin');
+const PORTABLE_PWSH = path.join(os.homedir(), '.poe-copilot', 'tools', 'pwsh', 'pwsh');
+
+interface PipelineRunner {
+  /** Interpreter to spawn. */
+  command: string;
+  /** Build the argv for one pipeline verb (e.g. `validate`). */
+  argv: (script: string, verb: string) => string[];
+}
+
+function findPwsh(): string | null {
+  const explicit = process.env.POE_PWSH;
+  const candidates = [
+    explicit,
+    PORTABLE_PWSH,
+    '/usr/bin/pwsh',
+    '/usr/local/bin/pwsh',
+    '/opt/microsoft/powershell/7/pwsh',
+    '/snap/bin/pwsh'
+  ].filter((value): value is string => typeof value === 'string' && value.length > 0);
+  for (const candidate of candidates) {
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return candidate;
+    } catch {
+      // try the next candidate
+    }
+  }
+  // Last resort: whatever `pwsh` on PATH resolves to.
+  const probe = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major'], {
+    encoding: 'utf8',
+    timeout: 15000
+  });
+  return probe.status === 0 ? 'pwsh' : null;
+}
+
+function resolvePipelineRunner(): PipelineRunner | null {
+  if (process.platform === 'win32') {
+    return {
+      command: 'powershell.exe',
+      argv: (script, verb) => [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-Command',
+        // PS 5.1 writes redirected stdout in the console codepage; force UTF-8 so
+        // the Chinese character list survives the trip to the browser page.
+        `[Console]::OutputEncoding=[Text.Encoding]::UTF8; & '${script}' ${verb}`
+      ]
+    };
+  }
+  const pwsh = findPwsh();
+  if (!pwsh) return null;
+  return {
+    command: pwsh,
+    argv: (script, verb) => ['-NoProfile', '-File', script, verb]
+  };
+}
+
+const PIPELINE_RUNNER = resolvePipelineRunner();
+const PIPELINE_SUPPORTED = PIPELINE_RUNNER !== null;
 const PIPELINE_UNSUPPORTED_HINT =
-  `PoE1 抓取/导入管线要求 Windows PowerShell 5.1 + curl.exe，当前平台是 ${process.platform}，无法在本机运行。` +
-  '可行做法：在 Windows 机器上抓一次快照（或书签导出后 import），再把整个 ~/.poe-copilot 目录拷到本机；' +
-  '本机快照读取、硬规则诊断、待办、市集查价、poe.ninja 行情、PoB 实算（给定 XML）都不依赖 PowerShell，' +
-  'PoE2（WeGame API）在本机也能直接抓。';
+  `PoE1 抓取/导入管线需要一个 PowerShell 运行时，本机（${process.platform}）没找到。` +
+  '两条路：① 装便携版 PowerShell 7 —— 在仓库里跑 `node scripts/install-pwsh.mjs`（插件安装的在插件目录跑 `node install-pwsh.mjs`），' +
+  '它会下载到 ~/.poe-copilot/tools/pwsh 并顺手建 curl.exe 垫片，无需 root；' +
+  '② 在 Windows 机器上抓一次（或书签导出后 import），再把整个 ~/.poe-copilot 目录拷过来。' +
+  '装好之后本机的抓取、验证登录态、报告、PoB 导出、书签包导入全部可用；' +
+  '市集查价、poe.ninja 行情、快照诊断、PoE2（WeGame API）本来就不依赖管线。';
 
 export interface BundleConfig {
   /** Persisted copilot state (todos, custom goals, annotations). Share it with Antigravity. */
@@ -250,6 +316,16 @@ function structuredOf(result: any): Record<string, unknown> | undefined {
 }
 
 export function apply(ctx: any, config: BundleConfig = {}): void {
+  // Non-Windows: hand the pipeline a working interpreter and the `curl.exe` shim
+  // before any MCP child spawns — those children inherit this process's env, and
+  // poe-character-mcp reads POE1CN_PS for its own pipeline actions.
+  if (PIPELINE_RUNNER && process.platform !== 'win32') {
+    process.env.POE1CN_PS = PIPELINE_RUNNER.command;
+    const parts = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
+    if (!parts.includes(PIPELINE_SHIM_DIR)) {
+      process.env.PATH = [PIPELINE_SHIM_DIR, ...parts].join(path.delimiter);
+    }
+  }
   // Bundle-only installs (market / git-ref) have no home-config MCP paths yet: the
   // release ships bootstrap.mjs + repos.json, so fetch the pinned prebuilt repos on
   // first activation. One-time and synchronous on purpose — the runtime cannot be
@@ -268,6 +344,31 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
     }
   }
   const cfg = resolveConfig(config);
+
+  // The pipeline's own config.json (account + character) is local state and ships
+  // only as config.example.json. Bundle-first installs never ran setup.mjs, so
+  // `validate` would die with "Config file not found" before it ever reached the
+  // network. Seed it from the example: the placeholders satisfy the required keys,
+  // `validate` lists the account's characters regardless of accountName, and the
+  // panel's account switch then writes the real account/character in.
+  const seedPipelineConfig = (root: string): void => {
+    const target = path.join(root, 'config.json');
+    const example = path.join(root, 'config.example.json');
+    if (fs.existsSync(target) || !fs.existsSync(example)) return;
+    try {
+      const seeded = JSON.parse(fs.readFileSync(example, 'utf8')) as Record<string, any>;
+      if (process.platform !== 'win32') {
+        // The example is a Windows install; only the interpreter name actually
+        // differs for a workflow that would run here.
+        seeded.warehouse = { ...(seeded.warehouse ?? {}), pythonExe: 'python3' };
+      }
+      fs.writeFileSync(target, JSON.stringify(seeded, null, 2) + '\n', 'utf8');
+    } catch {
+      // A missing seed only downgrades the first validate to "config not found".
+    }
+  };
+  seedPipelineConfig(cfg.pipelineRoot);
+
   const runtime = new CopilotRuntime(cfg);
 
   // ── Session agents, for panel → conversation ───────────────────────────────
@@ -954,14 +1055,10 @@ refresh();setInterval(refresh,15000);
         }
         const started = Date.now();
         const result = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
-          // PS 5.1 writes redirected stdout in the console codepage; force UTF-8 so
-          // the Chinese character list survives the trip to the browser page.
-          const command = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; & '${script}' validate`;
-          const child = spawn(
-            'powershell.exe',
-            ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
-            { cwd: cfg.pipelineRoot, windowsHide: true }
-          );
+          const child = spawn(PIPELINE_RUNNER!.command, PIPELINE_RUNNER!.argv(script, 'validate'), {
+            cwd: cfg.pipelineRoot,
+            windowsHide: true
+          });
           let stdout = '';
           let stderr = '';
           const timer = setTimeout(() => child.kill(), 60000);

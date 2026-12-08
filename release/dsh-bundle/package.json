@@ -13,6 +13,7 @@
   "files": [
     "lib/host.js",
     "bootstrap.mjs",
+    "install-pwsh.mjs",
     "repos.json",
     "client.js",
     "cordis.patch.yml",
