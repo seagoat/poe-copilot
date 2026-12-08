@@ -33809,6 +33809,9 @@ function defineCopilotTools(registrar, runtime) {
   }, async (args) => {
     try {
       const game = args.game ?? "poe1";
+      if (game === "poe1" && process.platform !== "win32") {
+        throw new Error(`PoE1 \u6293\u53D6\u8981\u6C42 Windows PowerShell \u7BA1\u7EBF\uFF08\u5F53\u524D\u5E73\u53F0 ${process.platform}\uFF09\u3002\u5728 Windows \u673A\u5668\u4E0A\u6293\u53D6\u540E\u628A ~/.poe-copilot \u6574\u4E2A\u76EE\u5F55\u62F7\u8FC7\u6765\uFF0C\u6216\u6539\u7528\u5DF2\u77E5\u7684\u5FEB\u7167\u6587\u4EF6\uFF1B\u672C\u673A\u7684\u8BCA\u65AD/\u5F85\u529E/\u5E02\u96C6/poe.ninja/PoB \u5B9E\u7B97\u90FD\u8FD8\u80FD\u7528\u3002`);
+      }
       const capture = await runtime.upstream.fetchNewSnapshot(game, Boolean(args.noStash));
       const state = await runtime.buildDashboardState({
         game,
@@ -36130,6 +36133,8 @@ function detectRepoRoot() {
 var REPO_ROOT = process.env.POE_COPILOT_ROOT ?? detectRepoRoot();
 var BUNDLED_UI = fs17.existsSync(path17.join(REPO_ROOT, "packages", "ui", "dist", "index.html")) ? path17.join(REPO_ROOT, "packages", "ui", "dist", "index.html") : path17.join(PACKAGE_DIR, "ui", "index.html");
 var BUNDLED_GOALS = fs17.existsSync(path17.join(REPO_ROOT, "goals")) ? path17.join(REPO_ROOT, "goals") : path17.join(PACKAGE_DIR, "goals");
+var PIPELINE_SUPPORTED = process.platform === "win32";
+var PIPELINE_UNSUPPORTED_HINT = `PoE1 \u6293\u53D6/\u5BFC\u5165\u7BA1\u7EBF\u8981\u6C42 Windows PowerShell 5.1 + curl.exe\uFF0C\u5F53\u524D\u5E73\u53F0\u662F ${process.platform}\uFF0C\u65E0\u6CD5\u5728\u672C\u673A\u8FD0\u884C\u3002\u53EF\u884C\u505A\u6CD5\uFF1A\u5728 Windows \u673A\u5668\u4E0A\u6293\u4E00\u6B21\u5FEB\u7167\uFF08\u6216\u4E66\u7B7E\u5BFC\u51FA\u540E import\uFF09\uFF0C\u518D\u628A\u6574\u4E2A ~/.poe-copilot \u76EE\u5F55\u62F7\u5230\u672C\u673A\uFF1B\u672C\u673A\u5FEB\u7167\u8BFB\u53D6\u3001\u786C\u89C4\u5219\u8BCA\u65AD\u3001\u5F85\u529E\u3001\u5E02\u96C6\u67E5\u4EF7\u3001poe.ninja \u884C\u60C5\u3001PoB \u5B9E\u7B97\uFF08\u7ED9\u5B9A XML\uFF09\u90FD\u4E0D\u4F9D\u8D56 PowerShell\uFF0CPoE2\uFF08WeGame API\uFF09\u5728\u672C\u673A\u4E5F\u80FD\u76F4\u63A5\u6293\u3002`;
 var NATIVE_TOOLS = [
   ["poe_diagnose_build", "diagnose_build"],
   ["poe_manage_todo", "manage_todo"],
@@ -36559,6 +36564,9 @@ ol{margin:6px 0 0 18px;padding:0}
 </style></head><body><div class="wrap">
 <h1>PoE \u767B\u5F55\u6001\uFF08POESESSID\uFF09</h1>
 <div class="muted">\u53EA\u5199\u5165\u672C\u673A <code id="path">\u2026</code>\uFF1B\u4E0D\u7ECF\u8FC7\u5BF9\u8BDD\uFF0C\u4E5F\u4E0D\u4E0A\u4F20\u3002</div>
+${PIPELINE_SUPPORTED ? "" : `<div class="card" style="border-color:#7c2d12"><b class="warn">\u672C\u673A\u4E0D\u8FD0\u884C PoE1 \u6293\u53D6\u7BA1\u7EBF</b>
+<div class="muted" style="margin-top:6px">${PIPELINE_UNSUPPORTED_HINT}</div>
+<div class="muted" style="margin-top:6px">\u56E0\u6B64\u300C\u9A8C\u8BC1\u767B\u5F55\u6001\u300D\u548C\u300C\u5BFC\u5165\u5FEB\u7167\u300D\u5728\u8FD9\u91CC\u4F1A\u76F4\u63A5\u8FD4\u56DE\u8FD9\u6761\u8BF4\u660E\uFF0C\u4E0D\u4F1A\u518D\u62A5 <code>spawn powershell.exe ENOENT</code>\u3002</div></div>`}
 
 <div class="card"><div class="row"><b>\u5F53\u524D\u72B6\u6001\uFF1A</b><span id="state" class="muted">\u68C0\u6D4B\u4E2D\u2026</span></div>
 <div class="muted" id="meta" style="margin-top:6px"></div>
@@ -36624,7 +36632,7 @@ $('verify').onclick=function(){
        '</b> \u2014\u2014 POESESSID \u662F\u8D26\u53F7\u7EA7\u51ED\u8BC1\uFF1B\u8FD9\u91CC\u5217\u7684\u662F<b>\u914D\u7F6E\u8D26\u53F7</b>\u4E0B\u7684\u5168\u90E8\u89D2\u8272\uFF08\u89D2\u8272\u5217\u8868\u63A5\u53E3\u4E0D\u6821\u9A8C\u8D26\u53F7\u5F52\u5C5E\uFF09\u3002\u6362\u8D26\u53F7\u8981\u6539\u914D\u7F6E\u3002</div>':'';
      if(j.trade){target+='<div class="muted">\u4EA4\u6613 API \u6821\u9A8C\uFF1A'+(j.trade.ok?'<span class="ok">\u901A\u8FC7</span>':'<span class="bad">'+esc(j.trade.message)+'</span>')+'</div>';}
      if(j.ok){$('vmsg').innerHTML='<span class="ok">\u2713 \u767B\u5F55\u6001\u53EF\u7528</span> '+(tail||'')+target;}
-     else {$('vmsg').innerHTML='<span class="bad">\u2717 '+(j.unauthorized?'POESESSID \u65E0\u6548/\u5DF2\u8FC7\u671F':'\u9A8C\u8BC1\u5931\u8D25\uFF08exit '+j.exitCode+'\uFF09')+'</span> '+(tail||'')+target;}
+     else {$('vmsg').innerHTML='<span class="bad">\u2717 '+(j.unauthorized?'POESESSID \u65E0\u6548/\u5DF2\u8FC7\u671F':(j.pipelineSupported===false?'\u672C\u673A\u4E0D\u8FD0\u884C PoE1 \u7BA1\u7EBF':'\u9A8C\u8BC1\u5931\u8D25\uFF08exit '+j.exitCode+'\uFF09'))+'</span> '+(j.hint?esc(j.hint):(tail||''))+target;}
      refresh();
    }).catch(function(e){$('vmsg').innerHTML='<span class="bad">'+e.message+'</span>';});
 };
@@ -36696,7 +36704,7 @@ $('import').onclick=function(){
   fetch('/poe/api/browser-export',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({bundle:v})})
    .then(function(r){return r.json();}).then(function(j){
      if(j.ok){$('imsg').innerHTML='<span class="ok">\u5DF2\u5BFC\u5165\u5FEB\u7167 '+(j.snapshotId||'')+'\uFF08'+(j.characterName||'')+'\uFF09</span>';$('bundle').value='';refresh();}
-     else{$('imsg').innerHTML='<span class="bad">'+(j.error||'\u5BFC\u5165\u5931\u8D25')+'</span>';}
+     else{$('imsg').innerHTML='<span class="bad">'+esc(j.error||j.hint||'\u5BFC\u5165\u5931\u8D25')+'</span>';}
    }).catch(function(e){$('imsg').innerHTML='<span class="bad">'+e.message+'</span>';});
 };
 refresh();setInterval(refresh,15000);
@@ -36715,7 +36723,10 @@ refresh();setInterval(refresh,15000);
             expired: shared.expired,
             targetCharacter: shared.targetCharacter,
             accountName: shared.accountName,
-            league: shared.league
+            league: shared.league,
+            platform: process.platform,
+            pipelineSupported: PIPELINE_SUPPORTED,
+            hint: PIPELINE_SUPPORTED ? null : PIPELINE_UNSUPPORTED_HINT
           });
           return;
         }
@@ -36763,6 +36774,14 @@ refresh();setInterval(refresh,15000);
         }
         if (!originAllowed(req)) {
           writeJson(res, 403, { ok: false, error: "origin" });
+          return;
+        }
+        if (!PIPELINE_SUPPORTED) {
+          writeJson(res, 501, {
+            ok: false,
+            pipelineSupported: false,
+            hint: PIPELINE_UNSUPPORTED_HINT
+          });
           return;
         }
         try {
@@ -36819,6 +36838,14 @@ refresh();setInterval(refresh,15000);
       }
     })
   );
+  const probeTradeSession = async () => {
+    try {
+      await runtime.upstream.getMyMarket({ game: "poe1", mode: "listings", limit: 1, cacheMode: "live" });
+      return { ok: true, message: "\u4EA4\u6613 API \u53EF\u8BBF\u95EE\uFF08\u4F1A\u8BDD\u786E\u5B9E\u6709\u6548\uFF09" };
+    } catch (error2) {
+      return { ok: false, message: error2 instanceof Error ? error2.message : String(error2) };
+    }
+  };
   ctx.effect(
     () => ctx.webServer.register({
       kind: "exact",
@@ -36830,6 +36857,25 @@ refresh();setInterval(refresh,15000);
         }
         if (!originAllowed(req)) {
           writeJson(res, 403, { ok: false, error: "origin" });
+          return;
+        }
+        if (!PIPELINE_SUPPORTED) {
+          const trade2 = await probeTradeSession();
+          const account2 = runtime.readPipelineAccount();
+          writeJson(res, 200, {
+            ok: false,
+            pipelineSupported: false,
+            unauthorized: false,
+            exitCode: null,
+            ms: 0,
+            hint: PIPELINE_UNSUPPORTED_HINT,
+            targetCharacter: runtime.readSessionStatus().targetCharacter,
+            accountName: account2.accountName,
+            league: account2.league,
+            trade: trade2,
+            note: "\u672C\u673A\u4E0D\u8FD0\u884C PoE1 \u7BA1\u7EBF\uFF0C\u6240\u4EE5\u8FD9\u91CC\u53EA\u80FD\u7528\u4EA4\u6613 API \u63A2\u4E00\u6B21\u7F51\u7EDC\u8FDE\u901A\u6027\uFF1BPOESESSID \u662F\u5426\u6709\u6548\u9700\u8981\u5728 Windows \u673A\u5668\u4E0A\u6216\u6293\u53D6/\u5BFC\u5165\u65F6\u624D\u80FD\u9A8C\u8BC1\u3002",
+            lines: []
+          });
           return;
         }
         const script = path17.join(cfg.pipelineRoot, "PoE1CN.ps1");
@@ -36867,13 +36913,7 @@ refresh();setInterval(refresh,15000);
 ${result.stderr}`;
         const unauthorized = /Unauthorized|invalid or expired|\b401\b/i.test(text);
         const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(-14);
-        let trade = null;
-        try {
-          await runtime.upstream.getMyMarket({ game: "poe1", mode: "listings", limit: 1, cacheMode: "live" });
-          trade = { ok: true, message: "\u4EA4\u6613 API \u53EF\u8BBF\u95EE\uFF08\u4F1A\u8BDD\u786E\u5B9E\u6709\u6548\uFF09" };
-        } catch (error2) {
-          trade = { ok: false, message: error2 instanceof Error ? error2.message : String(error2) };
-        }
+        const trade = await probeTradeSession();
         const account = runtime.readPipelineAccount();
         writeJson(res, 200, {
           ok: !unauthorized && result.code === 0 && trade.ok,

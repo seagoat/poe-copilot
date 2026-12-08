@@ -48,6 +48,19 @@ const BUNDLED_GOALS = fs.existsSync(path.join(REPO_ROOT, 'goals'))
   ? path.join(REPO_ROOT, 'goals')
   : path.join(PACKAGE_DIR, 'goals');
 
+// The PoE1 CN data pipeline (fetch / report / PoB export / bundle import) is
+// Windows-only by design: lib/Api.ps1 hard-requires Windows PowerShell 5.1 and
+// `curl.exe`. Everything else here is plain Node — trade, poe.ninja, PoB math on
+// an exported XML, diagnostics over an existing snapshot, and the whole PoE2
+// WeGame path. Report that split instead of failing with a bare
+// `spawn powershell.exe ENOENT` on Linux/macOS.
+const PIPELINE_SUPPORTED = process.platform === 'win32';
+const PIPELINE_UNSUPPORTED_HINT =
+  `PoE1 抓取/导入管线要求 Windows PowerShell 5.1 + curl.exe，当前平台是 ${process.platform}，无法在本机运行。` +
+  '可行做法：在 Windows 机器上抓一次快照（或书签导出后 import），再把整个 ~/.poe-copilot 目录拷到本机；' +
+  '本机快照读取、硬规则诊断、待办、市集查价、poe.ninja 行情、PoB 实算（给定 XML）都不依赖 PowerShell，' +
+  'PoE2（WeGame API）在本机也能直接抓。';
+
 export interface BundleConfig {
   /** Persisted copilot state (todos, custom goals, annotations). Share it with Antigravity. */
   dataDir?: string;
@@ -595,6 +608,11 @@ ol{margin:6px 0 0 18px;padding:0}
 </style></head><body><div class="wrap">
 <h1>PoE 登录态（POESESSID）</h1>
 <div class="muted">只写入本机 <code id="path">…</code>；不经过对话，也不上传。</div>
+${PIPELINE_SUPPORTED
+  ? ''
+  : `<div class="card" style="border-color:#7c2d12"><b class="warn">本机不运行 PoE1 抓取管线</b>
+<div class="muted" style="margin-top:6px">${PIPELINE_UNSUPPORTED_HINT}</div>
+<div class="muted" style="margin-top:6px">因此「验证登录态」和「导入快照」在这里会直接返回这条说明，不会再报 <code>spawn powershell.exe ENOENT</code>。</div></div>`}
 
 <div class="card"><div class="row"><b>当前状态：</b><span id="state" class="muted">检测中…</span></div>
 <div class="muted" id="meta" style="margin-top:6px"></div>
@@ -660,7 +678,7 @@ $('verify').onclick=function(){
        '</b> —— POESESSID 是账号级凭证；这里列的是<b>配置账号</b>下的全部角色（角色列表接口不校验账号归属）。换账号要改配置。</div>':'';
      if(j.trade){target+='<div class="muted">交易 API 校验：'+(j.trade.ok?'<span class="ok">通过</span>':'<span class="bad">'+esc(j.trade.message)+'</span>')+'</div>';}
      if(j.ok){$('vmsg').innerHTML='<span class="ok">✓ 登录态可用</span> '+(tail||'')+target;}
-     else {$('vmsg').innerHTML='<span class="bad">✗ '+(j.unauthorized?'POESESSID 无效/已过期':'验证失败（exit '+j.exitCode+'）')+'</span> '+(tail||'')+target;}
+     else {$('vmsg').innerHTML='<span class="bad">✗ '+(j.unauthorized?'POESESSID 无效/已过期':(j.pipelineSupported===false?'本机不运行 PoE1 管线':'验证失败（exit '+j.exitCode+'）'))+'</span> '+(j.hint?esc(j.hint):(tail||''))+target;}
      refresh();
    }).catch(function(e){$('vmsg').innerHTML='<span class="bad">'+e.message+'</span>';});
 };
@@ -732,7 +750,7 @@ $('import').onclick=function(){
   fetch('/poe/api/browser-export',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({bundle:v})})
    .then(function(r){return r.json();}).then(function(j){
      if(j.ok){$('imsg').innerHTML='<span class="ok">已导入快照 '+(j.snapshotId||'')+'（'+(j.characterName||'')+'）</span>';$('bundle').value='';refresh();}
-     else{$('imsg').innerHTML='<span class="bad">'+(j.error||'导入失败')+'</span>';}
+     else{$('imsg').innerHTML='<span class="bad">'+esc(j.error||j.hint||'导入失败')+'</span>';}
    }).catch(function(e){$('imsg').innerHTML='<span class="bad">'+e.message+'</span>';});
 };
 refresh();setInterval(refresh,15000);
@@ -754,7 +772,10 @@ refresh();setInterval(refresh,15000);
             expired: shared.expired,
             targetCharacter: shared.targetCharacter,
             accountName: shared.accountName,
-            league: shared.league
+            league: shared.league,
+            platform: process.platform,
+            pipelineSupported: PIPELINE_SUPPORTED,
+            hint: PIPELINE_SUPPORTED ? null : PIPELINE_UNSUPPORTED_HINT
           });
           return;
         }
@@ -807,6 +828,16 @@ refresh();setInterval(refresh,15000);
         }
         if (!originAllowed(req)) {
           writeJson(res, 403, { ok: false, error: 'origin' });
+          return;
+        }
+        if (!PIPELINE_SUPPORTED) {
+          // Turning a bundle into a snapshot is a pipeline verb (BrowserImport.ps1),
+          // so a non-Windows host can receive the JSON but cannot ingest it.
+          writeJson(res, 501, {
+            ok: false,
+            pipelineSupported: false,
+            hint: PIPELINE_UNSUPPORTED_HINT
+          });
           return;
         }
         try {
@@ -866,6 +897,19 @@ refresh();setInterval(refresh,15000);
     })
   );
 
+  // The character-list endpoint accepts ANY accountName as long as the session is
+  // valid, so it proves the cookie works but not which account it belongs to.
+  // Probe the trade API too (that one is account-bound). Split out so the
+  // non-Windows branch below can still report it.
+  const probeTradeSession = async (): Promise<{ ok: boolean; message: string }> => {
+    try {
+      await runtime.upstream.getMyMarket({ game: 'poe1', mode: 'listings', limit: 1, cacheMode: 'live' });
+      return { ok: true, message: '交易 API 可访问（会话确实有效）' };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  };
+
   ctx.effect(() =>
     ctx.webServer.register({
       kind: 'exact',
@@ -879,6 +923,28 @@ refresh();setInterval(refresh,15000);
         }
         if (!originAllowed(req)) {
           writeJson(res, 403, { ok: false, error: 'origin' });
+          return;
+        }
+        if (!PIPELINE_SUPPORTED) {
+          // No PowerShell here: report the platform limit plus whatever the trade
+          // API can still tell us, instead of an opaque `spawn powershell.exe ENOENT`.
+          const trade = await probeTradeSession();
+          const account = runtime.readPipelineAccount();
+          writeJson(res, 200, {
+            ok: false,
+            pipelineSupported: false,
+            unauthorized: false,
+            exitCode: null,
+            ms: 0,
+            hint: PIPELINE_UNSUPPORTED_HINT,
+            targetCharacter: runtime.readSessionStatus().targetCharacter,
+            accountName: account.accountName,
+            league: account.league,
+            trade,
+            note: '本机不运行 PoE1 管线，所以这里只能用交易 API 探一次网络连通性；' +
+              'POESESSID 是否有效需要在 Windows 机器上或抓取/导入时才能验证。',
+            lines: []
+          });
           return;
         }
         const script = path.join(cfg.pipelineRoot, 'PoE1CN.ps1');
@@ -924,13 +990,7 @@ refresh();setInterval(refresh,15000);
         // The character-list endpoint accepts ANY accountName as long as the session
         // is valid, so it proves the cookie works but not which account it belongs
         // to. Probe the trade API too (that one is account-bound) and report both.
-        let trade: { ok: boolean; message: string } | null = null;
-        try {
-          await runtime.upstream.getMyMarket({ game: 'poe1', mode: 'listings', limit: 1, cacheMode: 'live' });
-          trade = { ok: true, message: '交易 API 可访问（会话确实有效）' };
-        } catch (error) {
-          trade = { ok: false, message: error instanceof Error ? error.message : String(error) };
-        }
+        const trade = await probeTradeSession();
         const account = runtime.readPipelineAccount();
         writeJson(res, 200, {
           ok: !unauthorized && result.code === 0 && trade.ok,

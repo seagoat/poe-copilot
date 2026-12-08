@@ -83,9 +83,22 @@ function checkPipeline(cfg) {
   }
   ok('PoE1 管线脚本', script);
 
+  // lib/Api.ps1 hard-requires Windows PowerShell 5.1 + curl.exe. Everything else
+  // (snapshot reading, diagnostics, trade, poe.ninja, PoB math) is plain Node, so
+  // a non-Windows host is a degraded-but-useful install, not a broken one.
+  const ingest = process.platform === 'win32';
+  if (!ingest) {
+    warn(
+      'PoE1 抓取/导入',
+      `本机是 ${process.platform}：管线只能读不能跑 → 在 Windows 机器上 fetch/import 后，把整个 ~/.poe-copilot 拷过来（data/ 里有快照就够）`
+    );
+  }
+
   const sessionFile = path.join(root, 'session.txt');
   if (!exists(sessionFile)) {
-    bad('登录态 POESESSID', '没有 session.txt → 在面板「更新登录态」页粘贴，或直接写入该文件');
+    const detail = '没有 session.txt → 在面板「更新登录态」页粘贴，或直接写入该文件';
+    if (ingest) bad('登录态 POESESSID', detail);
+    else warn('登录态 POESESSID', `${detail}（本机不跑管线，可忽略）`);
   } else {
     const stat = fs.statSync(sessionFile);
     const text = fs.readFileSync(sessionFile, 'utf8');
@@ -124,14 +137,25 @@ function checkPob(cfg) {
 }
 
 function checkUi(cfg) {
+  // `packages/ui/dist` only exists after a full `pnpm build`. A DSH bundle install
+  // ships its own single-file UI (release/…, packages/dsh-bundle/ui), and the host
+  // serves that one — so a missing dist/ is not a broken panel.
   const ui = cfg.uiHtml ?? path.join(REPO_ROOT, 'packages/ui/dist/index.html');
-  if (exists(ui)) ok('面板 UI 构建', ui);
-  else bad('面板 UI 构建', `缺少 ${ui} → 在仓库根运行 pnpm build`);
+  const candidates = [
+    ui,
+    path.join(REPO_ROOT, 'packages/ui/dist/index.html'),
+    path.join(REPO_ROOT, 'release/dsh-bundle/ui/index.html'),
+    path.join(REPO_ROOT, 'packages/dsh-bundle/ui/index.html')
+  ];
+  const found = candidates.find((p) => exists(p));
+  if (found) ok('面板 UI', found);
+  else bad('面板 UI', `缺少 ${ui} → 在仓库根运行 pnpm build`);
 }
 
 console.log(`PoE Copilot doctor`);
 console.log(`  home:  ${HOME}`);
 console.log(`  repo:  ${REPO_ROOT}`);
+console.log(`  platform: ${process.platform} (${process.arch})`);
 const cfg = checkConfig();
 if (Object.keys(cfg).length > 0) {
   checkEntries(cfg);

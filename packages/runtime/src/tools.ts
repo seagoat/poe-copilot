@@ -232,6 +232,15 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     async (args) => {
       try {
         const game: GameId = args.game ?? 'poe1';
+        // PoE1 capture runs the CN pipeline (Windows PowerShell 5.1 + curl.exe);
+        // PoE2 goes straight to the WeGame share API in Node and works anywhere.
+        if (game === 'poe1' && process.platform !== 'win32') {
+          throw new Error(
+            `PoE1 抓取要求 Windows PowerShell 管线（当前平台 ${process.platform}）。` +
+              '在 Windows 机器上抓取后把 ~/.poe-copilot 整个目录拷过来，或改用已知的快照文件；' +
+              '本机的诊断/待办/市集/poe.ninja/PoB 实算都还能用。'
+          );
+        }
         const capture = await runtime.upstream.fetchNewSnapshot(game, Boolean(args.noStash));
         const state = await runtime.buildDashboardState({
           game,
