@@ -2516,6 +2516,57 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
   );
 
   registrar.registerTool(
+    'get_poe2_key_data',
+    {
+      title: 'PoE2 official key stats (life/mana/evasion/resists/spirit/DPS)',
+      description:
+        'The WeGame helper "关键数据" card for the current PoE2 role: life, mana, evasion value/rate, four resistances, ' +
+        'spirit, rarity, movement speed, attributes and per-skill DPS. These are the official panel numbers and may differ ' +
+        'from local PoB math (different capture moment / unbuffed panel values).',
+      inputSchema: {
+        snapshot: z.string().optional().describe('Optional snapshot ID; defaults to latest with a key-data fallback')
+      }
+    },
+    async (args) => {
+      try {
+        const res = await runtime.upstream.getPoe2KeyData({ snapshot: args.snapshot });
+        const kd = (res.keyData ?? null) as
+          | {
+              life?: number | null;
+              mana?: number | null;
+              spirit?: number | null;
+              rarity?: number | null;
+              movementVelocity?: number | null;
+              evasion?: number | null;
+              evasionRate?: number | null;
+              resistances?: { fire?: number | null; cold?: number | null; lightning?: number | null; chaos?: number | null };
+              attributes?: { strength?: number | null; dexterity?: number | null; intelligence?: number | null };
+              skills?: Array<{ name?: string | null; totalDps?: number | null }>;
+            }
+          | null;
+        if (!kd) {
+          return okResult('该 PoE2 快照没有官方面板数据（旧快照）；可先抓一次新快照。', { game: 'poe2', keyData: null });
+        }
+        const r = kd.resistances ?? {};
+        const a = kd.attributes ?? {};
+        const skills = (kd.skills ?? [])
+          .map((s) => `${s.name ?? '?'} ${s.totalDps != null ? Math.round(s.totalDps) : '?'}`)
+          .join(' / ');
+        const text =
+          `PoE2 官方面板数值（快照 ${res.snapshotId ?? args.snapshot ?? 'latest'}，来自 WeGame 助手）：\n` +
+          `- 生命 ${kd.life ?? '?'} | 法力 ${kd.mana ?? '?'} | 闪避 ${kd.evasion ?? '?'}${kd.evasionRate != null ? `（${kd.evasionRate}%）` : ''} | 精魂 ${kd.spirit ?? '?'}\n` +
+          `- 四抗 火 ${r.fire ?? '?'}% / 冰 ${r.cold ?? '?'}% / 雷 ${r.lightning ?? '?'}% / 混 ${r.chaos ?? '?'}%\n` +
+          `- 力量 ${a.strength ?? '?'} / 敏捷 ${a.dexterity ?? '?'} / 智力 ${a.intelligence ?? '?'} | 稀有度 ${kd.rarity ?? '?'}% | 移速 ${kd.movementVelocity ?? '?'}%\n` +
+          `- 技能面板 DPS：${skills || '无'}\n` +
+          `- 注意：这是官方面板数值，可能和本地 PoB 实算（含增益/不同时间点）不一致。`;
+        return okResult(text, { game: 'poe2', ...res });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
     'my_market',
     {
       title: 'Inspect personal market stall listings & completed sales',

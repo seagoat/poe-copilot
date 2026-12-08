@@ -1862,6 +1862,45 @@ export function AppView() {
               </div>
             </div>
 
+            {state.game === 'poe2' && state.poe2KeyData && (
+              <div className="card">
+                <div className="card-header">
+                  <div>
+                    <strong>官方面板数值（WeGame 关键数据）</strong>
+                    <div className="muted">
+                      快照 {state.poe2KeyData.snapshotId ?? snapshot.snapshotId} · 官方“关键数据”面板；可能与本地 PoB 实算不一致（抓取时间点 / 是否有增益不同）
+                    </div>
+                  </div>
+                </div>
+                <div className="chips" style={{ marginTop: 4 }}>
+                  <span className="badge">生命 {state.poe2KeyData.life ?? '?'}</span>
+                  <span className="badge">法力 {state.poe2KeyData.mana ?? '?'}</span>
+                  <span className="badge">
+                    闪避 {state.poe2KeyData.evasion ?? '?'}
+                    {state.poe2KeyData.evasionRate != null ? `（${state.poe2KeyData.evasionRate}%）` : ''}
+                  </span>
+                  <span className="badge">精魂 {state.poe2KeyData.spirit ?? '?'}</span>
+                  <span className="badge">稀有度 {state.poe2KeyData.rarity ?? '?'}%</span>
+                  <span className="badge">移速 {state.poe2KeyData.movementVelocity ?? '?'}%</span>
+                </div>
+                <div className="chips" style={{ marginTop: 4 }}>
+                  <span className="badge badge-info">火 {state.poe2KeyData.resistances.fire ?? '?'}%</span>
+                  <span className="badge badge-info">冰 {state.poe2KeyData.resistances.cold ?? '?'}%</span>
+                  <span className="badge badge-info">雷 {state.poe2KeyData.resistances.lightning ?? '?'}%</span>
+                  <span className="badge badge-info">混 {state.poe2KeyData.resistances.chaos ?? '?'}%</span>
+                  <span className="badge">
+                    力 {state.poe2KeyData.attributes.strength ?? '?'} / 敏 {state.poe2KeyData.attributes.dexterity ?? '?'} / 智{' '}
+                    {state.poe2KeyData.attributes.intelligence ?? '?'}
+                  </span>
+                  {(state.poe2KeyData.skills || []).map((s) => (
+                    <span key={s.name ?? 'skill'} className="badge">
+                      {s.name ?? '?'} {s.totalDps != null ? Math.round(s.totalDps) : '?'} DPS
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {state.availableCharacters && state.availableCharacters.some((c) => !c.hasSnapshot) && (
               <div className="card">
                 <div className="card-header">

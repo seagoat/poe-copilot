@@ -28,7 +28,7 @@ function collectTools(): Map<string, Collected> {
 
 test('tool table registers every copilot tool exactly once', () => {
   const tools = collectTools();
-  assert.equal(tools.size, 70, `expected 70 tools, got ${tools.size}`);
+  assert.equal(tools.size, 71, `expected 71 tools, got ${tools.size}`);
 
   for (const [name, tool] of tools) {
     assert.ok(tool.definition.description, `${name} has no description`);

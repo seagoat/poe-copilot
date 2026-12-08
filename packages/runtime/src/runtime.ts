@@ -430,6 +430,54 @@ export class CopilotRuntime {
           rawWealth.accountBound.chaos > 0)
     );
     const wealth: WealthSummary | null = hasMeaningfulWealth ? rawWealth : null;
+    // PoE2: official helper "key stats" (life/mana/evasion/resists/spirit/DPS).
+    let poe2KeyData: CopilotDashboardState['poe2KeyData'] = null;
+    if (game === 'poe2') {
+      try {
+        const res = await this.upstream.getPoe2KeyData({
+          characterName: snapshot.character.name,
+          snapshot: snapshot.snapshotId
+        });
+        const raw = (res.keyData ?? null) as Record<string, unknown> | null;
+        if (raw) {
+          const num = (value: unknown): number | null =>
+            typeof value === 'number' && Number.isFinite(value) ? value : null;
+          const resists = (raw.resistances ?? {}) as Record<string, unknown>;
+          const attrs = (raw.attributes ?? {}) as Record<string, unknown>;
+          const skills = Array.isArray(raw.skills)
+            ? (raw.skills as Array<Record<string, unknown>>).map((s) => ({
+                name: typeof s.name === 'string' ? s.name : null,
+                totalDps: num(s.totalDps)
+              }))
+            : [];
+          poe2KeyData = {
+            life: num(raw.life),
+            mana: num(raw.mana),
+            spirit: num(raw.spirit),
+            rarity: num(raw.rarity),
+            movementVelocity: num(raw.movementVelocity),
+            evasion: num(raw.evasion),
+            evasionRate: num(raw.evasionRate),
+            resistances: {
+              fire: num(resists.fire),
+              cold: num(resists.cold),
+              lightning: num(resists.lightning),
+              chaos: num(resists.chaos)
+            },
+            attributes: {
+              strength: num(attrs.strength),
+              dexterity: num(attrs.dexterity),
+              intelligence: num(attrs.intelligence)
+            },
+            damageIncrease: num(raw.damageIncrease),
+            skills,
+            snapshotId: typeof res.snapshotId === 'string' ? res.snapshotId : snapshot.snapshotId
+          };
+        }
+      } catch {
+        poe2KeyData = null;
+      }
+    }
     // PoE2 has no stash API: use the WeGame season currency totals instead.
     let poe2Wealth: {
       divine: number | null;
@@ -584,6 +632,7 @@ export class CopilotRuntime {
       treeScan,
       wealth,
       poe2Wealth,
+      poe2KeyData,
       pinnedBenchmark,
       dossier,
       shoppingList: this.shoppingList.list(game, snapshot.character.name),

@@ -907,6 +907,21 @@ export interface CopilotDashboardState {
    * PoE2 has no public stash/bag API, so this replaces stash-derived wealth with
    * the divine/exalted numbers the helper page shows for the role.
    */
+  /** PoE2 only: official helper "key stats" (life/mana/evasion/resists/spirit/DPS). */
+  poe2KeyData?: {
+    life: number | null;
+    mana: number | null;
+    spirit: number | null;
+    rarity: number | null;
+    movementVelocity: number | null;
+    evasion: number | null;
+    evasionRate: number | null;
+    resistances: { fire: number | null; cold: number | null; lightning: number | null; chaos: number | null };
+    attributes: { strength: number | null; dexterity: number | null; intelligence: number | null };
+    damageIncrease: number | null;
+    skills: Array<{ name: string | null; totalDps: number | null }>;
+    snapshotId?: string | null;
+  } | null;
   poe2Wealth?: {
     divine: number | null;
     exalted: number | null;

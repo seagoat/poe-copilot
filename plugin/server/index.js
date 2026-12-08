@@ -32279,6 +32279,17 @@ var UpstreamMcpHub = class {
   async removePoe2Character(characterName) {
     return this.callRaw(this.character, "poe2_remove_character", { characterName }, 3e4);
   }
+  /** PoE2: official helper "key stats" block for one role (snapshot or live). */
+  async getPoe2KeyData(params = {}) {
+    const args = {};
+    if (params.characterName)
+      args.characterName = params.characterName;
+    if (params.snapshot)
+      args.snapshot = params.snapshot;
+    if (params.live)
+      args.live = true;
+    return this.callRaw(this.character, "poe2_key_data", args, params.live ? 6e4 : 3e4);
+  }
   /**
    * PoE2 season currency (divine/exalted orbs). PoE2 has no stash API, so this is
    * the closest equivalent to PoE1 liquid wealth: totals the WeGame helper page
@@ -34392,6 +34403,50 @@ var CopilotRuntime = class {
     const rawWealth = await this.upstream.getWealthSummary(game, snapshot.snapshotId);
     const hasMeaningfulWealth = Boolean(rawWealth && (rawWealth.stashTabCount || rawWealth.stashTabsScanned || rawWealth.liquidUnbound.divine > 0 || rawWealth.liquidUnbound.chaos > 0 || rawWealth.liquidUnbound.exalted > 0 || rawWealth.accountBound.divine > 0 || rawWealth.accountBound.chaos > 0));
     const wealth = hasMeaningfulWealth ? rawWealth : null;
+    let poe2KeyData = null;
+    if (game === "poe2") {
+      try {
+        const res = await this.upstream.getPoe2KeyData({
+          characterName: snapshot.character.name,
+          snapshot: snapshot.snapshotId
+        });
+        const raw = res.keyData ?? null;
+        if (raw) {
+          const num = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
+          const resists = raw.resistances ?? {};
+          const attrs = raw.attributes ?? {};
+          const skills = Array.isArray(raw.skills) ? raw.skills.map((s) => ({
+            name: typeof s.name === "string" ? s.name : null,
+            totalDps: num(s.totalDps)
+          })) : [];
+          poe2KeyData = {
+            life: num(raw.life),
+            mana: num(raw.mana),
+            spirit: num(raw.spirit),
+            rarity: num(raw.rarity),
+            movementVelocity: num(raw.movementVelocity),
+            evasion: num(raw.evasion),
+            evasionRate: num(raw.evasionRate),
+            resistances: {
+              fire: num(resists.fire),
+              cold: num(resists.cold),
+              lightning: num(resists.lightning),
+              chaos: num(resists.chaos)
+            },
+            attributes: {
+              strength: num(attrs.strength),
+              dexterity: num(attrs.dexterity),
+              intelligence: num(attrs.intelligence)
+            },
+            damageIncrease: num(raw.damageIncrease),
+            skills,
+            snapshotId: typeof res.snapshotId === "string" ? res.snapshotId : snapshot.snapshotId
+          };
+        }
+      } catch {
+        poe2KeyData = null;
+      }
+    }
     let poe2Wealth = null;
     if (game === "poe2") {
       try {
@@ -34520,6 +34575,7 @@ var CopilotRuntime = class {
       treeScan,
       wealth,
       poe2Wealth,
+      poe2KeyData,
       pinnedBenchmark,
       dossier,
       shoppingList: this.shoppingList.list(game, snapshot.character.name),
@@ -36648,6 +36704,33 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         `- \u4ED3\u5E93\u5F85\u552E\u6807\u4EF7\u7269\u54C1\u6570\uFF1A${wealth.pricedStashCount} \u4EF6`
       ].join("\n");
       return okResult(summary, { wealth });
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("get_poe2_key_data", {
+    title: "PoE2 official key stats (life/mana/evasion/resists/spirit/DPS)",
+    description: 'The WeGame helper "\u5173\u952E\u6570\u636E" card for the current PoE2 role: life, mana, evasion value/rate, four resistances, spirit, rarity, movement speed, attributes and per-skill DPS. These are the official panel numbers and may differ from local PoB math (different capture moment / unbuffed panel values).',
+    inputSchema: {
+      snapshot: external_exports.string().optional().describe("Optional snapshot ID; defaults to latest with a key-data fallback")
+    }
+  }, async (args) => {
+    try {
+      const res = await runtime2.upstream.getPoe2KeyData({ snapshot: args.snapshot });
+      const kd = res.keyData ?? null;
+      if (!kd) {
+        return okResult("\u8BE5 PoE2 \u5FEB\u7167\u6CA1\u6709\u5B98\u65B9\u9762\u677F\u6570\u636E\uFF08\u65E7\u5FEB\u7167\uFF09\uFF1B\u53EF\u5148\u6293\u4E00\u6B21\u65B0\u5FEB\u7167\u3002", { game: "poe2", keyData: null });
+      }
+      const r = kd.resistances ?? {};
+      const a = kd.attributes ?? {};
+      const skills = (kd.skills ?? []).map((s) => `${s.name ?? "?"} ${s.totalDps != null ? Math.round(s.totalDps) : "?"}`).join(" / ");
+      const text = `PoE2 \u5B98\u65B9\u9762\u677F\u6570\u503C\uFF08\u5FEB\u7167 ${res.snapshotId ?? args.snapshot ?? "latest"}\uFF0C\u6765\u81EA WeGame \u52A9\u624B\uFF09\uFF1A
+- \u751F\u547D ${kd.life ?? "?"} | \u6CD5\u529B ${kd.mana ?? "?"} | \u95EA\u907F ${kd.evasion ?? "?"}${kd.evasionRate != null ? `\uFF08${kd.evasionRate}%\uFF09` : ""} | \u7CBE\u9B42 ${kd.spirit ?? "?"}
+- \u56DB\u6297 \u706B ${r.fire ?? "?"}% / \u51B0 ${r.cold ?? "?"}% / \u96F7 ${r.lightning ?? "?"}% / \u6DF7 ${r.chaos ?? "?"}%
+- \u529B\u91CF ${a.strength ?? "?"} / \u654F\u6377 ${a.dexterity ?? "?"} / \u667A\u529B ${a.intelligence ?? "?"} | \u7A00\u6709\u5EA6 ${kd.rarity ?? "?"}% | \u79FB\u901F ${kd.movementVelocity ?? "?"}%
+- \u6280\u80FD\u9762\u677F DPS\uFF1A${skills || "\u65E0"}
+- \u6CE8\u610F\uFF1A\u8FD9\u662F\u5B98\u65B9\u9762\u677F\u6570\u503C\uFF0C\u53EF\u80FD\u548C\u672C\u5730 PoB \u5B9E\u7B97\uFF08\u542B\u589E\u76CA/\u4E0D\u540C\u65F6\u95F4\u70B9\uFF09\u4E0D\u4E00\u81F4\u3002`;
+      return okResult(text, { game: "poe2", ...res });
     } catch (error2) {
       return errResult(error2);
     }
