@@ -8,6 +8,7 @@ export * from './ui-state.js';
 export * from './file-lock.js';
 export * from './annotations.js';
 export * from './pob-supplements.js';
+export * from './supplement-capabilities.js';
 export * from './tree-scan-store.js';
 export * from './pinned-benchmark-store.js';
 export * from './dossier-store.js';

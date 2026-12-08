@@ -267,6 +267,33 @@ export function normalizeTradeSearchResult(
         ? entry.seller
         : {}) as Record<string, unknown>;
 
+      const cleanList = (v: unknown): string[] => (Array.isArray(v) ? asStringArray(v).map(cleanPoeMarkup).filter(Boolean) : []);
+      const implicitMods = cleanList(itemObj.implicitMods);
+      const fracturedMods = cleanList(itemObj.fracturedMods);
+      const explicitMods = cleanList(itemObj.explicitMods);
+      const craftedMods = cleanList(itemObj.craftedMods);
+      const enchantMods = cleanList(itemObj.enchantMods);
+      const runeMods = cleanList(itemObj.runeMods);
+      const rawAffixes = itemObj.affixes && typeof itemObj.affixes === 'object' ? (itemObj.affixes as Record<string, unknown>) : null;
+      const affixes =
+        rawAffixes &&
+        typeof rawAffixes.prefixes === 'number' &&
+        typeof rawAffixes.suffixes === 'number'
+          ? {
+              prefixes: rawAffixes.prefixes,
+              suffixes: rawAffixes.suffixes,
+              maxEach: typeof rawAffixes.maxEach === 'number' ? rawAffixes.maxEach : 3,
+              openPrefixes:
+                typeof rawAffixes.openPrefixes === 'number'
+                  ? rawAffixes.openPrefixes
+                  : Math.max(0, (typeof rawAffixes.maxEach === 'number' ? rawAffixes.maxEach : 3) - rawAffixes.prefixes),
+              openSuffixes:
+                typeof rawAffixes.openSuffixes === 'number'
+                  ? rawAffixes.openSuffixes
+                  : Math.max(0, (typeof rawAffixes.maxEach === 'number' ? rawAffixes.maxEach : 3) - rawAffixes.suffixes)
+            }
+          : null;
+
       return {
         listingId: asString(entry.listingId ?? entry.id, `listing-${idx}`),
         game,
@@ -286,6 +313,13 @@ export function normalizeTradeSearchResult(
           corrupted: Boolean(itemObj.corrupted),
           sockets: asNullableString(itemObj.sockets),
           modsCn: flattenTradeMods(itemObj),
+          ...(implicitMods.length ? { implicitMods } : {}),
+          ...(fracturedMods.length ? { fracturedMods } : {}),
+          ...(explicitMods.length ? { explicitMods } : {}),
+          ...(craftedMods.length ? { craftedMods } : {}),
+          ...(enchantMods.length ? { enchantMods } : {}),
+          ...(runeMods.length ? { runeMods } : {}),
+          ...(affixes ? { affixes } : {}),
           pobText: typeof itemObj.pobText === 'string' ? itemObj.pobText : undefined
         },
         whisper: asNullableString(entry.whisper)
@@ -341,6 +375,12 @@ export function normalizeTradeSearchResult(
         }
       : null,
     rateLimit,
+    channel: rawPayload.channel === 'currency_exchange' ? 'currency_exchange' : 'web_trade',
+    notes: asStringArray(rawPayload.notes),
+    exchange:
+      rawPayload.exchange && typeof rawPayload.exchange === 'object'
+        ? (rawPayload.exchange as Record<string, unknown>)
+        : null,
     warnings: asStringArray(rawPayload.warnings)
   };
 }

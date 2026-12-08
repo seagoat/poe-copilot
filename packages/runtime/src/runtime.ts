@@ -281,10 +281,7 @@ export class CopilotRuntime {
 
     void (async () => {
       try {
-        if (game !== 'poe1') {
-          throw new Error('PoE2 暂未支持 poe-character-mcp pob_export（契约 C-02 排期中）');
-        }
-        const exported = await this.upstream.exportCharacterPobXml(params.snapshotId);
+        const exported = await this.upstream.exportCharacterPobXml(params.snapshotId, game);
         if (!exported.ok || !exported.path) {
           throw new Error('poe-character-mcp pob_export 未返回有效 XML 路径');
         }
@@ -315,11 +312,10 @@ export class CopilotRuntime {
     exportIfMissing = false,
     meta?: { characterName?: string | null; snapshotGeneratedAt?: string | null }
   ): Promise<string | null> {
-    if (game !== 'poe1') return null;
-    const found = await this.upstream.findExportedPobXml(snapshotId, meta);
+    const found = await this.upstream.findExportedPobXml(snapshotId, { ...meta, game });
     if (found) return found;
     if (exportIfMissing) {
-      const exported = await this.upstream.exportCharacterPobXml(snapshotId);
+      const exported = await this.upstream.exportCharacterPobXml(snapshotId, game, meta?.characterName);
       return exported.ok ? exported.path : null;
     }
     return null;
@@ -698,6 +694,8 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
       specList.length ? `- 灵体 (${specList.length})：${specList.join('、')}` : null,
       agList.length ? `- 幻化守卫 (${agList.length})：${agList.join(' ｜ ')}` : null,
       wickList.length ? `- 柳条人/脏器 (${wickList.length})：${wickList.join(' ； ')}` : null,
+      sup.entities?.weaponSetNotes ? `- PoE2 武器组说明：${sup.entities.weaponSetNotes}` : null,
+      sup.entities?.spiritNotes ? `- PoE2 精魂分配：${sup.entities.spiritNotes}` : null,
       sup.customMods.length ? `- PoB 自定义词缀：${sup.customMods.length} 条` : null
     ].filter(Boolean);
     if (lines.length > 0) {
@@ -726,13 +724,89 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
 
   let dossierSection: string | null = null;
   if (state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0)) {
-    const lines = [
+    const verdictTag = (v?: string) => {
+      switch (v) {
+        case 'rejected':
+          return '❌已否决';
+        case 'deferred':
+          return '⏸已搁置';
+        case 'adopted':
+          return '✅已采纳';
+        case 'done':
+          return '🏁已完成';
+        default:
+          return '📝备忘';
+      }
+    };
+    const fmtDecisionLine = (d: import('@poe-copilot/core').CharacterDecisionNote): string => {
+      const date = (d.updatedAt || d.createdAt || '').slice(0, 10);
+      const structured = [
+        d.problem ? `问题:${d.problem}` : null,
+        d.proposal ? `方案:${d.proposal}` : null,
+        d.benefit ? `收益:${d.benefit}` : null,
+        d.cost ? `成本:${d.cost}` : null,
+        d.reason ? `原因:${d.reason}` : null,
+        d.revisitWhen ? `重评条件:${d.revisitWhen}` : null
+      ].filter(Boolean);
+      const body = structured.length > 0 ? structured.join(' ｜ ') : d.summary;
+      return `- [${verdictTag(d.verdict)} · ${d.topic}${date ? ` · ${date}` : ''}] ${body}`;
+    };
+
+    const blocked = state.dossier.decisions.filter((d) => d.verdict === 'rejected' || d.verdict === 'deferred');
+    const active = state.dossier.decisions.filter((d) => d.verdict !== 'rejected' && d.verdict !== 'deferred');
+
+    const blocks: string[] = [];
+    const mainLines = [
       state.dossier.direction ? `- 当前方向：${state.dossier.direction}` : null,
       state.dossier.stageNote ? `- 阶段备注：${state.dossier.stageNote}` : null,
-      ...state.dossier.decisions.slice(-6).map((d) => `- [${d.topic}] ${d.summary}`)
+      ...active.slice(-10).map(fmtDecisionLine)
     ].filter(Boolean);
+    if (mainLines.length > 0) {
+      blocks.push(`\n## 角色全局方向与已评估方案（dossier）\n${mainLines.join('\n')}`);
+    }
+    if (blocked.length > 0) {
+      blocks.push(
+        `\n## ⛔ 已否决 / 已搁置方案（严禁重复提议；仅当市场行情/身家/快照触发「重评条件」时才可说明变化并重评）\n${blocked
+          .slice(-15)
+          .map(fmtDecisionLine)
+          .join('\n')}`
+      );
+    }
+    if (blocks.length > 0) {
+      dossierSection = blocks.join('\n');
+    }
+  }
+
+  let shoppingSection: string | null = null;
+  if (state.shoppingList && state.shoppingList.length > 0) {
+    const fmtAgo = (iso: string): string => {
+      const ms = Date.now() - Date.parse(iso);
+      if (!Number.isFinite(ms) || ms < 0) return '';
+      const mins = Math.round(ms / 60_000);
+      if (mins < 60) return `，${mins}分钟前`;
+      const hrs = Math.round(mins / 60);
+      if (hrs < 48) return `，约${hrs}h前`;
+      return `，约${Math.round(hrs / 24)}天前`;
+    };
+    const fmtLocalTime = (iso: string): string => {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+    const activeItems = state.shoppingList.filter((it) => it.status === 'watching');
+    const boughtCount = state.shoppingList.length - activeItems.length;
+    const lines = activeItems.slice(0, 10).map((it) => {
+      const budget = it.targetBudget ? `（目标 ${it.targetBudget}）` : '';
+      const quote = it.lastQuote
+        ? `：**${it.lastQuote.summaryText}**（${it.lastQuote.total}条 · 查于 ${fmtLocalTime(it.lastQuote.fetchedAt)}${fmtAgo(it.lastQuote.fetchedAt)}）`
+        : '：尚无缓存报价';
+      const note = it.note ? ` ｜ ${it.note.slice(0, 80)}${it.note.length > 80 ? '…' : ''}` : '';
+      return `- [${it.priority} · \`${it.id}\`] ${it.title}${budget}${quote}${note}`;
+    });
     if (lines.length > 0) {
-      dossierSection = `\n## 角色全局方向与决策备忘\n${lines.join('\n')}`;
+      const boughtNote = boughtCount > 0 ? `（另有 ${boughtCount} 件已购入）` : '';
+      shoppingSection = `\n## 已缓存的关注物品报价（shopping-list · 带时间戳，新对话直接复用；需刷新时用 manage_shopping_list scan）${boughtNote}\n${lines.join('\n')}`;
     }
   }
 
@@ -744,6 +818,7 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
     `- 诊断汇总：🔴 ${report.summary.red} 项严重 | 🟡 ${report.summary.yellow} 项优化 | 🟢 ${report.summary.green} 项达标 | 待办未完成：${openTodos}`,
     resLine ? `- 抗性：${resLine}` : null,
     dossierSection,
+    shoppingSection,
     supplementSection,
     topGaps ? `\n## 关键缺口\n${topGaps}` : '\n当前硬规则无红/黄灯缺口。',
     treeSection

@@ -69,6 +69,7 @@ export function BenchmarkView(props: BenchmarkViewProps) {
   const [discoverAsc, setDiscoverAsc] = useState(snapshot.character.className || '');
   const [discoverSkill, setDiscoverSkill] = useState('');
   const [discoveredGuides, setDiscoveredGuides] = useState<DiscoveredBuildGuide[]>([]);
+  const [discoverFallbackNote, setDiscoverFallbackNote] = useState<string | null>(null);
   const [discoverBusy, setDiscoverBusy] = useState(false);
   const [refreshBusy, setRefreshBusy] = useState(false);
 
@@ -77,7 +78,9 @@ export function BenchmarkView(props: BenchmarkViewProps) {
 
   useEffect(() => {
     setDiscoverAsc(snapshot.character.className || '');
-  }, [snapshot.character.className]);
+    setDiscoveredGuides([]);
+    setDiscoverFallbackNote(null);
+  }, [game, snapshot.character.className]);
 
   const loadInitial = async (forceRefreshMeta = false) => {
     if (!canCallServer) return;
@@ -93,6 +96,11 @@ export function BenchmarkView(props: BenchmarkViewProps) {
       setMetaOverviews(metaRes.overviews ?? []);
       const list = benchRes.benchmarks ?? [];
       setBenchmarks(list);
+      const asc = (snapshot.character.className || '').trim();
+      const hasMatchingAscBench =
+        asc.length > 0 &&
+        list.some((b) => (b.ascendancyName || '').toLowerCase().includes(asc.toLowerCase()));
+
       if (list.length > 0 && !list.some((b) => b.id === selectedBenchId)) {
         const pinnedMatch = pinnedBenchmark ? list.find((b) => b.id === pinnedBenchmark.benchmarkId) : null;
         const first = pinnedMatch ?? list[0];
@@ -106,6 +114,34 @@ export function BenchmarkView(props: BenchmarkViewProps) {
           first.stages.find((s) => s.tier !== 'ag' && s.tier !== 'leveling') ??
           first.stages[0];
         setSelectedItemSetId(preferredStage?.itemSetId ?? '');
+      } else if (list.length === 0) {
+        setSelectedBenchId('');
+        setSelectedItemSetId('');
+      }
+
+      // Auto-discover online popular benchmarks when local library is empty or has no guide for this ascendancy
+      if (list.length === 0 || !hasMatchingAscBench) {
+        setDiscoverBusy(true);
+        try {
+          const disc = await onCallServer<{
+            guides: DiscoveredBuildGuide[];
+            fallbackUsed?: string | null;
+          }>('app_benchmark_discover', {
+            game,
+            ascendancy: asc || undefined,
+            autoImportTop: 0
+          });
+          setDiscoveredGuides(disc.guides ?? []);
+          if (disc.guides && disc.guides.length > 0) {
+            setDiscoverFallbackNote(
+              `已自动按「${asc || game.toUpperCase()}」人气排行拉取 ${disc.guides.length} 份当季带 pobb.in 活链的参考方案，点「一键拉取前 3 入库」或单条「拉取入库」即可开始对标。`
+            );
+          }
+        } catch {
+          // non-fatal auto-discover fallback
+        } finally {
+          setDiscoverBusy(false);
+        }
       }
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
@@ -116,7 +152,7 @@ export function BenchmarkView(props: BenchmarkViewProps) {
 
   useEffect(() => {
     void loadInitial(false);
-  }, [game, canCallServer]);
+  }, [game, snapshot.character.className, canCallServer]);
 
   const activeBench = benchmarks.find((b) => b.id === selectedBenchId) ?? null;
 
@@ -508,30 +544,35 @@ export function BenchmarkView(props: BenchmarkViewProps) {
         )}
       </div>
 
-      {/* 2. Online Live Guide Discovery (poebuilds.cc + pobb.in /raw) */}
+      {/* 2. Online Live Guide Discovery (Step 1/2: Auto-matched by Game + Ascendancy + Skill) */}
       <div className="card">
         <div className="card-header">
           <div>
             <div className="section-title" style={{ marginBottom: 2 }}>
-              在线发现大佬活链 BD（poebuilds.cc + pobb.in 实时拉取）
+              ① 当季热门参考系自动发现（按 {game.toUpperCase()} 升华/技能人气排行拉取 pobb.in 活链）
             </div>
             <div className="muted" style={{ fontSize: 11 }}>
-              无需手动存本地 XML · 直接搜当季高人气作者的 pobb.in 活链并随时检查作者更新
+              优先按升华 + 主技能匹配；缺失时自动回退到同升华热门排行，一键入库即可对标（无需手动导 XML）
             </div>
           </div>
         </div>
+        {discoverFallbackNote && (
+          <div className="banner info" style={{ marginTop: 6, fontSize: 11 }}>
+            {discoverFallbackNote}
+          </div>
+        )}
         <div className="actions-row" style={{ marginTop: 6, gap: 6, flexWrap: 'wrap' }}>
           <input
             className="input"
-            style={{ width: 130, fontSize: 11 }}
-            placeholder="升华（如 Necromancer）"
+            style={{ width: 145, fontSize: 11 }}
+            placeholder={game === 'poe2' ? '升华（如 Gemling Legionnaire）' : '升华（如 Necromancer）'}
             value={discoverAsc}
             onChange={(e) => setDiscoverAsc(e.target.value)}
           />
           <input
             className="input"
             style={{ flex: 1, minWidth: 150, fontSize: 11 }}
-            placeholder="技能关键词（可选，如 Animate Weapon / Spectre）"
+            placeholder={game === 'poe2' ? '技能关键词（可选，如 Grenade / Flameblast / Arc）' : '技能关键词（可选，如 Animate Weapon / Spectre）'}
             value={discoverSkill}
             onChange={(e) => setDiscoverSkill(e.target.value)}
           />
@@ -540,7 +581,7 @@ export function BenchmarkView(props: BenchmarkViewProps) {
             disabled={discoverBusy || !canCallServer}
             onClick={() => void handleDiscover(0)}
           >
-            {discoverBusy ? '搜索中...' : '在线搜大佬 BD'}
+            {discoverBusy ? '检索中...' : '按升华/技能搜热门 BD'}
           </button>
           <button
             className="btn btn-xs btn-primary"
@@ -589,15 +630,15 @@ export function BenchmarkView(props: BenchmarkViewProps) {
         )}
       </div>
 
-      {/* 3. Authoritative PoB Benchmark Library + 4-Dim Diff Runner */}
+      {/* 3. Authoritative PoB Benchmark Library + Diff Runner */}
       <div className="card">
         <div className="card-header">
           <div>
             <div className="section-title" style={{ marginBottom: 2 }}>
-              权威 PoB 标杆库与四维对标（装备 / 6L 技能 / 天赋简中 / 灵体）
+              ② 已入库参考系与多维对标（装备 / 技能 / 天赋简中{game === 'poe1' ? ' / 灵体' : ''}）
             </div>
             <div className="muted" style={{ fontSize: 11 }}>
-              支持在线 pobb.in 活链、PoB 导出码或本地多阶段 XML；点「检查远程更新」自动同步作者最新版
+              点「检查远程更新」自动同步 pobb.in 作者最新版；手动导入仅作底部兜底
             </div>
           </div>
           <div className="actions-row" style={{ gap: 6 }}>
@@ -608,45 +649,8 @@ export function BenchmarkView(props: BenchmarkViewProps) {
             >
               {refreshBusy ? '检查中...' : '检查远程更新'}
             </button>
-            <button
-              className={`btn btn-xs ${importOpen ? 'btn-primary' : ''}`}
-              onClick={() => setImportOpen((v) => !v)}
-            >
-              {importOpen ? '收起导入' : '+ 手动导入'}
-            </button>
           </div>
         </div>
-
-        {importOpen && (
-          <div className="appraisal-box" style={{ marginTop: 6 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <input
-                className="input"
-                style={{ fontSize: 11 }}
-                placeholder="自定义标杆名称（可选，如：S31 某主播中配作业）"
-                value={importTitle}
-                onChange={(e) => setImportTitle(e.target.value)}
-              />
-              <textarea
-                className="input"
-                rows={3}
-                style={{ fontSize: 11, fontFamily: 'monospace' }}
-                placeholder="粘贴 pobb.in 链接、PoB 导出码，或本机 .xml 路径（如 D:\PoeCharm\...\sleepycat.xml）"
-                value={importInput}
-                onChange={(e) => setImportInput(e.target.value)}
-              />
-              <div className="actions-row" style={{ justifyContent: 'flex-end' }}>
-                <button
-                  className="btn btn-xs btn-primary"
-                  disabled={importBusy || !importInput.trim()}
-                  onClick={() => void handleImport()}
-                >
-                  {importBusy ? '解析导入中...' : '解析并加入标杆库'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         <div className="actions-row" style={{ marginTop: 8, gap: 6, flexWrap: 'wrap' }}>
           <select
@@ -656,7 +660,9 @@ export function BenchmarkView(props: BenchmarkViewProps) {
             onChange={(e) => handleSelectBench(e.target.value)}
           >
             {benchmarks.length === 0 ? (
-              <option value="">标杆库为空 — 请先点右上角「+ 导入标杆 PoB」</option>
+              <option value="">
+                当前 {game.toUpperCase()} 标杆库为空 — 请直接从上方「当季热门参考系」一键拉取入库
+              </option>
             ) : (
               benchmarks.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -836,21 +842,63 @@ export function BenchmarkView(props: BenchmarkViewProps) {
               </div>
             </div>
 
-            {/* Dim 4: Spectre Diff */}
-            <div className="appraisal-box">
-              <strong>
-                ④ 灵体对比（你 {diffReport.spectreDiff.playerSpectres.length} 只 vs 标杆{' '}
-                {diffReport.spectreDiff.targetSpectres.length} 只）
-              </strong>
-              <div className="muted" style={{ fontSize: 10.5, marginTop: 3 }}>
-                标杆多带：{diffReport.spectreDiff.missingInPlayer.map((s) => s.split('/').pop()).join('、') || '无'}
-                {' ｜ '}
-                你多带：{diffReport.spectreDiff.extraInPlayer.map((s) => s.split('/').pop()).join('、') || '无'}
+            {/* Dim 4: Spectre Diff (PoE1 only) */}
+            {game === 'poe1' && (
+              <div className="appraisal-box">
+                <strong>
+                  ④ 灵体对比（你 {diffReport.spectreDiff.playerSpectres.length} 只 vs 标杆{' '}
+                  {diffReport.spectreDiff.targetSpectres.length} 只）
+                </strong>
+                <div className="muted" style={{ fontSize: 10.5, marginTop: 3 }}>
+                  标杆多带：{diffReport.spectreDiff.missingInPlayer.map((s) => s.split('/').pop()).join('、') || '无'}
+                  {' ｜ '}
+                  你多带：{diffReport.spectreDiff.extraInPlayer.map((s) => s.split('/').pop()).join('、') || '无'}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
       </div>
+
+      {/* 4. Fallback Manual Import (Collapsed by default; secondary to online discovery) */}
+      <details
+        className="card"
+        open={importOpen}
+        onToggle={(e) => setImportOpen((e.currentTarget as HTMLDetailsElement).open)}
+      >
+        <summary style={{ cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
+          ③ 后备兜底：手动提交本地 XML / PoB 导出码 / pobb.in 链接
+        </summary>
+        <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+          当在线热门库未收录冷门小众构筑，或你想对标自己保存的本地 PoB 作业时使用
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+          <input
+            className="input"
+            style={{ fontSize: 11 }}
+            placeholder="自定义标杆名称（可选，如：PoE2 自研榴弹火爆作业）"
+            value={importTitle}
+            onChange={(e) => setImportTitle(e.target.value)}
+          />
+          <textarea
+            className="input"
+            rows={3}
+            style={{ fontSize: 11, fontFamily: 'monospace' }}
+            placeholder="粘贴 pobb.in 链接、PoB 导出码，或本机 .xml 路径"
+            value={importInput}
+            onChange={(e) => setImportInput(e.target.value)}
+          />
+          <div className="actions-row" style={{ justifyContent: 'flex-end' }}>
+            <button
+              className="btn btn-xs btn-primary"
+              disabled={importBusy || !importInput.trim()}
+              onClick={() => void handleImport()}
+            >
+              {importBusy ? '解析导入中...' : '解析并加入标杆库'}
+            </button>
+          </div>
+        </div>
+      </details>
     </>
   );
 }

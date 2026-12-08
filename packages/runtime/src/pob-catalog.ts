@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+  GameId,
   PobAgPreset,
   PobCatalogPayload,
   PobQuickModPreset,
@@ -723,7 +724,51 @@ function scoreSpectreMatch(entry: PobSpectreCatalogEntry, rawQuery: string, toke
   return 0;
 }
 
-export function getPobCatalog(query?: string, limit = 80): PobCatalogPayload {
+export const POE2_QUICK_MOD_PRESETS: PobQuickModPreset[] = [
+  { label: '+15% 全元素抗', modLine: '+15% to all Elemental Resistances' },
+  { label: '+15% 混沌抗', modLine: '+15% to Chaos Resistance' },
+  { label: '+100 最大生命', modLine: '+100 to maximum Life' },
+  { label: '+100 最大护盾', modLine: '+100 to maximum Energy Shield' },
+  { label: '+30 精魂 Spirit', modLine: '+30 to Spirit' },
+  { label: '+15% 攻速', modLine: '15% increased Attack Speed' },
+  { label: '+15% 施法速度', modLine: '15% increased Cast Speed' },
+  { label: '+25% 暴击伤害加成', modLine: '+25% to Critical Damage Bonus' },
+  { label: '+10% 格挡几率', modLine: '+10% to Block chance' }
+];
+
+export const POE2_CUSTOM_COMBAT_PRESETS = [
+  {
+    label: '敌人感电 Shock (+20% 易伤)',
+    note: '模拟 PoE2 常规感电（默认 20% 承受伤害提高）',
+    lines: ['Enemies take 20% increased Damage']
+  },
+  {
+    label: '元素抗性暴露 Exposure (-20%)',
+    note: '模拟火焰/冰霜/闪电暴露减抗',
+    lines: ['Nearby Enemies have -20% to all Elemental Resistances']
+  },
+  {
+    label: '+30 精魂 Spirit 空间测试',
+    note: '模拟项链/护甲新增精魂词缀后的光环承载余量',
+    lines: ['+30 to Spirit']
+  },
+  {
+    label: '全域攻速/施速 +20%（药剂/技能增益模拟）',
+    note: '模拟战斗中常驻速度类 Buff',
+    lines: ['20% increased Attack and Cast Speed']
+  }
+];
+
+export function getPobCatalog(query?: string, limit = 80, game: GameId = 'poe1'): PobCatalogPayload {
+  if (game === 'poe2') {
+    return {
+      spectres: [],
+      agPresets: [],
+      visceraCatalog: [],
+      quickMods: POE2_QUICK_MOD_PRESETS,
+      customCombatPresets: POE2_CUSTOM_COMBAT_PRESETS
+    };
+  }
   const all = loadSpectreCatalog();
   const rawQuery = (query ?? '').trim().toLowerCase();
   let filtered = all;

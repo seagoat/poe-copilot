@@ -423,10 +423,61 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
             ? `[缓存 · ${Math.max(1, Math.round(result.freshness.ageSec / 60))}分钟前${result.freshness.stale ? ' · 已超期' : ''} · 历史${result.freshness.historyCount}条]`
             : `[实时查询 · 历史${result.freshness.historyCount}条]`
           : '';
+        const channelLabel = result.channel === 'currency_exchange' ? '国服通货交易所' : '市集搜索';
+        const listingLines: string[] = [];
+        if (result.channel !== 'currency_exchange' && result.listings.length > 0) {
+          listingLines.push('\n## 返回候选商品明细（请直接在本地按策略/词缀类型/空前后缀筛选排序，给用户 Top-3 实货推荐）');
+          for (const [idx, l] of result.listings.slice(0, 12).entries()) {
+            const priceStr =
+              l.price?.amount != null ? `${l.price.amount} ${l.price.currency ?? ''}`.trim() : '无标价';
+            const title =
+              l.item.name && l.item.name !== l.item.typeLine
+                ? `${l.item.name}（${l.item.typeLine}）`
+                : l.item.typeLine || l.item.baseType || '未知物品';
+            const metaParts = [
+              l.item.ilvl != null ? `iLvl ${l.item.ilvl}` : null,
+              l.item.corrupted ? '已腐化' : '未腐化',
+              l.item.affixes
+                ? `前${l.item.affixes.prefixes}/${l.item.affixes.maxEach}·后${l.item.affixes.suffixes}/${l.item.affixes.maxEach}` +
+                  (l.item.affixes.openPrefixes > 0 || l.item.affixes.openSuffixes > 0
+                    ? `（${[
+                        l.item.affixes.openPrefixes > 0 ? `空${l.item.affixes.openPrefixes}前` : null,
+                        l.item.affixes.openSuffixes > 0 ? `空${l.item.affixes.openSuffixes}后` : null
+                      ]
+                        .filter(Boolean)
+                        .join('/')}）`
+                    : '（满前后缀）')
+                : null,
+              l.seller.account ? `卖家 @${l.seller.account}` : null,
+              l.indexedAt ? `挂单 ${l.indexedAt}` : null
+            ].filter(Boolean);
+
+            const modGroups: string[] = [];
+            if (l.item.implicitMods?.length) modGroups.push(`[基底] ${l.item.implicitMods.join(' / ')}`);
+            if (l.item.enchantMods?.length) modGroups.push(`[附魔] ${l.item.enchantMods.join(' / ')}`);
+            if (l.item.fracturedMods?.length) modGroups.push(`[分裂] ${l.item.fracturedMods.join(' / ')}`);
+            if (l.item.explicitMods?.length) modGroups.push(`[原生] ${l.item.explicitMods.join(' / ')}`);
+            if (l.item.craftedMods?.length) modGroups.push(`[工艺] ${l.item.craftedMods.join(' / ')}`);
+            if (l.item.runeMods?.length) modGroups.push(`[符文] ${l.item.runeMods.join(' / ')}`);
+            const modsStr =
+              modGroups.length > 0
+                ? modGroups.join(' ｜ ')
+                : l.item.modsCn.length > 0
+                  ? l.item.modsCn.join(' / ')
+                  : '（无词缀明细）';
+
+            listingLines.push(`#${idx + 1} [${priceStr}] ${title} | ${metaParts.join(' · ')}\n    ${modsStr}`);
+          }
+        }
         const summary = [
-          `市集搜索 [${result.game.toUpperCase()} / ${result.league ?? '?'}] ${freshTag}：共匹配 ${result.total} 条，返回 ${result.returned} 条。`,
-          statText ? `分币种行情：${statText}` : '暂无明确标价统计。'
-        ].join('\n');
+          `${channelLabel} [${result.game.toUpperCase()} / ${result.league ?? '?'}] ${freshTag}：共匹配 ${result.total} 条，返回 ${result.returned} 条。`,
+          statText ? `分币种行情：${statText}` : '暂无明确标价统计。',
+          result.tradeUrl ? `市集链接：${result.tradeUrl}` : null,
+          ...(result.notes && result.notes.length > 0 ? result.notes.map((n) => `说明：${n}`) : []),
+          ...listingLines
+        ]
+          .filter(Boolean)
+          .join('\n');
         return okResult(summary, result as unknown as Record<string, unknown>);
       } catch (error) {
         return errResult(error);
@@ -881,7 +932,7 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           status.lastFailure ? `最近失败：${status.lastFailure.snapshotId ?? '?'} · ${status.lastFailure.error ?? ''}` : null,
           probe ? `网络校验：${probe.ok ? '通过' : '失败'} · ${String(probe.message ?? '')}` : null,
           `登录页：${status.loginUrl}`,
-          `更新入口：/poe/session（DSH 面板）`,
+          `更新入口：侧边栏角色页「更新登录态」（Antigravity 原地更新 / DSH /poe/session / Standalone /session）`,
           `提示：${status.hint}`
         ]
           .filter(Boolean)
@@ -930,8 +981,7 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     {
       title: '角色快照时间线（含变化摘要）',
       description:
-        '从 poe-character-mcp 的长期仓库读取某角色最近的快照时间线：等级、天赋点数、身上宝石数、非绑定神圣石/混沌石，' +
-        '以及与上一快照的差异（哪些装备槽换了、天赋点数增减、宝石数、D/C 变化）。纯本地 SQL，秒回，适合回答「最近有什么变化」。',
+        '从 poe-character-mcp 读取某角色最近的快照时间线（PoE1 走长期仓库 SQL，含非绑定 D/C；PoE2 走 WeGame 本地历史 JSONL，含天赋/技能/装备槽位，无仓库通货）。',
       inputSchema: {
         game: gameEnum,
         characterName: z.string().optional().describe('角色名；默认当前/最新角色'),
@@ -941,9 +991,10 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     async (args) => {
       try {
         const game: GameId = args.game ?? 'poe1';
-        if (game !== 'poe1') return errResult(new Error('角色快照时间线目前仅支持 PoE1'));
+        const effectiveCharacter = args.characterName ?? runtime.activeContextByGame[game]?.characterName ?? undefined;
         const res = await runtime.upstream.getCharacterTimeline({
-          characterName: args.characterName,
+          game,
+          characterName: effectiveCharacter,
           limit: args.limit
         });
         return okResult(String(res?.text ?? ''), res as Record<string, unknown>);
@@ -958,8 +1009,7 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     {
       title: '两个快照的差异（装备/天赋/宝石/通货）',
       description:
-        '对比同一角色的两次快照：装备槽变化（含互换识别，带物品名/ilvl/链接）、天赋点入与退出（带节点名）、专精改动、' +
-        '宝石等级/品质变化、通货增减（区分非绑定/绑定）。默认「最新 vs 上一个」。数据在 poe-character-mcp 的仓库里，纯本地。',
+        '对比同一角色的两次快照（PoE1 / PoE2）：装备槽变化（含互换识别）、天赋点入与退出、技能/宝石变化、通货增减（仅 PoE1）。默认「最新 vs 上一个」。纯本地读取。',
       inputSchema: {
         game: gameEnum,
         characterName: z.string().optional().describe('角色名；默认当前/最新角色'),
@@ -970,9 +1020,10 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     async (args) => {
       try {
         const game: GameId = args.game ?? 'poe1';
-        if (game !== 'poe1') return errResult(new Error('快照对比目前仅支持 PoE1'));
+        const effectiveCharacter = args.characterName ?? runtime.activeContextByGame[game]?.characterName ?? undefined;
         const res = await runtime.upstream.getCharacterDiff({
-          characterName: args.characterName,
+          game,
+          characterName: effectiveCharacter,
           from: args.from,
           to: args.to
         });
@@ -1026,7 +1077,9 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
                 ])
               )
               .optional(),
-            pantheon: z.string().optional()
+            pantheon: z.string().optional(),
+            weaponSetNotes: z.string().optional(),
+            spiritNotes: z.string().optional()
           })
           .optional()
       }
@@ -1807,7 +1860,9 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
                 ])
               )
               .optional(),
-            pantheon: z.string().optional()
+            pantheon: z.string().optional(),
+            weaponSetNotes: z.string().optional(),
+            spiritNotes: z.string().optional()
           })
           .optional()
       },
@@ -1917,9 +1972,10 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
   registrar.registerTool(
     'app_get_pob_catalog',
     {
-      title: 'App get verified PoB Spectre & Animate Guardian catalog',
-      description: 'Zero-token lookup of PoB1 verified Spectre IDs (parsed from Data/Spectres.lua), AG unique presets with full itemText, and Chinese quick-mod simulation templates.',
+      title: 'App get verified PoB catalog & presets (game-aware)',
+      description: 'Zero-token lookup of PoB verified Spectre IDs (PoE1), AG unique presets (PoE1), and game-specific quick-mod / combat simulation templates.',
       inputSchema: {
+        game: z.enum(['poe1', 'poe2']).optional(),
         query: z.string().optional(),
         limit: z.number().int().min(10).max(200).optional()
       },
@@ -1927,7 +1983,7 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     },
     async (args) => {
       try {
-        const catalog = getPobCatalog(args.query, args.limit ?? 60);
+        const catalog = getPobCatalog(args.query, args.limit ?? 60, args.game ?? 'poe1');
         return okResult('ok', catalog as unknown as Record<string, unknown>);
       } catch (error) {
         return errResult(error);
@@ -2581,10 +2637,11 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
   registrar.registerTool(
     'manage_dossier',
     {
-      title: 'Manage per-character strategic direction & decision notes',
+      title: 'Manage per-character strategic direction & structured proposal ledger',
       description:
-        'Persist the active character build direction, stage notes, and key decisions (e.g. keep Mageblood for Stage 9, ' +
-        'gem quality priorities) in the shared data dir so every conversation and sidebar panel stays aligned.',
+        'Persist the active character build direction, stage notes, and structured proposal evaluations ' +
+        '(problem, proposal, PoB benefit, Trade cost, verdict [adopted/rejected/deferred/done/note], reason, revisitWhen) ' +
+        'so every new conversation reuses past conclusions and NEVER repeats already-rejected or already-evaluated proposals.',
       inputSchema: {
         action: z.enum(['get', 'set_direction', 'add_decision', 'remove_decision']),
         game: gameEnum,
@@ -2592,28 +2649,69 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         direction: z.string().optional().describe('Overall build direction summary'),
         stageNote: z.string().optional().describe('Current progression stage note'),
         id: z.string().optional().describe('Decision note id (for update/remove)'),
-        topic: z.string().optional().describe('Short decision topic label'),
-        summary: z.string().optional().describe('Concise decision conclusion')
+        topic: z.string().optional().describe('Short proposal / decision topic label'),
+        summary: z.string().optional().describe('One-line summary (auto-synthesized if structured fields are given)'),
+        verdict: z
+          .enum(['adopted', 'rejected', 'deferred', 'done', 'note'])
+          .optional()
+          .describe('Conclusion status: adopted (采纳待做), rejected (否决禁重提), deferred (搁置待条件), done (已完成), note (一般备忘)'),
+        problem: z.string().optional().describe('What gap/problem this proposal aimed to solve'),
+        proposal: z.string().optional().describe('Concrete upgrade/craft/respec option evaluated'),
+        benefit: z.string().optional().describe('Quantified PoB benefit (e.g. ΔDPS +14.2%, ΔEHP +18%)'),
+        cost: z.string().optional().describe('Quantified Trade/currency cost with date (e.g. 15D成品 / 自制5-7D每次)'),
+        reason: z.string().optional().describe('Why this verdict was reached'),
+        revisitWhen: z.string().optional().describe('Concrete trigger to re-evaluate later (e.g. 价格跌破10D 或 流动身家>=25D)'),
+        snapshotId: z.string().optional().describe('Snapshot ID when evaluated (defaults to active snapshot)')
       }
     },
     async (args) => {
       try {
         const game: GameId = args.game ?? 'poe1';
+        const activeCtx = runtime.activeContextByGame[game];
         const charName =
           args.characterName?.trim() ||
-          runtime.activeContextByGame[game]?.characterName ||
+          activeCtx?.characterName ||
           (await runtime.upstream.getCharacterSnapshot(game)).character.name;
+
+        const fmtVerdict = (v?: string) => {
+          switch (v) {
+            case 'adopted':
+              return '✅已采纳';
+            case 'rejected':
+              return '❌已否决';
+            case 'deferred':
+              return '⏸已搁置';
+            case 'done':
+              return '🏁已完成';
+            default:
+              return '📝备忘';
+          }
+        };
+
+        const fmtDecision = (d: import('@poe-copilot/core').CharacterDecisionNote) => {
+          const date = (d.updatedAt || d.createdAt || '').slice(0, 10);
+          const parts = [
+            d.problem ? `问题:${d.problem}` : null,
+            d.proposal ? `方案:${d.proposal}` : null,
+            d.benefit ? `收益:${d.benefit}` : null,
+            d.cost ? `成本:${d.cost}` : null,
+            d.reason ? `原因:${d.reason}` : null,
+            d.revisitWhen ? `重评条件:${d.revisitWhen}` : null
+          ].filter(Boolean);
+          const body = parts.length > 0 ? parts.join(' ｜ ') : d.summary;
+          return `- [${fmtVerdict(d.verdict)} · ${d.topic}${date ? ` · ${date}` : ''}] ${body} (\`${d.id}\`)`;
+        };
 
         if (args.action === 'get') {
           const dossier = runtime.dossiers.get(game, charName);
           if (!dossier) {
-            return okResult(`角色「${charName}」尚未记录全局方向与决策备忘。`, { dossier: null });
+            return okResult(`角色「${charName}」尚未记录全局方向与方案评估账本。`, { dossier: null });
           }
           const lines = [
-            `# ${charName} 全局方向与决策备忘`,
+            `# ${charName} 全局方向与方案评估账本`,
             dossier.direction ? `- 方向：${dossier.direction}` : null,
             dossier.stageNote ? `- 阶段：${dossier.stageNote}` : null,
-            ...dossier.decisions.map((d) => `- [${d.topic}] ${d.summary} (${d.id})`)
+            ...dossier.decisions.map(fmtDecision)
           ].filter(Boolean);
           return okResult(lines.join('\n'), { dossier });
         }
@@ -2627,15 +2725,26 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         }
 
         if (args.action === 'add_decision') {
-          if (!args.topic || !args.summary) {
-            throw new Error('add_decision 需要提供 topic 和 summary');
+          if (!args.topic) {
+            throw new Error('add_decision 需要提供 topic（以及 summary 或 problem/proposal/reason）');
+          }
+          if (!args.summary && !args.proposal && !args.reason && !args.problem) {
+            throw new Error('add_decision 至少需要提供 summary 或 structured 字段（problem/proposal/reason）');
           }
           const { dossier, note } = runtime.dossiers.upsertDecision(game, charName, {
             id: args.id,
             topic: args.topic,
-            summary: args.summary
+            summary: args.summary,
+            verdict: args.verdict,
+            problem: args.problem,
+            proposal: args.proposal,
+            benefit: args.benefit,
+            cost: args.cost,
+            reason: args.reason,
+            revisitWhen: args.revisitWhen,
+            snapshotId: args.snapshotId ?? activeCtx?.snapshotId ?? null
           });
-          return okResult(`已记录决策「${note.topic}」：${note.summary}`, { dossier, note });
+          return okResult(`已记录方案结论 ${fmtDecision(note)}`, { dossier, note });
         }
 
         // remove_decision
@@ -2970,6 +3079,62 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       try {
         const res = await buildAndWriteShareHtml(args);
         return okResult('ok', res);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_update_session',
+    {
+      title: 'App update local POESESSID cookie file',
+      description:
+        'App-only local write to pipeline session.txt (never exposed to the LLM). ' +
+        'Accepts a bare 32-hex value or full Cookie string, persists locally, and optionally runs a live probe.',
+      inputSchema: {
+        cookie: z.string().min(16).describe('Raw 32-hex value or full Cookie header string'),
+        probe: z.boolean().optional().describe('Run a live market API check immediately after writing (default true)')
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const written = runtime.writeSessionCookie(args.cookie);
+        if (!written.ok) {
+          return errResult(new Error(written.error ?? '写入 session.txt 失败'));
+        }
+        let status = runtime.readSessionStatus();
+        let probe: Record<string, unknown> | null = null;
+        if (args.probe !== false) {
+          try {
+            await runtime.upstream.getMyMarket({
+              game: 'poe1',
+              mode: 'listings',
+              limit: 1,
+              cacheMode: 'live'
+            });
+            probe = { ok: true, message: '市集 API 可访问，cookie 有效' };
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            probe = { ok: false, message };
+            if (/AUTH_EXPIRED|HTTP 401|Unauthorized/i.test(message)) {
+              status = {
+                ...status,
+                expired: true,
+                hint: '新写入的登录态校验返回 401，请确认浏览器已重新登录官网并复制最新值'
+              };
+            }
+          }
+        }
+        // Never echo or log the cookie value itself.
+        return okResult('ok', {
+          ok: true,
+          savedAt: written.savedAt ?? null,
+          sessionFile: written.sessionFile ?? null,
+          status,
+          probe
+        });
       } catch (error) {
         return errResult(error);
       }

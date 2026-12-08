@@ -27,9 +27,9 @@ import { LayoutView } from './LayoutView';
 import { PobWorkbench } from './PobWorkbench';
 import { HistoryPanel } from './HistoryView';
 
-type TabKey = 'character' | 'diagnostics' | 'benchmark' | 'todos' | 'gear' | 'trade';
+type TabKey = 'character' | 'benchmark' | 'diagnostics' | 'todos' | 'gear' | 'trade';
 
-const TAB_KEYS: TabKey[] = ['character', 'diagnostics', 'benchmark', 'todos', 'gear', 'trade'];
+const TAB_KEYS: TabKey[] = ['character', 'benchmark', 'diagnostics', 'todos', 'gear', 'trade'];
 
 function extractStructured<T>(result: { structuredContent?: unknown; content?: Array<{ type?: string; text?: string }>; isError?: boolean } | null | undefined): { ok: boolean; data?: T; errorText?: string } {
   if (!result) return { ok: false, errorText: '空响应' };
@@ -106,6 +106,9 @@ export function AppView() {
   const [sessionStatus, setSessionStatus] = useState<SessionStatusPayload | null>(null);
   const [sessionProbe, setSessionProbe] = useState<{ ok: boolean; message: string } | null>(null);
   const [sessionBusy, setSessionBusy] = useState(false);
+  const [showSessionEditor, setShowSessionEditor] = useState(false);
+  const [sessionCookieDraft, setSessionCookieDraft] = useState('');
+  const [sessionSaveBusy, setSessionSaveBusy] = useState(false);
   const [accountDraft, setAccountDraft] = useState('');
   const [characterDraft, setCharacterDraft] = useState('');
   const [leagueDraft, setLeagueDraft] = useState('');
@@ -286,7 +289,7 @@ export function AppView() {
       // with whichever character the user just picked, otherwise the next fetch uses
       // the old account and dies with 401.
       const target = state.availableCharacters?.find((c) => c.latestSnapshotId === snapshotId);
-      if (target?.accountName && target.accountName !== state.snapshot.accountName) {
+      if (state.game === 'poe1' && target?.accountName && target.accountName !== state.snapshot.accountName) {
         try {
           await callServer('switch_account', {
             accountName: target.accountName,
@@ -807,6 +810,43 @@ export function AppView() {
     }
   };
 
+  // Antigravity 原地更新登录态：走 APP_ONLY 工具直接从侧边栏写本地 session.txt，永不进对话/模型上下文
+  const handleSaveSessionCookie = async () => {
+    const raw = sessionCookieDraft.trim();
+    if (!raw) {
+      setErrorMsg('请粘贴 32 位 POESESSID 或整段 Cookie');
+      return;
+    }
+    setSessionSaveBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await callServer<{
+        ok: boolean;
+        status?: SessionStatusPayload | null;
+        probe?: { ok?: boolean; message?: string } | null;
+      }>('app_update_session', { cookie: raw, probe: true });
+      setSessionCookieDraft('');
+      if (res.status) setSessionStatus(res.status);
+      if (res.probe) {
+        setSessionProbe({ ok: Boolean(res.probe.ok), message: String(res.probe.message ?? '') });
+      }
+      if (res.probe?.ok) {
+        setShowSessionEditor(false);
+        showToast('登录态已写入本地 session.txt 并校验通过');
+        await loadState({
+          game: state?.game ?? 'poe1',
+          ...(state?.snapshot?.snapshotId ? { snapshot: state.snapshot.snapshotId } : {})
+        });
+      } else {
+        showToast('已写入 session.txt，但网络校验未通过，请查看下方提示');
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSessionSaveBusy(false);
+    }
+  };
+
   // 选中物品；若它在另一个仓库页，顺便切过去让 1:1 网格显示出它的位置
   const selectGearItem = (item: StashLayoutItem, kind: 'equipment' | 'inventory' | 'stash') => {
     setSelectedItemKey(item.itemKey);
@@ -1037,6 +1077,8 @@ export function AppView() {
     animateGuardian: PobAgGearEntry[];
     graftOrMerc: Array<string | PobVisceraEntry>;
     customMods: string[];
+    weaponSetNotes?: string;
+    spiritNotes?: string;
   }) => {
     if (!state) return;
     setErrorMsg(null);
@@ -1055,7 +1097,9 @@ export function AppView() {
         entities: {
           spectres: payload.spectres,
           animateGuardian: payload.animateGuardian,
-          graftOrMerc: payload.graftOrMerc
+          graftOrMerc: payload.graftOrMerc,
+          ...(payload.weaponSetNotes !== undefined ? { weaponSetNotes: payload.weaponSetNotes } : {}),
+          ...(payload.spiritNotes !== undefined ? { spiritNotes: payload.spiritNotes } : {})
         }
       });
       if (res.dashboard) {
@@ -1341,11 +1385,11 @@ export function AppView() {
           <button className={`tab ${tab === 'character' ? 'active' : ''}`} onClick={() => setTab('character')}>
             角色
           </button>
-          <button className={`tab ${tab === 'diagnostics' ? 'active' : ''}`} onClick={() => setTab('diagnostics')}>
-            诊断缺口 ({report.summary.red}红/{report.summary.yellow}黄)
-          </button>
           <button className={`tab ${tab === 'benchmark' ? 'active' : ''}`} onClick={() => setTab('benchmark')}>
             参考系
+          </button>
+          <button className={`tab ${tab === 'diagnostics' ? 'active' : ''}`} onClick={() => setTab('diagnostics')}>
+            诊断缺口 ({report.summary.red}红/{report.summary.yellow}黄)
           </button>
           <button className={`tab ${tab === 'todos' ? 'active' : ''}`} onClick={() => setTab('todos')}>
             待办 ({openTodoCount})
@@ -1371,10 +1415,10 @@ export function AppView() {
       <main className="main">
         {busyLabel && <div className="banner info">{busyLabel}</div>}
         {toastMsg && <div className="banner info">{toastMsg}</div>}
-        {tab === 'benchmark' && state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0) && (
+        {(tab === 'benchmark' || tab === 'todos') && state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0) && (
           <div className="card" style={{ borderLeft: '3px solid var(--accent, #60a5fa)' }}>
             <div className="card-header">
-              <strong>📌 角色全局方向与决策备忘（跨对话/双端共享）</strong>
+              <strong>📌 角色方向与方案评估账本（跨对话防重提 · 共 {state.dossier.decisions.length} 条）</strong>
               {state.pinnedBenchmark && (
                 <span className="badge badge-green">主路线：{state.pinnedBenchmark.itemSetTitle ?? state.pinnedBenchmark.benchmarkTitle}</span>
               )}
@@ -1391,15 +1435,58 @@ export function AppView() {
               </div>
             )}
             {state.dossier.decisions.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 6 }}>
-                {state.dossier.decisions.map((d) => (
-                  <div key={d.id} style={{ fontSize: 11.5 }}>
-                    <span className="badge badge-info" style={{ marginRight: 6, fontSize: 10 }}>
-                      {d.topic}
-                    </span>
-                    <span>{d.summary}</span>
-                  </div>
-                ))}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                {state.dossier.decisions.map((d) => {
+                  const verdictBadge =
+                    d.verdict === 'rejected'
+                      ? { label: '❌ 已否决', cls: 'badge-red' }
+                      : d.verdict === 'deferred'
+                        ? { label: '⏸ 已搁置', cls: 'badge-yellow' }
+                        : d.verdict === 'adopted'
+                          ? { label: '✅ 已采纳', cls: 'badge-green' }
+                          : d.verdict === 'done'
+                            ? { label: '🏁 已完成', cls: 'badge-green' }
+                            : { label: '📝 备忘', cls: 'badge-info' };
+                  const dateStr = (d.updatedAt || d.createdAt || '').slice(0, 10);
+                  const hasStructured = Boolean(d.problem || d.proposal || d.benefit || d.cost || d.reason || d.revisitWhen);
+                  return (
+                    <div
+                      key={d.id}
+                      style={{
+                        fontSize: 11.5,
+                        padding: '5px 8px',
+                        borderRadius: 6,
+                        background: 'rgba(128,128,128,0.06)',
+                        border: '1px solid var(--border, rgba(128,128,128,0.18))'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span className={`badge ${verdictBadge.cls}`} style={{ fontSize: 10 }}>
+                          {verdictBadge.label}
+                        </span>
+                        <strong>{d.topic}</strong>
+                        {dateStr && <span className="muted" style={{ fontSize: 10.5 }}>{dateStr}</span>}
+                      </div>
+                      {hasStructured ? (
+                        <div style={{ marginTop: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          {d.problem && <div><span className="muted">问题：</span>{d.problem}</div>}
+                          {d.proposal && <div><span className="muted">方案：</span>{d.proposal}</div>}
+                          {(d.benefit || d.cost) && (
+                            <div>
+                              {d.benefit && <><span className="muted">PoB收益：</span>{d.benefit}</>}
+                              {d.benefit && d.cost && ' ｜ '}
+                              {d.cost && <><span className="muted">市集成本：</span>{d.cost}</>}
+                            </div>
+                          )}
+                          {d.reason && <div><span className="muted">结论原因：</span>{d.reason}</div>}
+                          {d.revisitWhen && <div className="muted" style={{ fontSize: 11 }}>重评条件：{d.revisitWhen}</div>}
+                        </div>
+                      ) : (
+                        <div style={{ marginTop: 3 }}>{d.summary}</div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1426,9 +1513,30 @@ export function AppView() {
               {state.contextWarnings.some(
                 (w) => w.code === 'TRADE_SESSION_MISSING' || w.code === 'TRADE_LEAGUE_DRIFT'
               ) && (
-                <button className="btn btn-xs" onClick={() => void loadSession(true)}>
-                  检查登录态
-                </button>
+                <>
+                  <button className="btn btn-xs" onClick={() => void loadSession(true)}>
+                    检查登录态
+                  </button>
+                  {transportKind === 'dsh' ? (
+                    <a className="btn btn-xs btn-primary" href="/poe/session" target="_blank" rel="noreferrer">
+                      更新登录态
+                    </a>
+                  ) : transportKind === 'standalone' ? (
+                    <a className="btn btn-xs btn-primary" href="/session" target="_blank" rel="noreferrer">
+                      更新登录态
+                    </a>
+                  ) : (
+                    <button
+                      className="btn btn-xs btn-primary"
+                      onClick={() => {
+                        setTab('character');
+                        setShowSessionEditor(true);
+                      }}
+                    >
+                      更新登录态
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -1442,7 +1550,7 @@ export function AppView() {
           </div>
         )}
 
-        {/* TAB 1: DIAGNOSTICS */}
+        {/* TAB 1: CHARACTER */}
         {tab === 'character' && (
           <>
             <div className="card">
@@ -1454,7 +1562,8 @@ export function AppView() {
                     }`}
                   />
                   <strong>
-                    登录态 {!sessionStatus ? '读取中…' : !sessionStatus.present ? '未配置' : sessionStatus.expired ? '已过期' : '正常'}
+                    {state.game === 'poe2' ? '国服市集登录态（与 PoE1 共用）' : '登录态'}{' '}
+                    {!sessionStatus ? '读取中…' : !sessionStatus.present ? '未配置' : sessionStatus.expired ? '已过期' : '正常'}
                   </strong>
                   <span className="muted">
                     {sessionStatus?.savedAt
@@ -1462,9 +1571,14 @@ export function AppView() {
                       : sessionStatus && !sessionStatus.present
                         ? ' · 没有 session.txt'
                         : ''}
-                    {sessionStatus?.targetCharacter ? ` · 配置目标 ${sessionStatus.targetCharacter}` : ''}
-                    {sessionStatus?.accountName
+                    {state.game === 'poe1' && sessionStatus?.targetCharacter
+                      ? ` · 配置目标 ${sessionStatus.targetCharacter}`
+                      : ''}
+                    {state.game === 'poe1' && sessionStatus?.accountName
                       ? ` · 账号 ${sessionStatus.accountName}${sessionStatus.league ? ` / ${sessionStatus.league}` : ''}`
+                      : ''}
+                    {state.game === 'poe2'
+                      ? ` · 角色数据源：WeGame 分享码（免 Cookie 自动轮换） · 当前 ${snapshot.character.name}${snapshot.character.league ? ` / ${snapshot.character.league}` : ''}`
                       : ''}
                   </span>
                 </div>
@@ -1474,17 +1588,79 @@ export function AppView() {
                   </button>
                   {transportKind === 'dsh' && (
                     <a className="btn btn-xs btn-primary" href="/poe/session" target="_blank" rel="noreferrer">
-                      更新登录态
+                      {state.game === 'poe2' ? '更新市集 Cookie' : '更新登录态'}
                     </a>
                   )}
                   {transportKind === 'standalone' && (
                     <a className="btn btn-xs btn-primary" href="/session" target="_blank" rel="noreferrer">
-                      更新登录态
+                      {state.game === 'poe2' ? '更新市集 Cookie' : '更新登录态'}
                     </a>
+                  )}
+                  {transportKind !== 'dsh' && transportKind !== 'standalone' && (
+                    <button
+                      className="btn btn-xs btn-primary"
+                      onClick={() => setShowSessionEditor((v) => !v)}
+                      disabled={sessionSaveBusy}
+                    >
+                      {showSessionEditor ? '收起更新框' : state.game === 'poe2' ? '更新市集 Cookie' : '更新登录态'}
+                    </button>
                   )}
                 </div>
               </div>
-              {sessionStatus?.targetCharacter && sessionStatus.targetCharacter !== snapshot.character.name && (
+              {showSessionEditor && transportKind !== 'dsh' && transportKind !== 'standalone' && (
+                <div className="sub-card" style={{ marginTop: 8, padding: 10, border: '1px solid var(--border-2)', borderRadius: 6, background: 'var(--bg-2)' }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                    本地直写 session.txt（仅在侧边栏与本地 MCP 间传递，不经过对话/模型）
+                  </div>
+                  <div className="muted" style={{ fontSize: 11.5, marginBottom: 6 }}>
+                    {state.game === 'poe2' ? (
+                      <>
+                        说明：国服 PoE2 网页市集（<a href="https://poe.game.qq.com/trade2/search/poe2/" target="_blank" rel="noreferrer">poe.game.qq.com/trade2</a>）与 PoE1 同域共用 <code>POESESSID</code>；抓 PoE2 角色走 WeGame 分享码，不需要 Cookie。步骤：浏览器登录上述地址 → F12 → Application/应用 → Cookies → 复制 <code>POESESSID</code> 粘贴到下方。
+                      </>
+                    ) : (
+                      <>
+                        步骤：浏览器登录 <a href="https://poe.game.qq.com/" target="_blank" rel="noreferrer">poe.game.qq.com</a> → F12 → Application/应用 → Cookies → 复制 <code>POESESSID</code> 的 32 位值（或整段 Cookie）粘贴到下方。
+                      </>
+                    )}
+                  </div>
+                  <div className="form-row">
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      className="input"
+                      style={{ flex: 1, minWidth: 220 }}
+                      placeholder="粘贴 32 位 POESESSID 或整段 Cookie…"
+                      value={sessionCookieDraft}
+                      disabled={sessionSaveBusy}
+                      onChange={(e) => setSessionCookieDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleSaveSessionCookie();
+                      }}
+                    />
+                    <button
+                      className="btn btn-xs btn-primary"
+                      disabled={sessionSaveBusy || !sessionCookieDraft.trim()}
+                      onClick={() => void handleSaveSessionCookie()}
+                    >
+                      {sessionSaveBusy ? '保存并校验中…' : '保存并校验'}
+                    </button>
+                    <button
+                      className="btn btn-xs"
+                      disabled={sessionSaveBusy}
+                      onClick={() => {
+                        setShowSessionEditor(false);
+                        setSessionCookieDraft('');
+                      }}
+                    >
+                      取消
+                    </button>
+                  </div>
+                  <div className="muted" style={{ fontSize: 11, marginTop: 5 }}>
+                    注：保存后输入框会立即清空；若想用免 Cookie 书签页也可访问 DSH 的 <code>http://127.0.0.1:3080/poe/session</code>。
+                  </div>
+                </div>
+              )}
+              {state.game === 'poe1' && sessionStatus?.targetCharacter && sessionStatus.targetCharacter !== snapshot.character.name && (
                 <div className="banner info" style={{ color: '#d29922' }}>
                   配置目标角色是「{sessionStatus.targetCharacter}」，但当前快照是「{snapshot.character.name}」——POESESSID 是账号级的，
                   换角色只换 cookie 不会换目标；抓一个新快照（或在流水线配置里改 characterName）才会切过去。
@@ -1492,10 +1668,14 @@ export function AppView() {
               )}
               {sessionStatus && (sessionStatus.expired || !sessionStatus.present) && (
                 <div className="banner info" style={{ color: sessionStatus.expired ? '#f08a8a' : '#d29922' }}>
-                  {sessionStatus.expired
-                    ? '登录态已过期：市集/官方接口会 401。更新 POESESSID 后点「检查登录态」确认。'
-                    : '还没有登录态：市集与官方数据接口不可用，快照/仓库不受影响（读本地）。'}
-                  {transportKind === 'antigravity' && ' 在 DSH 打开 http://127.0.0.1:3080/poe/session 更新，或直接把 cookie 写进 session.txt。'}
+                  {state.game === 'poe2'
+                    ? sessionStatus.expired
+                      ? '市集 Cookie 已过期：PoE2 网页市集查价会 401（不影响 WeGame 抓角色快照）。更新 POESESSID 后点「检查登录态」。'
+                      : '尚未配置市集 Cookie：PoE2 网页市集查价不可用，WeGame 抓角色和本地 PoB2 计算不受影响。'
+                    : sessionStatus.expired
+                      ? '登录态已过期：市集/官方接口会 401。更新 POESESSID 后点「检查登录态」确认。'
+                      : '还没有登录态：市集与官方数据接口不可用，快照/仓库不受影响（读本地）。'}
+                  {transportKind === 'antigravity' && ' 点击上方按钮可直接原地写入 session.txt（无需切回 DSH）。'}
                   {sessionStatus.lastFailure?.error && (
                     <span className="muted"> · 最近失败：{sessionStatus.lastFailure.error}</span>
                   )}
@@ -1506,37 +1686,43 @@ export function AppView() {
                   网络校验：{sessionProbe.ok ? '通过' : '失败'} · {sessionProbe.message}
                 </div>
               )}
-              <details style={{ marginTop: 6 }}>
-                <summary className="muted" style={{ cursor: 'pointer' }}>
-                  切换账号 / 角色（换账号后 cookie 也要换；角色列表接口不校验账号归属，目标是配置决定的）
-                </summary>
-                <div className="form-row" style={{ marginTop: 6 }}>
-                  <input
-                    className="input"
-                    style={{ minWidth: 150 }}
-                    placeholder="账号，如 PowerOWM#0380"
-                    value={accountDraft}
-                    onChange={(event) => setAccountDraft(event.target.value)}
-                  />
-                  <input
-                    className="input"
-                    style={{ minWidth: 130 }}
-                    placeholder="角色（可选）"
-                    value={characterDraft}
-                    onChange={(event) => setCharacterDraft(event.target.value)}
-                  />
-                  <input
-                    className="input"
-                    style={{ minWidth: 100 }}
-                    placeholder="赛季（可选）"
-                    value={leagueDraft}
-                    onChange={(event) => setLeagueDraft(event.target.value)}
-                  />
-                  <button className="btn btn-xs btn-primary" disabled={accountBusy} onClick={() => void applyAccountSwitch()}>
-                    {accountBusy ? '应用中…' : '应用'}
-                  </button>
+              {state.game === 'poe1' ? (
+                <details style={{ marginTop: 6 }}>
+                  <summary className="muted" style={{ cursor: 'pointer' }}>
+                    切换账号 / 角色（换账号后 cookie 也要换；角色列表接口不校验账号归属，目标是配置决定的）
+                  </summary>
+                  <div className="form-row" style={{ marginTop: 6 }}>
+                    <input
+                      className="input"
+                      style={{ minWidth: 150 }}
+                      placeholder="账号，如 PowerOWM#0380"
+                      value={accountDraft}
+                      onChange={(event) => setAccountDraft(event.target.value)}
+                    />
+                    <input
+                      className="input"
+                      style={{ minWidth: 130 }}
+                      placeholder="角色（可选）"
+                      value={characterDraft}
+                      onChange={(event) => setCharacterDraft(event.target.value)}
+                    />
+                    <input
+                      className="input"
+                      style={{ minWidth: 100 }}
+                      placeholder="赛季（可选）"
+                      value={leagueDraft}
+                      onChange={(event) => setLeagueDraft(event.target.value)}
+                    />
+                    <button className="btn btn-xs btn-primary" disabled={accountBusy} onClick={() => void applyAccountSwitch()}>
+                      {accountBusy ? '应用中…' : '应用'}
+                    </button>
+                  </div>
+                </details>
+              ) : (
+                <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
+                  PoE2 角色接入说明：通过 WeGame 助手分享码拉取角色/装备/技能/天赋（自动轮换续期，存于 <code>poe2_cn/data/share_code.txt</code>，无需 Cookie）；顶部角色下拉框可在已配置的多个 PoE2 分享码角色间切换。
                 </div>
-              </details>
+              )}
             </div>
 
             <div className="card">
@@ -1634,7 +1820,13 @@ export function AppView() {
               ))}
             </div>
 
-            <HistoryPanel callServer={callServer} collapsible />
+            <HistoryPanel
+              game={state.game}
+              characterName={snapshot.character.name}
+              snapshotId={snapshot.snapshotId}
+              callServer={callServer}
+              collapsible
+            />
           </>
         )}
 

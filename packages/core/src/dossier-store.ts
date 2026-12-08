@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLock } from './file-lock.js';
-import type { CharacterDecisionNote, CharacterDossier, GameId } from './types.js';
+import type { CharacterDecisionNote, CharacterDossier, DecisionVerdict, GameId } from './types.js';
 
 interface PersistedDossiersFile {
   version: 1;
@@ -85,7 +85,19 @@ export class CharacterDossierStore {
   upsertDecision(
     game: GameId,
     characterName: string,
-    input: { id?: string; topic: string; summary: string }
+    input: {
+      id?: string;
+      topic: string;
+      summary?: string;
+      verdict?: DecisionVerdict;
+      problem?: string | null;
+      proposal?: string | null;
+      benefit?: string | null;
+      cost?: string | null;
+      reason?: string | null;
+      revisitWhen?: string | null;
+      snapshotId?: string | null;
+    }
   ): { dossier: CharacterDossier; note: CharacterDecisionNote } {
     return withFileLock(this.filePath, () => {
       const all = this.readAll();
@@ -100,17 +112,55 @@ export class CharacterDossierStore {
         updatedAt: now
       };
       const topic = input.topic.trim();
-      const summary = input.summary.trim();
+      const cleanOpt = (v: string | null | undefined, fallback?: string | null): string | null | undefined =>
+        v !== undefined ? v?.trim() || null : fallback;
+
       const existingIdx = prev.decisions.findIndex(
         (d) => (input.id && d.id === input.id) || d.topic.toLowerCase() === topic.toLowerCase()
       );
+      const existing = existingIdx >= 0 ? prev.decisions[existingIdx] : undefined;
+
+      const verdict = input.verdict ?? existing?.verdict;
+      const problem = cleanOpt(input.problem, existing?.problem);
+      const proposal = cleanOpt(input.proposal, existing?.proposal);
+      const benefit = cleanOpt(input.benefit, existing?.benefit);
+      const cost = cleanOpt(input.cost, existing?.cost);
+      const reason = cleanOpt(input.reason, existing?.reason);
+      const revisitWhen = cleanOpt(input.revisitWhen, existing?.revisitWhen);
+      const snapshotId = cleanOpt(input.snapshotId, existing?.snapshotId);
+
+      const autoSummaryParts = [
+        proposal ? `方案：${proposal}` : null,
+        benefit ? `收益：${benefit}` : null,
+        cost ? `成本：${cost}` : null,
+        reason ? `原因：${reason}` : null
+      ].filter(Boolean);
+      const summary =
+        input.summary?.trim() ||
+        autoSummaryParts.join(' ｜ ') ||
+        existing?.summary ||
+        topic;
+
+      const structuredFields: Partial<CharacterDecisionNote> = {
+        ...(verdict ? { verdict } : {}),
+        ...(problem ? { problem } : {}),
+        ...(proposal ? { proposal } : {}),
+        ...(benefit ? { benefit } : {}),
+        ...(cost ? { cost } : {}),
+        ...(reason ? { reason } : {}),
+        ...(revisitWhen ? { revisitWhen } : {}),
+        ...(snapshotId ? { snapshotId } : {})
+      };
+
       let note: CharacterDecisionNote;
       const decisions = [...prev.decisions];
-      if (existingIdx >= 0) {
+      if (existingIdx >= 0 && existing) {
         note = {
-          ...decisions[existingIdx],
+          id: existing.id,
           topic,
           summary,
+          ...structuredFields,
+          createdAt: existing.createdAt,
           updatedAt: now
         };
         decisions[existingIdx] = note;
@@ -119,6 +169,7 @@ export class CharacterDossierStore {
           id: input.id || `dec-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
           topic,
           summary,
+          ...structuredFields,
           createdAt: now,
           updatedAt: now
         };
@@ -126,7 +177,7 @@ export class CharacterDossierStore {
       }
       const next: CharacterDossier = {
         ...prev,
-        decisions: decisions.slice(-20),
+        decisions: decisions.slice(-40),
         updatedAt: now
       };
       all.items[k] = next;

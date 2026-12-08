@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { GameId } from '@poe-copilot/core';
 
 /**
  * 历史维度视图（可折叠、一图多轴）。
@@ -58,6 +59,9 @@ interface DiffPayload {
 }
 
 export interface HistoryPanelProps {
+  game: GameId;
+  characterName?: string;
+  snapshotId?: string;
   callServer: <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
   /** 折叠到一行摘要（用于嵌进「角色」页）。 */
   collapsible?: boolean;
@@ -187,46 +191,90 @@ const thStyle: React.CSSProperties = {
 const tdStyle: React.CSSProperties = { padding: '5px 8px', borderBottom: '1px solid #222833', whiteSpace: 'nowrap' };
 const tdNum: React.CSSProperties = { ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
 
-const METRIC_OPTIONS = [
+const POE1_METRIC_OPTIONS = [
   { key: 'wealth', label: '身家（非绑定 D / C）' },
   { key: 'nodes', label: '天赋点数 / 宝石数' },
-  { key: 'dps', label: '召唤 DPS' },
+  { key: 'dps', label: '主技能 DPS' },
   { key: 'ehp', label: 'EHP / 物理一击线' },
   { key: 'life', label: '生命 + 护盾' },
   { key: 'resist', label: '四抗（面板 %）' }
 ] as const;
 
-type MetricKey = (typeof METRIC_OPTIONS)[number]['key'];
+const POE2_METRIC_OPTIONS = [
+  { key: 'nodes', label: '天赋点数 / 技能数' },
+  { key: 'dps', label: '主技能 DPS' },
+  { key: 'ehp', label: 'EHP / 物理一击线' },
+  { key: 'life', label: '生命 + 护盾' },
+  { key: 'resist', label: '四抗（面板 %）' }
+] as const;
 
-export function HistoryPanel({ callServer, collapsible = false, defaultOpen = true }: HistoryPanelProps) {
+type MetricKey = (typeof POE1_METRIC_OPTIONS)[number]['key'];
+
+export function HistoryPanel({
+  game,
+  characterName,
+  snapshotId,
+  callServer,
+  collapsible = false,
+  defaultOpen = true
+}: HistoryPanelProps) {
   const [timeline, setTimeline] = useState<TimelinePayload | null>(null);
   const [diff, setDiff] = useState<DiffPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [metric, setMetric] = useState<MetricKey>('wealth');
+  const [metric, setMetric] = useState<MetricKey>(game === 'poe2' ? 'nodes' : 'wealth');
   const [showTable, setShowTable] = useState(false);
   const [open, setOpen] = useState(defaultOpen);
+  const reqSeqRef = useRef(0);
+
+  const metricOptions = game === 'poe2' ? POE2_METRIC_OPTIONS : POE1_METRIC_OPTIONS;
+
+  // Switching to PoE2 (no stash/wealth API) must immediately leave the PoE1-only `wealth` axis.
+  useEffect(() => {
+    if (game === 'poe2' && metric === 'wealth') {
+      setMetric('nodes');
+    }
+  }, [game, metric]);
+
+  // Clear stale character data immediately when switching game or character so old curves never flash.
+  useEffect(() => {
+    reqSeqRef.current += 1;
+    setTimeline(null);
+    setDiff(null);
+    setError(null);
+  }, [game, characterName]);
 
   const load = useCallback(async () => {
+    const seq = (reqSeqRef.current += 1);
     setLoading(true);
     setError(null);
     try {
+      const timelineArgs: Record<string, unknown> = { game, limit: 30 };
+      const diffArgs: Record<string, unknown> = { game };
+      if (characterName) {
+        timelineArgs.characterName = characterName;
+        diffArgs.characterName = characterName;
+      }
       const [nextTimeline, nextDiff] = await Promise.all([
-        callServer<TimelinePayload>('character_timeline', { game: 'poe1', limit: 30 }),
-        callServer<DiffPayload>('character_diff', { game: 'poe1' }).catch(() => null)
+        callServer<TimelinePayload>('character_timeline', timelineArgs),
+        callServer<DiffPayload>('character_diff', diffArgs).catch(() => null)
       ]);
+      if (seq !== reqSeqRef.current) return;
       setTimeline(nextTimeline);
       setDiff(nextDiff);
     } catch (err) {
+      if (seq !== reqSeqRef.current) return;
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [callServer]);
+  }, [callServer, game, characterName]);
 
   useEffect(() => {
     if (open) void load();
-  }, [load, open]);
+  }, [load, open, snapshotId]);
 
   const rows = timeline?.snapshots ?? [];
   const ascending = useMemo(() => [...rows].reverse(), [rows]);
@@ -246,7 +294,8 @@ export function HistoryPanel({ callServer, collapsible = false, defaultOpen = tr
   );
 
   const series: Series[] = useMemo(() => {
-    switch (metric) {
+    const activeMetric = game === 'poe2' && metric === 'wealth' ? 'nodes' : metric;
+    switch (activeMetric) {
       case 'wealth':
         return [
           { label: '神圣石 D', color: '#7fd6a4', points: pick((row) => row.divine), unit: 'D' },
@@ -255,10 +304,10 @@ export function HistoryPanel({ callServer, collapsible = false, defaultOpen = tr
       case 'nodes':
         return [
           { label: '天赋点', color: '#8fb8e0', points: pick((row) => row.passiveNodes) },
-          { label: '宝石数', color: '#c39bf0', points: pick((row) => row.gems) }
+          { label: game === 'poe2' ? '技能数' : '宝石数', color: '#c39bf0', points: pick((row) => row.gems) }
         ];
       case 'dps':
-        return [{ label: '召唤 DPS', color: '#7fd6a4', points: metricOf((m) => m.dps) }];
+        return [{ label: '主技能 DPS', color: '#7fd6a4', points: metricOf((m) => m.dps) }];
       case 'ehp':
         return [
           { label: 'EHP', color: '#8fb8e0', points: metricOf((m) => m.ehp) },
@@ -275,22 +324,24 @@ export function HistoryPanel({ callServer, collapsible = false, defaultOpen = tr
           { label: '混抗', color: '#c39bf0', points: metricOf((m) => m.chaosRes), unit: '%' }
         ];
     }
-  }, [metric, pick, metricOf]);
+  }, [game, metric, pick, metricOf]);
 
   const cachedCount = rows.filter((row) => row.metrics).length;
+  const displayCharName = timeline?.characterName ?? characterName ?? null;
+  const effectiveMetric = game === 'poe2' && metric === 'wealth' ? 'nodes' : metric;
 
   const body = (
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 13, color: '#cfd6e3' }}>
-          {timeline?.characterName ? `${timeline.characterName} · ${rows.length} 个快照` : '历史维度'}
+          {displayCharName ? `${displayCharName}（${game.toUpperCase()}） · ${rows.length} 个快照` : '历史维度'}
         </span>
         <select
-          value={metric}
+          value={effectiveMetric}
           onChange={(event) => setMetric(event.target.value as MetricKey)}
           style={{ background: '#0f1115', color: '#e6e6e6', border: '1px solid #2b313d', borderRadius: 6, padding: '3px 8px' }}
         >
-          {METRIC_OPTIONS.map((option) => (
+          {metricOptions.map((option) => (
             <option key={option.key} value={option.key}>
               {option.label}
             </option>
@@ -302,7 +353,9 @@ export function HistoryPanel({ callServer, collapsible = false, defaultOpen = tr
         <button className="btn ghost" onClick={() => setShowTable((prev) => !prev)}>
           {showTable ? '收起明细' : '快照明细'}
         </button>
-        <span style={muted}>PoB 缓存样本 {cachedCount} 个</span>
+        <span style={muted}>
+          {game === 'poe2' ? 'PoE2 WeGame 历史（不含仓库通货）' : `PoB 缓存样本 ${cachedCount} 个`}
+        </span>
       </div>
       {error && <div className="banner info" style={{ color: '#f08a8a' }}>{error}</div>}
       <MultiLineChart series={series} />
@@ -311,7 +364,10 @@ export function HistoryPanel({ callServer, collapsible = false, defaultOpen = tr
           <table style={tableStyle}>
             <thead>
               <tr>
-                {['时间', 'Lv', '天赋', '宝石', 'D', 'C', 'DPS', 'EHP', '与上一快照'].map((label) => (
+                {(game === 'poe2'
+                  ? ['时间', 'Lv', '天赋', '技能', 'DPS', 'EHP', '与上一快照']
+                  : ['时间', 'Lv', '天赋', '宝石', 'D', 'C', 'DPS', 'EHP', '与上一快照']
+                ).map((label) => (
                   <th key={label} style={thStyle}>
                     {label}
                   </th>
@@ -324,17 +380,17 @@ export function HistoryPanel({ callServer, collapsible = false, defaultOpen = tr
                 const bits: string[] = [];
                 if (delta.gearSlots?.length) bits.push(`装备 ${delta.gearSlots.join('/')}`);
                 if (delta.nodes) bits.push(`天赋 ${delta.nodes > 0 ? '+' : ''}${delta.nodes}`);
-                if (delta.gems) bits.push(`宝石 ${delta.gems > 0 ? '+' : ''}${delta.gems}`);
-                if (delta.divine) bits.push(`D ${delta.divine > 0 ? '+' : ''}${delta.divine}`);
-                if (delta.chaos) bits.push(`C ${delta.chaos > 0 ? '+' : ''}${delta.chaos}`);
+                if (delta.gems) bits.push(`${game === 'poe2' ? '技能' : '宝石'} ${delta.gems > 0 ? '+' : ''}${delta.gems}`);
+                if (game === 'poe1' && delta.divine) bits.push(`D ${delta.divine > 0 ? '+' : ''}${delta.divine}`);
+                if (game === 'poe1' && delta.chaos) bits.push(`C ${delta.chaos > 0 ? '+' : ''}${delta.chaos}`);
                 return (
                   <tr key={row.snapshotId}>
                     <td style={tdStyle}>{shortTime(row.time)}</td>
                     <td style={tdNum}>{row.level ?? '—'}</td>
                     <td style={tdNum}>{row.passiveNodes ?? '—'}</td>
                     <td style={tdNum}>{row.gems ?? '—'}</td>
-                    <td style={tdNum}>{fmt(row.divine)}</td>
-                    <td style={tdNum}>{fmt(row.chaos)}</td>
+                    {game === 'poe1' && <td style={tdNum}>{fmt(row.divine)}</td>}
+                    {game === 'poe1' && <td style={tdNum}>{fmt(row.chaos)}</td>}
                     <td style={tdNum}>{fmt(row.metrics?.dps ?? null)}</td>
                     <td style={tdNum}>{fmt(row.metrics?.ehp ?? null)}</td>
                     <td style={tdStyle}>{bits.length ? bits.join('，') : '—'}</td>
@@ -369,7 +425,9 @@ export function HistoryPanel({ callServer, collapsible = false, defaultOpen = tr
         onClick={() => setOpen((prev) => !prev)}
         style={{ padding: 0, background: 'transparent', border: 0, color: '#cfd6e3', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
       >
-        {open ? '▾' : '▸'} 历史曲线 {timeline ? `· ${rows.length} 个快照` : ''}
+        {open ? '▾' : '▸'} 历史曲线
+        {displayCharName ? ` · ${displayCharName}` : ''}
+        {timeline ? ` · ${rows.length} 个快照` : ''}
       </button>
       {open && <div style={{ marginTop: 10 }}>{body}</div>}
     </div>

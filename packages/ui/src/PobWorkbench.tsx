@@ -1,19 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  CharacterSnapshot,
-  GameId,
-  PobAgGearEntry,
-  PobCalcDelta,
-  PobCalcSnapshotSummary,
-  PobCatalogPayload,
-  PobCharacterSupplement,
-  PobItemDiffResult,
-  PobModSimulateResult,
-  PobSpectreEntry,
-  PobTreeScanCacheEntry,
-  PobTreeScanSortBy,
-  PobVisceraEntry,
-  PobVisceraSlot
+import {
+  getSupplementCapabilities,
+  type CharacterSnapshot,
+  type GameId,
+  type PobAgGearEntry,
+  type PobCalcDelta,
+  type PobCalcSnapshotSummary,
+  type PobCatalogPayload,
+  type PobCharacterSupplement,
+  type PobItemDiffResult,
+  type PobModSimulateResult,
+  type PobSpectreEntry,
+  type PobTreeScanCacheEntry,
+  type PobTreeScanSortBy,
+  type PobVisceraEntry,
+  type PobVisceraSlot,
+  type SupplementModuleId
 } from '@poe-copilot/core';
 
 const POB_SLOT_TO_CN: Record<string, { label: string; snapSlot?: string }> = {
@@ -217,6 +219,8 @@ interface PobWorkbenchProps {
     animateGuardian: PobAgGearEntry[];
     graftOrMerc: Array<string | PobVisceraEntry>;
     customMods: string[];
+    weaponSetNotes?: string;
+    spiritNotes?: string;
   }) => Promise<void>;
   onCallServer: <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
   onSendChat: (text: string) => void;
@@ -260,8 +264,24 @@ export function PobWorkbench(props: PobWorkbenchProps) {
   const [viscera, setViscera] = useState<PobVisceraEntry[]>([]);
   const [editingVisceraSlot, setEditingVisceraSlot] = useState<PobVisceraSlot | null>(null);
   const [extraGraftNotes, setExtraGraftNotes] = useState<string[]>([]);
+  const [weaponSetNotes, setWeaponSetNotes] = useState('');
+  const [spiritNotes, setSpiritNotes] = useState('');
   const [customModsText, setCustomModsText] = useState('');
   const [savingSupp, setSavingSupp] = useState(false);
+
+  const caps = useMemo(
+    () => getSupplementCapabilities(game, snapshot.character.league),
+    [game, snapshot.character.league]
+  );
+
+  const sectionIndex = useMemo(() => {
+    const map = new Map<SupplementModuleId, string>();
+    const circled = ['①', '②', '③', '④', '⑤', '⑥'];
+    caps.activeModules.forEach((id, i) => {
+      map.set(id, circled[i] ?? `${i + 1}.`);
+    });
+    return map;
+  }, [caps.activeModules]);
 
   const spectresRef = useRef<PobSpectreEntry[]>(spectres);
   spectresRef.current = spectres;
@@ -326,16 +346,19 @@ export function PobWorkbench(props: PobWorkbenchProps) {
     const parsedGrafts = parseGraftOrMercList(supplement?.entities?.graftOrMerc);
     setViscera(parsedGrafts.viscera);
     setExtraGraftNotes(parsedGrafts.extraNotes);
+    setWeaponSetNotes(supplement?.entities?.weaponSetNotes ?? '');
+    setSpiritNotes(supplement?.entities?.spiritNotes ?? '');
     setCustomModsText((supplement?.customMods ?? []).join('\n'));
   }, [supplement, snapshot.character.name]);
 
-  // Load verified PoB catalog (Spectres + AG presets + quick mods)
+  // Load verified PoB catalog (game-aware: PoE1 Spectres/AG/presets vs PoE2 presets)
   useEffect(() => {
     if (!canCallServer) return;
     let active = true;
     const timer = setTimeout(() => {
       void onCallServer<PobCatalogPayload>('app_get_pob_catalog', {
-        query: spectreQuery.trim() || undefined,
+        game,
+        query: game === 'poe1' ? spectreQuery.trim() || undefined : undefined,
         limit: 80
       })
         .then((res) => {
@@ -356,12 +379,12 @@ export function PobWorkbench(props: PobWorkbenchProps) {
         .catch(() => {
           // ignore non-critical catalog load error
         });
-    }, spectreQuery ? 160 : 0);
+    }, game === 'poe1' && spectreQuery ? 160 : 0);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [canCallServer, spectreQuery, onCallServer]);
+  }, [canCallServer, game, spectreQuery, onCallServer]);
 
   // Order slots: main gear first, then flasks, then jewels
   const orderedSlots = useMemo(() => {
@@ -391,10 +414,12 @@ export function PobWorkbench(props: PobWorkbenchProps) {
     if (savedAg !== curAg) return true;
     const savedParsed = parseGraftOrMercList(supplement?.entities?.graftOrMerc);
     if (JSON.stringify(savedParsed.viscera) !== JSON.stringify(viscera)) return true;
+    if ((supplement?.entities?.weaponSetNotes ?? '').trim() !== weaponSetNotes.trim()) return true;
+    if ((supplement?.entities?.spiritNotes ?? '').trim() !== spiritNotes.trim()) return true;
     const savedMods = (supplement?.customMods ?? []).join('\n').trim();
     if (savedMods !== customModsText.trim()) return true;
     return false;
-  }, [supplement, spectres, agGear, viscera, customModsText]);
+  }, [supplement, spectres, agGear, viscera, weaponSetNotes, spiritNotes, customModsText]);
 
   const addedSpectreIds = useMemo(() => new Set(spectres.map((s) => s.id)), [spectres]);
 
@@ -524,7 +549,13 @@ export function PobWorkbench(props: PobWorkbenchProps) {
         spectres,
         animateGuardian: agGear,
         graftOrMerc: [...orderedViscera, ...extraGraftNotes],
-        customMods: customModsText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+        customMods: customModsText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+        ...(caps.modules.weaponSetSpirit.enabled
+          ? {
+              weaponSetNotes: weaponSetNotes.trim(),
+              spiritNotes: spiritNotes.trim()
+            }
+          : {})
       });
       setSpectreFeedback(null);
     } finally {
@@ -597,15 +628,30 @@ export function PobWorkbench(props: PobWorkbenchProps) {
   };
 
   const agCountWithMods = agGear.filter((a) => Boolean(a.itemText)).length;
+  const customModCount = customModsText.split(/\r?\n/).filter((s) => s.trim()).length;
+  const summaryParts: string[] = [];
+  if (caps.modules.spectres.enabled) summaryParts.push(`灵体 ${spectres.length}`);
+  if (caps.modules.animateGuardian.enabled) {
+    summaryParts.push(`守卫 ${agGear.length}${agCountWithMods > 0 ? `（含完整词缀 ${agCountWithMods} 件）` : ''}`);
+  }
+  if (caps.modules.wickermanViscera.enabled) summaryParts.push(`柳条人 ${viscera.length}/4`);
+  if (caps.modules.weaponSetSpirit.enabled) {
+    const filledNotes = [weaponSetNotes.trim(), spiritNotes.trim()].filter(Boolean).length;
+    summaryParts.push(`武器组/精魂备注 ${filledNotes}/2`);
+  }
+  summaryParts.push(`自定义词缀 ${customModCount}`);
 
   return (
     <>
-      {/* 1. Always-visible Structured Character Supplement Card */}
+      {/* 1. Always-visible Structured Character Supplement Card (Game + League Capability Driven) */}
       <div className="card">
         <div className="card-header">
           <div>
             <div className="section-title" style={{ marginBottom: 2, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span>角色扩展配置（灵体 / 幻化守卫 / 柳条人 / 战斗假设）</span>
+              <span>{caps.cardTitle}</span>
+              <span className="badge badge-info" style={{ fontSize: 10 }}>
+                {game.toUpperCase()}{snapshot.character.league ? ` · ${snapshot.character.league}` : ''}
+              </span>
               {isDirty ? (
                 <span className="badge" style={{ background: 'rgba(217, 119, 6, 0.18)', color: '#d97706', border: '1px solid #d97706', fontSize: 10 }}>
                   ● 有未保存修改
@@ -617,9 +663,7 @@ export function PobWorkbench(props: PobWorkbenchProps) {
               ) : null}
             </div>
             <div className="muted" style={{ fontSize: 11 }}>
-              持久存于 poe-character-mcp 侧表，抓新快照不覆盖 · 当前：灵体 {spectres.length} / 守卫 {agGear.length}
-              {agCountWithMods > 0 ? `（含完整词缀 ${agCountWithMods} 件）` : ''} / 柳条人 {viscera.length}/4 /
-              自定义词缀 {customModsText.split(/\r?\n/).filter((s) => s.trim()).length}
+              持久存于 poe-character-mcp 侧表，抓新快照不覆盖 · 当前：{summaryParts.join(' / ')}
             </div>
           </div>
           <div className="actions-row" style={{ gap: 6 }}>
@@ -644,10 +688,11 @@ export function PobWorkbench(props: PobWorkbenchProps) {
 
         {suppOpen && (
           <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {/* Section A: Verified Spectre Picker */}
+            {/* Section A: Verified Spectre Picker (PoE1) */}
+            {caps.modules.spectres.enabled && (
             <div className="appraisal-box">
               <div className="card-header">
-                <strong>① 召唤灵体 Spectres（直读本地 PoB 合法库，防拼错）</strong>
+                <strong>{sectionIndex.get('spectres')} 召唤灵体 Spectres（直读本地 PoB 合法库，防拼错）</strong>
                 <span className="muted" style={{ fontSize: 11 }}>已选 {spectres.length} / 10</span>
               </div>
               {spectres.length > 0 ? (
@@ -732,11 +777,13 @@ export function PobWorkbench(props: PobWorkbenchProps) {
                 </div>
               )}
             </div>
+            )}
 
-            {/* Section B: Animate Guardian Gear with Full itemText Presets */}
+            {/* Section B: Animate Guardian Gear with Full itemText Presets (PoE1) */}
+            {caps.modules.animateGuardian.enabled && (
             <div className="appraisal-box">
               <div className="card-header">
-                <strong>② 幻化守卫装备 Animate Guardian（完整保留 PoB 词缀与 Roll 值）</strong>
+                <strong>{sectionIndex.get('animateGuardian')} 幻化守卫装备 Animate Guardian（完整保留 PoB 词缀与 Roll 值）</strong>
                 <span className="muted" style={{ fontSize: 11 }}>点常用传奇自动填入完整词缀，也可手贴自定义装备全文</span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
@@ -801,11 +848,13 @@ export function PobWorkbench(props: PobWorkbenchProps) {
                 })}
               </div>
             </div>
+            )}
 
-            {/* Section C: Structured 4-Slot Wickerman Viscera (matching AG style) */}
+            {/* Section C: Structured 4-Slot Wickerman Viscera (PoE1 S31 Seasonal) */}
+            {caps.modules.wickermanViscera.enabled ? (
             <div className="appraisal-box">
               <div className="card-header">
-                <strong>③ 柳条人脏器 Wickerman（4 部位槽位 · 保留真实词缀与 Roll 值）</strong>
+                <strong>{sectionIndex.get('wickermanViscera')} 柳条人脏器 Wickerman（S31 赛季 4 部位槽位 · 保留真实词缀与 Roll 值）</strong>
                 <span className="muted" style={{ fontSize: 11 }}>
                   已配 {viscera.length} / 4 · 可搜 164 种脏器名，或点「贴全文」直接粘游戏 Ctrl+C 文本自动识别 Roll
                 </span>
@@ -897,18 +946,71 @@ export function PobWorkbench(props: PobWorkbenchProps) {
                 })}
               </div>
             </div>
+            ) : viscera.length > 0 ? (
+              <details className="appraisal-box" style={{ fontSize: 11 }}>
+                <summary className="muted" style={{ cursor: 'pointer' }}>
+                  历史赛季遗留数据 · 柳条人脏器（{viscera.length}/4，{caps.modules.wickermanViscera.reason}，已只读保留）
+                </summary>
+                <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  {viscera.map((v) => (
+                    <div key={v.slot}>
+                      <strong>[{v.slot}]</strong> {v.name}
+                      {v.modSummary ? ` — ${v.modSummary}` : ''}
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ) : null}
 
-            {/* Section D: PoB Custom Combat Modifiers */}
+            {/* Section PoE2: Weapon Set & Spirit Notes */}
+            {caps.modules.weaponSetSpirit.enabled && (
+              <div className="appraisal-box">
+                <div className="card-header">
+                  <strong>{sectionIndex.get('weaponSetSpirit')} PoE2 武器组切换与精魂（Spirit）分配备注</strong>
+                  <span className="muted" style={{ fontSize: 11 }}>记录双武器组用途与精魂保留分配，供 Copilot 诊断参考</span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+                  <div>
+                    <div className="muted" style={{ fontSize: 11, marginBottom: 2 }}>武器组 I / II 切换用途（Weapon Set）</div>
+                    <input
+                      className="input"
+                      style={{ width: '100%', fontSize: 11 }}
+                      placeholder="例：武器组 I 刷图电弩（走移速/连锁），武器组 II 打 Boss 换诅咒/破甲副手"
+                      value={weaponSetNotes}
+                      onChange={(e) => setWeaponSetNotes(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <div className="muted" style={{ fontSize: 11, marginBottom: 2 }}>精魂（Spirit）常驻技能分配</div>
+                    <input
+                      className="input"
+                      style={{ width: '100%', fontSize: 11 }}
+                      placeholder="例：总精魂 160 → 闪电之捷 30 + 灰烬之捷 30 + 疾风之舞 30 + 暴击时施放 60（余 10）"
+                      value={spiritNotes}
+                      onChange={(e) => setSpiritNotes(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Section D: PoB Custom Combat Modifiers (Universal PoE1/PoE2) */}
             <div className="appraisal-box">
               <div className="card-header">
-                <strong>④ PoB 生效自定义战斗词缀（自动注入 PoB 计算）</strong>
-                <span className="muted" style={{ fontSize: 11 }}>柳条人精确增益、或临时模拟守卫光环</span>
+                <strong>{sectionIndex.get('customMods')} PoB 生效自定义战斗词缀（自动注入 PoB{game === 'poe2' ? '2' : ''} 计算）</strong>
+                <span className="muted" style={{ fontSize: 11 }}>
+                  {game === 'poe2' ? '模拟敌人感电/暴露、临时精魂或战斗 Buff' : '柳条人精确增益、或临时模拟守卫光环'}
+                </span>
               </div>
               <textarea
                 className="input"
                 rows={4}
                 style={{ width: '100%', marginTop: 6, fontFamily: 'monospace', fontSize: 11 }}
-                placeholder="点击下方快捷模板一键填入，或由上方柳条人/Copilot 自动生成标准英文 PoB 词缀"
+                placeholder={
+                  game === 'poe2'
+                    ? '点击下方 PoE2 战斗假设一键填入，或输入标准英文 PoB2 词缀'
+                    : '点击下方快捷模板一键填入，或由上方柳条人/Copilot 自动生成标准英文 PoB 词缀'
+                }
                 value={customModsText}
                 onChange={(e) => setCustomModsText(e.target.value)}
               />
@@ -935,11 +1037,7 @@ export function PobWorkbench(props: PobWorkbenchProps) {
                 <button
                   type="button"
                   className="btn btn-xs"
-                  onClick={() =>
-                    onSendChat(
-                      `我想补充角色「${snapshot.character.name}」的灵体、幻化守卫装备和柳条人配置（我可以直接发截图或中文描述给你），请帮我转成 100% 合法的 PoB ID 和完整词缀写入 character-mcp 侧表。`
-                    )
-                  }
+                  onClick={() => onSendChat(caps.chatPrompt(snapshot.character.name))}
                 >
                   发截图/中文给 Copilot 自动录入
                 </button>

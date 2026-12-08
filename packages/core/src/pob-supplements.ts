@@ -164,6 +164,8 @@ export class PobSupplementStore {
       animateGuardian?: Array<string | PobAgGearEntry>;
       graftOrMerc?: Array<string | PobVisceraEntry>;
       pantheon?: string;
+      weaponSetNotes?: string;
+      spiritNotes?: string;
     };
   }): PobCharacterSupplement {
     const data = this.readFile();
@@ -184,7 +186,13 @@ export class PobSupplementStore {
             ...(input.entities.graftOrMerc !== undefined
               ? { graftOrMerc: normalizeGrafts(input.entities.graftOrMerc) }
               : {}),
-            ...(input.entities.pantheon !== undefined ? { pantheon: input.entities.pantheon } : {})
+            ...(input.entities.pantheon !== undefined ? { pantheon: input.entities.pantheon } : {}),
+            ...(input.entities.weaponSetNotes !== undefined
+              ? { weaponSetNotes: input.entities.weaponSetNotes.trim() || undefined }
+              : {}),
+            ...(input.entities.spiritNotes !== undefined
+              ? { spiritNotes: input.entities.spiritNotes.trim() || undefined }
+              : {})
           }
         : prev?.entities ?? {};
 

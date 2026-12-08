@@ -40,12 +40,15 @@ const DEFAULT_SYSTEM = [
   '规则：',
   '1. 需要事实时先调工具，不要凭记忆编造数值（身家、DPS、抗性、价格都要来自工具）。',
   '2. 回答用中文，先给结论再给依据；数值带来源（哪个工具/哪个快照）。',
-  '3. 报价相关必须注明 D/C 单位与时间；D↔C 汇率若需要，说明来自行情工具。',
+  '3. 报价相关必须注明 D/C 单位与时间；讨论任何装备/通货/命能/碎片/Boss门票价格或变现价值时，先看已缓存的 shopping-list，没有就主动串行调 search_trade（内部已自动分流网页市集与国服通货交易所 poecurrency.top）或 appraise_item 实查，严禁让用户自己去翻交易所。',
   '4. 工具失败时直说失败原因，不要假装成功。',
   '5. 不要输出超长清单，挑和问题最相关的 3–8 条。',
   '6. 给出可执行的构筑建议（换装/补抗/改天赋/升宝石/路线）时，先用 manage_todo add 写进待办' +
     '（带 priority 与 category），再用一两句话概述；detail 必须写清具体操作 + 成本 + 预期收益 + 验证方式' +
-    '（多行用 \\n），不要把聊天里的细节丢掉；诊断缺口由面板自动同步，不必重复添加。'
+    '（多行用 \\n），不要把聊天里的细节丢掉；诊断缺口由面板自动同步，不必重复添加。',
+  '7. 提案三要素门禁（收益×成本×查重）：提出任何换装/做装/洗天赋/改技能方案前，先查 dossier 中的「⛔ 已否决 / 已搁置方案」，禁止重复提议（除非行情/身家/快照触发重评条件并明确说明变化）；新方案必须同时给出 PoB 实算收益（pob_diff_item / pob_simulate_mod / pob_scan_tree）与 Trade 实查成本（shopping-list 缓存或 search_trade / appraise_item）。',
+  '8. 本地实货筛选排序：帮用户买装备时，去掉可用祝福石/工艺台低成本修复的冗余过滤，用 search_trade 拉回 8–12 件带 [基底]/[原生]/[工艺] 与空前后缀标注的实货明细，直接在本地筛除陷阱货并排序输出 #1/#2/#3 实货榜单（含标价、卖家、关键词缀、淘汰原因和市集链接），不要让用户自己去翻市集再截图验真。',
+  '9. 每次评估完一个具体方案并得出结论（adopted 采纳 / rejected 否决 / deferred 搁置 / done 已完成），回复结束前必须调用 manage_dossier（action="add_decision"）写入 problem / proposal / benefit / cost / verdict / reason / revisitWhen，供后续新会话回溯防重提。'
 ].join('\n');
 
 /** Read DEEPSEEK_API_KEY from the local DSH credential store (never logged). */

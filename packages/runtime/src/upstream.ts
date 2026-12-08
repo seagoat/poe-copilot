@@ -710,10 +710,33 @@ export class UpstreamMcpHub {
 
   async findExportedPobXml(
     snapshotId: string,
-    opts?: { characterName?: string | null; snapshotGeneratedAt?: string | null }
+    opts?: { game?: GameId; characterName?: string | null; snapshotGeneratedAt?: string | null }
   ): Promise<string | null> {
-    const cached = this.exportedXmlBySnapshot.get(snapshotId);
+    const game: GameId = opts?.game ?? 'poe1';
+    const cacheKey = `${game}:${snapshotId}`;
+    const cached = this.exportedXmlBySnapshot.get(cacheKey);
     if (cached && fs.existsSync(cached)) return cached;
+
+    if (game === 'poe2') {
+      try {
+        const poe2Root = path.resolve(path.dirname(this.cfg.characterMcpEntry), '..', '..', 'poe2_cn');
+        const snapPobDir = path.join(poe2Root, 'data', 'snapshots', snapshotId, 'pob');
+        if (fs.existsSync(snapPobDir)) {
+          const files = fs.readdirSync(snapPobDir).filter((f) => /\.xml$/i.test(f));
+          const charName = opts?.characterName?.trim();
+          const preferred =
+            (charName && files.find((f) => f.toLowerCase() === `${charName}.xml`.toLowerCase())) || files[0];
+          if (preferred) {
+            const fullPath = path.join(snapPobDir, preferred);
+            this.exportedXmlBySnapshot.set(cacheKey, fullPath);
+            return fullPath;
+          }
+        }
+      } catch {
+        // ignore lookup failures
+      }
+      return null;
+    }
 
     try {
       const st = await this.callRaw<Record<string, unknown>>(this.character, 'status', {}, 15000);
@@ -724,7 +747,7 @@ export class UpstreamMcpHub {
           .filter((f) => typeof f.name === 'string' && f.name.includes(snapshotId) && typeof f.file === 'string')
           .sort((a, b) => (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0));
         if (exactMatches[0]?.file) {
-          this.exportedXmlBySnapshot.set(snapshotId, exactMatches[0].file);
+          this.exportedXmlBySnapshot.set(cacheKey, exactMatches[0].file);
           return exactMatches[0].file;
         }
 
@@ -743,7 +766,7 @@ export class UpstreamMcpHub {
               f.mtimeMs >= snapMs - 5000
           );
           if (freshCharMatch?.file) {
-            this.exportedXmlBySnapshot.set(snapshotId, freshCharMatch.file);
+            this.exportedXmlBySnapshot.set(cacheKey, freshCharMatch.file);
             return freshCharMatch.file;
           }
         }
@@ -754,19 +777,24 @@ export class UpstreamMcpHub {
     return null;
   }
 
-  async exportCharacterPobXml(snapshotId?: string): Promise<{
+  async exportCharacterPobXml(
+    snapshotId?: string,
+    game: GameId = 'poe1',
+    characterName?: string | null
+  ): Promise<{
     ok: boolean;
     path: string | null;
     translatedPct: number | null;
     publishedTo: string | null;
     warnings: string[];
   }> {
-    const args: Record<string, unknown> = { format: 'xml', open: false };
+    const args: Record<string, unknown> = { game, format: 'xml', open: false };
     if (snapshotId) args.snapshot = snapshotId;
+    if (characterName) args.characterName = characterName;
     const raw = await this.callRaw<Record<string, unknown>>(this.character, 'pob_export', args, 120000);
     const outPath = typeof raw.path === 'string' && raw.path ? raw.path : null;
     if (outPath && snapshotId) {
-      this.exportedXmlBySnapshot.set(snapshotId, outPath);
+      this.exportedXmlBySnapshot.set(`${game}:${snapshotId}`, outPath);
     }
     return {
       ok: Boolean(raw.ok) && Boolean(outPath),
@@ -855,6 +883,15 @@ export class UpstreamMcpHub {
         ? (raw.extraTreeNodes as unknown[]).map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)
         : [];
 
+      const weaponSetNotes =
+        typeof entitiesRaw.weaponSetNotes === 'string' && entitiesRaw.weaponSetNotes.trim()
+          ? entitiesRaw.weaponSetNotes.trim()
+          : undefined;
+      const spiritNotes =
+        typeof entitiesRaw.spiritNotes === 'string' && entitiesRaw.spiritNotes.trim()
+          ? entitiesRaw.spiritNotes.trim()
+          : undefined;
+
       return {
         key: `${game}:${characterName.trim()}`,
         game,
@@ -862,7 +899,13 @@ export class UpstreamMcpHub {
         customMods,
         configInputs,
         extraTreeNodes,
-        entities: { spectres, animateGuardian, graftOrMerc },
+        entities: {
+          spectres,
+          animateGuardian,
+          graftOrMerc,
+          ...(weaponSetNotes ? { weaponSetNotes } : {}),
+          ...(spiritNotes ? { spiritNotes } : {})
+        },
         updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString()
       };
     } catch {
@@ -882,6 +925,8 @@ export class UpstreamMcpHub {
       animateGuardian?: Array<string | PobAgGearEntry>;
       graftOrMerc?: Array<string | PobVisceraEntry>;
       pantheon?: string;
+      weaponSetNotes?: string;
+      spiritNotes?: string;
     };
   }): Promise<{ ok: boolean; file: string | null; error: string | null }> {
     try {
@@ -927,7 +972,13 @@ export class UpstreamMcpHub {
         args.entities = {
           spectres,
           animateGuardian,
-          grafts: input.entities.graftOrMerc ?? []
+          grafts: input.entities.graftOrMerc ?? [],
+          ...(input.entities.weaponSetNotes !== undefined
+            ? { weaponSetNotes: input.entities.weaponSetNotes.trim() || null }
+            : {}),
+          ...(input.entities.spiritNotes !== undefined
+            ? { spiritNotes: input.entities.spiritNotes.trim() || null }
+            : {})
         };
       }
       const res = await this.callRaw<Record<string, unknown>>(this.character, 'character_supplement_set', args, 15000);
@@ -993,24 +1044,28 @@ export class UpstreamMcpHub {
     return this.callRaw(this.character, 'pob_metrics_record', args, 60000);
   }
 
-  /** Warehouse snapshot timeline (PoE1) — character-mcp owns the SQL/report. */
+  /** Snapshot timeline (PoE1 warehouse SQL / PoE2 JSONL) — character-mcp owns it. */
   async getCharacterTimeline(opts: {
+    game?: GameId;
     characterName?: string;
     limit?: number;
   }): Promise<Record<string, unknown> & { text?: string }> {
     const args: Record<string, unknown> = {};
+    if (opts.game) args.game = opts.game;
     if (opts.characterName) args.characterName = opts.characterName;
     if (opts.limit) args.limit = opts.limit;
     return this.callRaw(this.character, 'character_timeline', args, 30000);
   }
 
-  /** Warehouse snapshot diff (gear/passives/gems/currency) — character-mcp owns it. */
+  /** Snapshot diff (gear/passives/gems/currency) — character-mcp owns it. */
   async getCharacterDiff(opts: {
+    game?: GameId;
     characterName?: string;
     from?: string;
     to?: string;
   }): Promise<Record<string, unknown> & { text?: string }> {
     const args: Record<string, unknown> = {};
+    if (opts.game) args.game = opts.game;
     if (opts.characterName) args.characterName = opts.characterName;
     if (opts.from) args.from = opts.from;
     if (opts.to) args.to = opts.to;

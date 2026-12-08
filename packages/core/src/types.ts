@@ -592,6 +592,14 @@ export interface TradePrice {
   type: string | null;
 }
 
+export interface TradeAffixSummary {
+  prefixes: number;
+  suffixes: number;
+  maxEach: number;
+  openPrefixes: number;
+  openSuffixes: number;
+}
+
 export interface TradeListing {
   listingId: string;
   game: GameId;
@@ -611,6 +619,13 @@ export interface TradeListing {
     corrupted: boolean;
     sockets?: string | null;
     modsCn: string[];
+    implicitMods?: string[];
+    fracturedMods?: string[];
+    explicitMods?: string[];
+    craftedMods?: string[];
+    enchantMods?: string[];
+    runeMods?: string[];
+    affixes?: TradeAffixSummary | null;
     pobText?: string;
   };
   whisper: string | null;
@@ -663,6 +678,9 @@ export interface TradeSearchResult {
   listings: TradeListing[];
   freshness?: TradeFreshnessMeta | null;
   rateLimit: TradeRateLimitSnapshot;
+  channel?: 'web_trade' | 'currency_exchange';
+  notes?: string[];
+  exchange?: Record<string, unknown> | null;
   warnings: string[];
 }
 
@@ -827,6 +845,8 @@ export interface PobCharacterSupplement {
     animateGuardian?: PobAgGearEntry[];
     graftOrMerc?: Array<string | PobVisceraEntry>;
     pantheon?: string;
+    weaponSetNotes?: string;
+    spiritNotes?: string;
   };
   updatedAt: string;
 }
@@ -1230,10 +1250,28 @@ export interface PinnedBenchmark {
   pinnedAt: string;
 }
 
+export type DecisionVerdict = 'adopted' | 'rejected' | 'deferred' | 'done' | 'note';
+
 export interface CharacterDecisionNote {
   id: string;
   topic: string;
   summary: string;
+  /** 方案结论：adopted=采纳待做 | rejected=已否决(禁重提) | deferred=已搁置(待条件) | done=已完成 | note=一般备忘 */
+  verdict?: DecisionVerdict;
+  /** 解决的问题 / 诊断缺口 */
+  problem?: string | null;
+  /** 评估的具体方案 */
+  proposal?: string | null;
+  /** PoB 实算收益（ΔDPS / ΔEHP / ΔMaxHit / Δ抗性） */
+  benefit?: string | null;
+  /** Trade 实查成本与行情参考 */
+  cost?: string | null;
+  /** 最终结论的原因 */
+  reason?: string | null;
+  /** 允许重评的条件（防反复重提） */
+  revisitWhen?: string | null;
+  /** 评估时的快照 ID */
+  snapshotId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
