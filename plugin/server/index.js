@@ -29806,7 +29806,8 @@ function evaluateResistances(snapshot, goal, totals, pobCalc) {
       gearSum,
       note
     });
-    if (delta < 0) {
+    const estimateOnly = source === "gear_estimated" && snapshot.game === "poe2";
+    if (delta < 0 && !estimateOnly) {
       const srcLabel = source === "pob_calc" ? `PoB ${pobCalc?.buildName ?? ""} \u5B9E\u7B97` : source === "verified_snapshot" ? "\u5DF2\u6821\u51C6\u5FEB\u7167\u5B9E\u6D4B\u503C" : "\u57FA\u4E8E\u88C5\u5907+\u57FA\u7EBF\u4F30\u7B97";
       gaps.push({
         code: `RES_${def.key.toUpperCase()}_DEFICIT`,

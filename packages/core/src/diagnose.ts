@@ -179,7 +179,12 @@ function evaluateResistances(
       note
     });
 
-    if (delta < 0) {
+    // PoE2 gear-based estimates routinely miss per-socket modifiers, auras and
+    // ascendancy bonuses, which produced bogus "resistance deficit" todos before
+    // a PoB calculation existed. Only PoB/verified values may raise a gap there.
+    const estimateOnly = source === 'gear_estimated' && snapshot.game === 'poe2';
+
+    if (delta < 0 && !estimateOnly) {
       const srcLabel =
         source === 'pob_calc'
           ? `PoB ${pobCalc?.buildName ?? ''} 实算`
