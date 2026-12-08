@@ -1,10 +1,10 @@
 {
   "version": 1,
   "repos": {
-    "poe-character-mcp": "c516c4f99e8935957da81188dd726cf3b58c6b4e",
-    "poe-trade-mcp": "4956c2914c1a048f80431c012a147a32a99f1d01",
-    "pob-calc-mcp": "622a9f892faa0ad3bc87569522d69de935dc72a5",
-    "poe-ninja-mcp": "032a24b8738ac999fd4e075d4c3cbc438ce36678",
-    "poe1cn-pipeline": "5266b141147415ed3fd794bbf2cd481731c73e89"
+    "poe-character-mcp": "dddb05b9fb1aef4a1297563abab6c1186a0e6e10",
+    "poe-trade-mcp": "cbf707811da750b7e0d09f249a32550340ea6a5e",
+    "pob-calc-mcp": "96c184538e0285edf489758a23131cd2b31a47ba",
+    "poe-ninja-mcp": "a11da2e22593eead49417987ee9617a8221dfc22",
+    "poe1cn-pipeline": "0b1a9a4fdd4c673ff7f786203da1b054a161b6a9"
   }
 }
