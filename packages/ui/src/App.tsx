@@ -813,14 +813,15 @@ export function AppView() {
     }
   };
 
-  // Add another PoE2 character channel from a WeGame share link. The role is
-  // persisted by character-mcp (data/share_codes/roles.json) and shows up in the
-  // character switcher after the first snapshot is fetched.
+  // Add another PoE2 character channel from a WeGame share link. The share link
+  // only carries the share_code token — the role name comes back from GetRoleInfo,
+  // so the name field is an optional override. character-mcp persists the role in
+  // data/share_codes/roles.json and it shows up in the character switcher.
   const applyAddPoe2Character = async () => {
-    const name = poe2CharacterDraft.trim();
     const shareLink = poe2ShareDraft.trim();
-    if (!name || !shareLink) {
-      setErrorMsg('请填写角色名和 WeGame 分享链接（或 share_code）');
+    const name = poe2CharacterDraft.trim();
+    if (!shareLink) {
+      setErrorMsg('请粘贴 WeGame 分享链接（或 share_code）');
       return;
     }
     setPoe2AddBusy(true);
@@ -830,12 +831,21 @@ export function AppView() {
         fetched?: boolean;
         snapshotId?: string;
         characterName?: string;
+        detectedName?: string | null;
+        level?: number | null;
+        className?: string | null;
         character?: { name?: string | null; level?: number | null; className?: string | null } | null;
-      }>('app_add_poe2_character', { characterName: name, shareLink, fetch: true });
-      const who = res.character?.name ?? name;
+      }>('app_add_poe2_character', {
+        shareLink,
+        ...(name ? { characterName: name } : {}),
+        fetch: true
+      });
+      const who = res.character?.name ?? res.characterName ?? res.detectedName ?? name ?? '角色';
+      const level = res.character?.level ?? res.level ?? null;
+      const className = res.character?.className ?? res.className ?? null;
       const bits = [
-        res.character?.level ? `Lv${res.character.level}` : null,
-        res.character?.className ?? null,
+        level ? `Lv${level}` : null,
+        className ?? null,
         res.snapshotId ? `快照 ${res.snapshotId}` : null
       ].filter(Boolean);
       showToast(`已接入 PoE2 角色 ${who}${bits.length ? `（${bits.join(' · ')}）` : ''}`);
@@ -1765,28 +1775,29 @@ export function AppView() {
                   <div className="form-row" style={{ marginTop: 6 }}>
                     <input
                       className="input"
-                      style={{ minWidth: 130 }}
-                      placeholder="角色名（游戏内显示）"
-                      value={poe2CharacterDraft}
-                      onChange={(event) => setPoe2CharacterDraft(event.target.value)}
-                    />
-                    <input
-                      className="input"
-                      style={{ minWidth: 260, flex: 1 }}
+                      style={{ minWidth: 300, flex: 1 }}
                       placeholder="WeGame 分享链接（含 share_code=...）或直接粘贴 share_code"
                       value={poe2ShareDraft}
                       onChange={(event) => setPoe2ShareDraft(event.target.value)}
+                    />
+                    <input
+                      className="input"
+                      style={{ minWidth: 150 }}
+                      placeholder="角色名（可选，留空自动识别）"
+                      value={poe2CharacterDraft}
+                      onChange={(event) => setPoe2CharacterDraft(event.target.value)}
                     />
                     <button
                       className="btn btn-xs btn-primary"
                       disabled={poe2AddBusy}
                       onClick={() => void applyAddPoe2Character()}
                     >
-                      {poe2AddBusy ? '接入并抓取…' : '添加并抓取'}
+                      {poe2AddBusy ? '识别并抓取…' : '添加并抓取'}
                     </button>
                   </div>
                   <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
-                    已接入的角色会出现在顶部角色下拉框；分享码只保存在本机 <code>poe2_cn/data/share_codes/</code>，不回显完整值。
+                    分享链接里只有 share_code，角色名由 WeGame 接口返回（GetRoleInfo）自动识别，所以一般不用填。
+                    分享码只保存在本机 <code>poe2_cn/data/share_codes/</code>，不回显完整值。
                   </div>
                 </details>
               )}

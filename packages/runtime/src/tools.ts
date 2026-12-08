@@ -1552,8 +1552,11 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         'its first snapshot. character-mcp persists it under <poe2.root>/data/share_codes/roles.json so characters_list ' +
         'game=poe2 lists it; the share code is never echoed in full.',
       inputSchema: {
-        characterName: z.string().min(1).describe('Character name shown in PoE2 (channel name)'),
         shareLink: z.string().min(16).describe('Full WeGame share link (contains share_code=...) or the bare share_code'),
+        characterName: z
+          .string()
+          .optional()
+          .describe('Optional override; normally omitted because the API returns the role name'),
         fetch: z.boolean().optional().describe('Fetch the first snapshot immediately (default true)'),
         accountName: z.string().optional().describe('Optional account label for display'),
         league: z.string().optional().describe('Optional league label')
@@ -1563,8 +1566,10 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     async (args) => {
       try {
         const data = await runtime.upstream.addPoe2Character({
-          characterName: String(args.characterName),
           shareLink: String(args.shareLink),
+          ...(typeof args.characterName === 'string' && args.characterName.trim()
+            ? { characterName: args.characterName.trim() }
+            : {}),
           fetch: args.fetch !== false,
           accountName: typeof args.accountName === 'string' ? args.accountName : undefined,
           league: typeof args.league === 'string' ? args.league : undefined

@@ -237,7 +237,8 @@ export class UpstreamMcpHub {
    * <poe2.root>/data/share_codes/roles.json, so characters_list picks it up.
    */
   async addPoe2Character(params: {
-    characterName: string;
+    /** Optional override; normally detected from GetRoleInfo. */
+    characterName?: string;
     shareLink: string;
     fetch?: boolean;
     accountName?: string;
