@@ -2081,6 +2081,31 @@ export function AppView() {
               </div>
             )}
 
+            <PobWorkbench
+              mode="supplements"
+              game={state.game}
+              snapshot={snapshot}
+              pobCalc={report.pobCalc ?? null}
+              supplement={state.pobSupplement}
+              treeScan={state.treeScan ?? null}
+              defaultTreeSortBy={
+                activeGoal.strategy.survivalVsDps === 'survival-first'
+                  ? 'survival'
+                  : activeGoal.strategy.survivalVsDps === 'dps-first'
+                    ? 'dps'
+                    : 'balanced'
+              }
+              canCallServer={canCallServer}
+              canMessage={canMessage}
+              pobExportBusy={pobExportBusy}
+              onExportPob={handleExportSnapshotPob}
+              onSaveSupplement={handleSavePobSupplement}
+              onCallServer={callServer}
+              onSendChat={sendChatPrompt}
+              onToast={showToast}
+              onError={setErrorMsg}
+            />
+
             <div className="card">
               <div className="card-header">
                 <strong>身上装备（{snapshot.equipment.length}）</strong>
@@ -2288,6 +2313,7 @@ export function AppView() {
             </div>
 
             <PobWorkbench
+              mode="calc"
               game={state.game}
               snapshot={snapshot}
               pobCalc={report.pobCalc ?? null}

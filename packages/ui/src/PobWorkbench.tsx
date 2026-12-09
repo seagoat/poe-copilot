@@ -204,6 +204,10 @@ function formatPobSlotCn(
 }
 
 interface PobWorkbenchProps {
+  /** 'all' keeps the historic single-panel layout; 'supplements' renders only the
+   * character supplement editor (character tab); 'calc' renders only the simulated
+   * calculation / export / tree-scan sections (diagnostics tab). */
+  mode?: 'all' | 'supplements' | 'calc';
   game: GameId;
   snapshot: CharacterSnapshot;
   pobCalc: PobCalcSnapshotSummary | null;
@@ -230,6 +234,7 @@ interface PobWorkbenchProps {
 
 export function PobWorkbench(props: PobWorkbenchProps) {
   const {
+    mode = 'all',
     game,
     snapshot,
     pobCalc,
@@ -246,6 +251,8 @@ export function PobWorkbench(props: PobWorkbenchProps) {
     onToast,
     onError
   } = props;
+  const showSupplements = mode !== 'calc';
+  const showCalc = mode !== 'supplements';
 
   // Catalog loaded lazily from PoB1 Data/Spectres.lua + verified AG presets
   const [catalog, setCatalog] = useState<PobCatalogPayload | null>(null);
@@ -257,7 +264,7 @@ export function PobWorkbench(props: PobWorkbenchProps) {
   >(new Map());
 
   // Structured supplement state
-  const [suppOpen, setSuppOpen] = useState(false);
+  const [suppOpen, setSuppOpen] = useState(mode === 'supplements');
   const [spectres, setSpectres] = useState<PobSpectreEntry[]>([]);
   const [agGear, setAgGear] = useState<PobAgGearEntry[]>([]);
   const [editingAgSlot, setEditingAgSlot] = useState<string | null>(null);
@@ -643,8 +650,10 @@ export function PobWorkbench(props: PobWorkbenchProps) {
 
   return (
     <>
-      {/* 1. Always-visible Structured Character Supplement Card (Game + League Capability Driven) */}
-      <div className="card">
+      {showSupplements && (
+        <>
+          {/* 1. Always-visible Structured Character Supplement Card (Game + League Capability Driven) */}
+          <div className="card">
         <div className="card-header">
           <div>
             <div className="section-title" style={{ marginBottom: 2, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -1056,8 +1065,12 @@ export function PobWorkbench(props: PobWorkbenchProps) {
           </div>
         )}
       </div>
+        </>
+      )}
 
-      {/* 2. PoB Engine Export Prompt (if current snapshot not exported yet) */}
+      {showCalc && (
+        <>
+          {/* 2. PoB Engine Export Prompt (if current snapshot not exported yet) */}
       {!pobCalc && game === 'poe1' && (
         <div className="card">
           <div className="card-header">
@@ -1475,6 +1488,8 @@ export function PobWorkbench(props: PobWorkbenchProps) {
             </div>
           )}
         </div>
+      )}
+        </>
       )}
     </>
   );
