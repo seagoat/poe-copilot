@@ -1500,6 +1500,23 @@ export class UpstreamMcpHub {
     );
   }
 
+  async restartPobCalc(): Promise<void> {
+    const slot = this.pobCalc;
+    try {
+      if (slot.client) await slot.client.close();
+    } catch {
+      // ignore
+    }
+    try {
+      if (slot.transport) await slot.transport.close();
+    } catch {
+      // ignore
+    }
+    slot.client = null;
+    slot.transport = null;
+    slot.connecting = null;
+  }
+
   async closeAll(): Promise<void> {
     for (const slot of [this.character, this.trade, this.appraisal, this.pobCalc, this.ninja]) {
       try {

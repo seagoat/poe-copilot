@@ -3,6 +3,7 @@ export * from './home.js';
 export * from './rate-limit.js';
 export * from './upstream.js';
 export * from './pob-catalog.js';
+export * from './pob-manager.js';
 export * from './meta.js';
 export * from './session.js';
 export * from './runtime.js';

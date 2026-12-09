@@ -30,6 +30,12 @@ import {
 import { summarizeDashboardForModel, type CopilotRuntime } from './runtime.js';
 import { poe1Runner } from './pipeline-runner.js';
 import { getPobCatalog } from './pob-catalog.js';
+import {
+  getPobEnvStatus,
+  pollPobInstallJob,
+  setPobLocalPath,
+  startPobInstallJob
+} from './pob-manager.js';
 import { UpstreamToolError } from './upstream.js';
 
 export interface ToolRegistrar {
@@ -3315,6 +3321,125 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           status,
           probe
         });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  // App-only PoB1 / PoB2 engine lifecycle management (status, check update, local path, install/update, restart)
+  registrar.registerTool(
+    'app_pob_env_status',
+    {
+      title: 'App inspect PoB1/PoB2 engine status',
+      description: 'Inspect local PoB1/PoB2 install paths, versions, CN translate tables, and optionally check GitHub latest release tags.',
+      inputSchema: {
+        checkRemote: z.boolean().optional().describe('Query GitHub /releases/latest for PoB1 & PoB2 (default false)')
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const status = await getPobEnvStatus({ checkRemote: Boolean(args.checkRemote) });
+        return okResult('ok', status as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_pob_set_path',
+    {
+      title: 'App set local PoB1/PoB2 path',
+      description: 'Validate and register a local PoB1/PoB2 directory in ~/.poe-copilot/config.json, then hot-restart pob-calc-mcp.',
+      inputSchema: {
+        game: z.enum(['poe1', 'poe2']).describe('Target game engine'),
+        dir: z.string().min(1).describe('Local PoB directory path containing src/HeadlessWrapper.lua and runtime/lua51.dll')
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const res = await setPobLocalPath({ game: args.game, dir: args.dir });
+        await runtime.upstream.restartPobCalc();
+        return okResult('ok', {
+          ok: true,
+          restarted: true,
+          ...res
+        } as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_pob_start_install',
+    {
+      title: 'App start async PoB1/PoB2 install or update',
+      description: 'Start a background download/update job for PoB1/PoB2 (and PoE1 CN translate tables) and hot-restart pob-calc-mcp on completion.',
+      inputSchema: {
+        game: z.enum(['poe1', 'poe2', 'all']).optional().describe('Target game: poe1 | poe2 | all (default all)'),
+        mode: z.enum(['install', 'update', 'force']).optional().describe('install | update (only if newer) | force'),
+        withTranslate: z.boolean().optional().describe('Also install/update PoeCharm zh-rCN translate CSVs for PoE1 (default true)')
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const job = startPobInstallJob({
+          game: args.game ?? 'all',
+          mode: args.mode ?? 'update',
+          withTranslate: args.withTranslate ?? true,
+          onFinished: async () => {
+            await runtime.upstream.restartPobCalc();
+          }
+        });
+        return okResult('ok', job as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_pob_poll_install',
+    {
+      title: 'App poll PoB1/PoB2 install or update job',
+      description: 'Poll progress/status of a background PoB install/update job.',
+      inputSchema: {
+        jobId: z.string().min(1)
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const job = pollPobInstallJob(args.jobId);
+        if (!job) return errResult(new Error(`未知任务 ID：${args.jobId}`));
+        return okResult('ok', job as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_pob_restart_worker',
+    {
+      title: 'App hot-restart pob-calc-mcp worker',
+      description: 'Close and reset the upstream pob-calc-mcp process so it reloads config.json and PoB files on next calculation.',
+      inputSchema: {},
+      _meta: APP_ONLY_META
+    },
+    async () => {
+      try {
+        await runtime.upstream.restartPobCalc();
+        const envStatus = await getPobEnvStatus({ checkRemote: false });
+        return okResult('ok', {
+          ok: true,
+          envStatus
+        } as unknown as Record<string, unknown>);
       } catch (error) {
         return errResult(error);
       }

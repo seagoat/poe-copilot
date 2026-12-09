@@ -69,3 +69,9 @@
 - **AC-009.2（C-13 流动身家）**：`poe-character-mcp` 新增 `wealth` 工具，零网络开销读取本地含仓快照（`-NoStash` 快照自动回溯最近含仓快照），严格按 `lockedToAccount` 拆分可交易非绑定通货与账号绑定通货；`poe-copilot` 顶部栏与诊断摘要实时展示。
 - **AC-009.3（C-14 个人市集与成交追踪）**：`poe-trade-mcp` 新增 `my_market` 工具（聚合账号活跃摊位挂单与 `/api/trade/history/{league}` 官方成交记录，落盘缓存 15 分钟），标出滞销（≥48h）挂单与最新仓库快照之后新增成交（可能待取回收益），并支持一键发对话审计摊位定价。
 - **AC-009.4（主参考路线锁定与多路线对比）**：`poe-copilot` 参考系 Tab 支持多大佬方案卡片横向对比、一键让 Copilot 结合短板与身家协助选路，并通过 `PinnedBenchmarkStore` 持久化锁定主参考路线并同步注入诊断上下文。
+
+### F-010：PoB1 / PoB2 引擎全生命周期管理（安装 / 手动路径 / 检查更新 / 热重启 / UI 入口）✅ 已完成（2026-12-09）
+- **US-010**：作为 Windows 双修玩家，我希望能在侧边栏 UI 与 CLI 脚本中直观查看 PoB1 / PoB2 引擎的当前状态与版本号，支持手动指定本地目录、一键检查 GitHub 最新版本并增量更新（含简中翻译表），更新或切换路径后自动热重启 `pob-calc-mcp` 立即生效，无需手动重启插件。
+- **AC-010.1（版本追踪与更新检查）**：落盘记录 PoB1 / PoB2 安装版本（优先读取 `pob-state.json`，本地注册目录回退解析 `manifest.xml`），通过 GitHub `/releases/latest` 重定向零 API 配额检查最新 tag；`install-pob.mjs` 新增 `--check-update` 与 `--update`，并修复 `--force`/`--update` 跳过已有翻译 CSV 的缺陷。
+- **AC-010.2（热重启与异步安装任务）**：`UpstreamMcpHub` 支持 `restartPobCalc()` 热重启；`packages/runtime` 暴露 `app_pob_env_status` / `app_pob_set_path` / `app_pob_start_install` / `app_pob_poll_install` / `app_pob_restart_worker`，支持长耗时下载实时进度轮询与配置变更后自动生效。
+- **AC-010.3（侧边栏 UI 入口与表现）**：顶部栏提供带状态灯的 `PoB 引擎` 入口按钮，展开后展示 PoB1/PoB2 状态、版本对比、简中翻译表状态、手动路径输入框、一键检查更新/下载更新与重启引擎按钮。

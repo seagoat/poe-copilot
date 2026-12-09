@@ -3266,8 +3266,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path18) {
-      let input = path18;
+    function removeDotSegments(path20) {
+      let input = path20;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3341,11 +3341,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path18) {
-      if (path18 === "" || path18[0] === "/") {
-        return removeDotSegments(path18);
+    function removeDotSegmentsRelative(path20) {
+      if (path20 === "" || path20[0] === "/") {
+        return removeDotSegments(path20);
       }
-      const segments = path18.split("/");
+      const segments = path20.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3708,8 +3708,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path18 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path18 && path18 !== "/" ? path18 : void 0;
+        const path20 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path20 && path20 !== "/" ? path20 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7246,12 +7246,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs19, exportName) {
+    function addFormats(ajv, list, fs20, exportName) {
       var _a;
       var _b;
       (_a = (_b = ajv.opts.code).formats) !== null && _a !== void 0 ? _a : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs19[f]);
+        ajv.addFormat(f, fs20[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -7264,8 +7264,8 @@ var require_windows = __commonJS({
   "node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/windows.js"(exports, module) {
     module.exports = isexe;
     isexe.sync = sync;
-    var fs19 = __require("fs");
-    function checkPathExt(path18, options) {
+    var fs20 = __require("fs");
+    function checkPathExt(path20, options) {
       var pathext = options.pathExt !== void 0 ? options.pathExt : process.env.PATHEXT;
       if (!pathext) {
         return true;
@@ -7276,25 +7276,25 @@ var require_windows = __commonJS({
       }
       for (var i = 0; i < pathext.length; i++) {
         var p = pathext[i].toLowerCase();
-        if (p && path18.substr(-p.length).toLowerCase() === p) {
+        if (p && path20.substr(-p.length).toLowerCase() === p) {
           return true;
         }
       }
       return false;
     }
-    function checkStat(stat, path18, options) {
+    function checkStat(stat, path20, options) {
       if (!stat.isSymbolicLink() && !stat.isFile()) {
         return false;
       }
-      return checkPathExt(path18, options);
+      return checkPathExt(path20, options);
     }
-    function isexe(path18, options, cb) {
-      fs19.stat(path18, function(er, stat) {
-        cb(er, er ? false : checkStat(stat, path18, options));
+    function isexe(path20, options, cb) {
+      fs20.stat(path20, function(er, stat) {
+        cb(er, er ? false : checkStat(stat, path20, options));
       });
     }
-    function sync(path18, options) {
-      return checkStat(fs19.statSync(path18), path18, options);
+    function sync(path20, options) {
+      return checkStat(fs20.statSync(path20), path20, options);
     }
   }
 });
@@ -7304,14 +7304,14 @@ var require_mode = __commonJS({
   "node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/mode.js"(exports, module) {
     module.exports = isexe;
     isexe.sync = sync;
-    var fs19 = __require("fs");
-    function isexe(path18, options, cb) {
-      fs19.stat(path18, function(er, stat) {
+    var fs20 = __require("fs");
+    function isexe(path20, options, cb) {
+      fs20.stat(path20, function(er, stat) {
         cb(er, er ? false : checkStat(stat, options));
       });
     }
-    function sync(path18, options) {
-      return checkStat(fs19.statSync(path18), options);
+    function sync(path20, options) {
+      return checkStat(fs20.statSync(path20), options);
     }
     function checkStat(stat, options) {
       return stat.isFile() && checkMode(stat, options);
@@ -7335,7 +7335,7 @@ var require_mode = __commonJS({
 // node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/index.js
 var require_isexe = __commonJS({
   "node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/index.js"(exports, module) {
-    var fs19 = __require("fs");
+    var fs20 = __require("fs");
     var core;
     if (process.platform === "win32" || global.TESTING_WINDOWS) {
       core = require_windows();
@@ -7344,7 +7344,7 @@ var require_isexe = __commonJS({
     }
     module.exports = isexe;
     isexe.sync = sync;
-    function isexe(path18, options, cb) {
+    function isexe(path20, options, cb) {
       if (typeof options === "function") {
         cb = options;
         options = {};
@@ -7354,7 +7354,7 @@ var require_isexe = __commonJS({
           throw new TypeError("callback not provided");
         }
         return new Promise(function(resolve, reject) {
-          isexe(path18, options || {}, function(er, is) {
+          isexe(path20, options || {}, function(er, is) {
             if (er) {
               reject(er);
             } else {
@@ -7363,7 +7363,7 @@ var require_isexe = __commonJS({
           });
         });
       }
-      core(path18, options || {}, function(er, is) {
+      core(path20, options || {}, function(er, is) {
         if (er) {
           if (er.code === "EACCES" || options && options.ignoreErrors) {
             er = null;
@@ -7373,9 +7373,9 @@ var require_isexe = __commonJS({
         cb(er, is);
       });
     }
-    function sync(path18, options) {
+    function sync(path20, options) {
       try {
-        return core.sync(path18, options || {});
+        return core.sync(path20, options || {});
       } catch (er) {
         if (options && options.ignoreErrors || er.code === "EACCES") {
           return false;
@@ -7391,7 +7391,7 @@ var require_isexe = __commonJS({
 var require_which = __commonJS({
   "node_modules/.pnpm/which@2.0.2/node_modules/which/which.js"(exports, module) {
     var isWindows = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
-    var path18 = __require("path");
+    var path20 = __require("path");
     var COLON = isWindows ? ";" : ":";
     var isexe = require_isexe();
     var getNotFoundError = (cmd) => Object.assign(new Error(`not found: ${cmd}`), { code: "ENOENT" });
@@ -7429,7 +7429,7 @@ var require_which = __commonJS({
           return opt.all && found.length ? resolve(found) : reject(getNotFoundError(cmd));
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path18.join(pathPart, cmd);
+        const pCmd = path20.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
         resolve(subStep(p, i, 0));
       });
@@ -7456,7 +7456,7 @@ var require_which = __commonJS({
       for (let i = 0; i < pathEnv.length; i++) {
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path18.join(pathPart, cmd);
+        const pCmd = path20.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
         for (let j = 0; j < pathExt.length; j++) {
           const cur = p + pathExt[j];
@@ -7504,7 +7504,7 @@ var require_path_key = __commonJS({
 var require_resolveCommand = __commonJS({
   "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/resolveCommand.js"(exports, module) {
     "use strict";
-    var path18 = __require("path");
+    var path20 = __require("path");
     var which = require_which();
     var getPathKey = require_path_key();
     function getPathExt(env) {
@@ -7526,7 +7526,7 @@ var require_resolveCommand = __commonJS({
       try {
         resolved = which.sync(parsed.command, {
           path: env[getPathKey({ env })],
-          pathExt: withoutPathExt ? path18.delimiter : getPathExt(env)
+          pathExt: withoutPathExt ? path20.delimiter : getPathExt(env)
         });
       } catch (e) {
       } finally {
@@ -7535,7 +7535,7 @@ var require_resolveCommand = __commonJS({
         }
       }
       if (resolved) {
-        resolved = path18.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
+        resolved = path20.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
       }
       return resolved;
     }
@@ -7622,8 +7622,8 @@ var require_shebang_command = __commonJS({
       if (!match) {
         return null;
       }
-      const [path18, argument] = match[0].replace(/#! ?/, "").split(" ");
-      const binary = path18.split("/").pop();
+      const [path20, argument] = match[0].replace(/#! ?/, "").split(" ");
+      const binary = path20.split("/").pop();
       if (binary === "env") {
         return argument;
       }
@@ -7636,20 +7636,20 @@ var require_shebang_command = __commonJS({
 var require_readShebang = __commonJS({
   "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/readShebang.js"(exports, module) {
     "use strict";
-    var fs19 = __require("fs");
+    var fs20 = __require("fs");
     var shebangCommand = require_shebang_command();
     function readShebang(command) {
       const size = 150;
       const buffer = Buffer.alloc(size);
       let fd;
       try {
-        fd = fs19.openSync(command, "r");
-        fs19.readSync(fd, buffer, 0, size, 0);
+        fd = fs20.openSync(command, "r");
+        fs20.readSync(fd, buffer, 0, size, 0);
       } catch (e) {
       } finally {
         if (fd !== void 0) {
           try {
-            fs19.closeSync(fd);
+            fs20.closeSync(fd);
           } catch (e) {
           }
         }
@@ -7664,7 +7664,7 @@ var require_readShebang = __commonJS({
 var require_parse = __commonJS({
   "node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/parse.js"(exports, module) {
     "use strict";
-    var path18 = __require("path");
+    var path20 = __require("path");
     var resolveCommand = require_resolveCommand();
     var escape2 = require_escape();
     var readShebang = require_readShebang();
@@ -7698,9 +7698,9 @@ var require_parse = __commonJS({
       const commandFile = detectShebang(parsed);
       const needsShell = !isExecutableRegExp.test(commandFile);
       if (parsed.options.forceShell || needsShell) {
-        parsed.command = path18.normalize(parsed.command);
+        parsed.command = path20.normalize(parsed.command);
         if (isBatchFile(parsed, commandFile)) {
-          parsed.command = escape2.batchCommand(commandFile ? path18.normalize(commandFile) : parsed.command);
+          parsed.command = escape2.batchCommand(commandFile ? path20.normalize(commandFile) : parsed.command);
           parsed.args = parsed.args.map((arg) => escape2.batchArgument(arg));
         } else {
           parsed.command = escape2.command(parsed.command);
@@ -7799,7 +7799,7 @@ var require_cross_spawn = __commonJS({
       enoent.hookChildProcess(spawned, parsed);
       return spawned;
     }
-    function spawnSync2(command, args, options) {
+    function spawnSync3(command, args, options) {
       const parsed = parse3(command, args, options);
       const result = cp.spawnSync(parsed.command, parsed.args, parsed.options);
       result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
@@ -7807,7 +7807,7 @@ var require_cross_spawn = __commonJS({
     }
     module.exports = spawn2;
     module.exports.spawn = spawn2;
-    module.exports.sync = spawnSync2;
+    module.exports.sync = spawnSync3;
     module.exports._parse = parse3;
     module.exports._enoent = enoent;
   }
@@ -7890,17 +7890,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path18) {
-      const ctrl = callVisitor(key, node, visitor, path18);
+    function visit_(key, node, visitor, path20) {
+      const ctrl = callVisitor(key, node, visitor, path20);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path18, ctrl);
-        return visit_(key, ctrl, visitor, path18);
+        replaceNode(key, path20, ctrl);
+        return visit_(key, ctrl, visitor, path20);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path18 = Object.freeze(path18.concat(node));
+          path20 = Object.freeze(path20.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path18);
+            const ci = visit_(i, node.items[i], visitor, path20);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -7911,13 +7911,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path18 = Object.freeze(path18.concat(node));
-          const ck = visit_("key", node.key, visitor, path18);
+          path20 = Object.freeze(path20.concat(node));
+          const ck = visit_("key", node.key, visitor, path20);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path18);
+          const cv = visit_("value", node.value, visitor, path20);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -7938,17 +7938,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path18) {
-      const ctrl = await callVisitor(key, node, visitor, path18);
+    async function visitAsync_(key, node, visitor, path20) {
+      const ctrl = await callVisitor(key, node, visitor, path20);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path18, ctrl);
-        return visitAsync_(key, ctrl, visitor, path18);
+        replaceNode(key, path20, ctrl);
+        return visitAsync_(key, ctrl, visitor, path20);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path18 = Object.freeze(path18.concat(node));
+          path20 = Object.freeze(path20.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path18);
+            const ci = await visitAsync_(i, node.items[i], visitor, path20);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -7959,13 +7959,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path18 = Object.freeze(path18.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path18);
+          path20 = Object.freeze(path20.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path20);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path18);
+          const cv = await visitAsync_("value", node.value, visitor, path20);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -7992,23 +7992,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path18) {
+    function callVisitor(key, node, visitor, path20) {
       if (typeof visitor === "function")
-        return visitor(key, node, path18);
+        return visitor(key, node, path20);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path18);
+        return visitor.Map?.(key, node, path20);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path18);
+        return visitor.Seq?.(key, node, path20);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path18);
+        return visitor.Pair?.(key, node, path20);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path18);
+        return visitor.Scalar?.(key, node, path20);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path18);
+        return visitor.Alias?.(key, node, path20);
       return void 0;
     }
-    function replaceNode(key, path18, node) {
-      const parent = path18[path18.length - 1];
+    function replaceNode(key, path20, node) {
+      const parent = path20[path20.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -8620,10 +8620,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path18, value) {
+    function collectionFromPath(schema, path20, value) {
       let v = value;
-      for (let i = path18.length - 1; i >= 0; --i) {
-        const k = path18[i];
+      for (let i = path20.length - 1; i >= 0; --i) {
+        const k = path20[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -8642,7 +8642,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path18) => path18 == null || typeof path18 === "object" && !!path18[Symbol.iterator]().next().done;
+    var isEmptyPath = (path20) => path20 == null || typeof path20 === "object" && !!path20[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -8672,11 +8672,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path18, value) {
-        if (isEmptyPath(path18))
+      addIn(path20, value) {
+        if (isEmptyPath(path20))
           this.add(value);
         else {
-          const [key, ...rest] = path18;
+          const [key, ...rest] = path20;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -8690,8 +8690,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path18) {
-        const [key, ...rest] = path18;
+      deleteIn(path20) {
+        const [key, ...rest] = path20;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -8705,8 +8705,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path18, keepScalar) {
-        const [key, ...rest] = path18;
+      getIn(path20, keepScalar) {
+        const [key, ...rest] = path20;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -8724,8 +8724,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path18) {
-        const [key, ...rest] = path18;
+      hasIn(path20) {
+        const [key, ...rest] = path20;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -8735,8 +8735,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path18, value) {
-        const [key, ...rest] = path18;
+      setIn(path20, value) {
+        const [key, ...rest] = path20;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -11251,9 +11251,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path18, value) {
+      addIn(path20, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path18, value);
+          this.contents.addIn(path20, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -11328,14 +11328,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path18) {
-        if (Collection.isEmptyPath(path18)) {
+      deleteIn(path20) {
+        if (Collection.isEmptyPath(path20)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path18) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path20) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -11350,10 +11350,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path18, keepScalar) {
-        if (Collection.isEmptyPath(path18))
+      getIn(path20, keepScalar) {
+        if (Collection.isEmptyPath(path20))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path18, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path20, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -11364,10 +11364,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path18) {
-        if (Collection.isEmptyPath(path18))
+      hasIn(path20) {
+        if (Collection.isEmptyPath(path20))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path18) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path20) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -11384,13 +11384,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path18, value) {
-        if (Collection.isEmptyPath(path18)) {
+      setIn(path20, value) {
+        if (Collection.isEmptyPath(path20)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path18), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path20), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path18, value);
+          this.contents.setIn(path20, value);
         }
       }
       /**
@@ -13351,9 +13351,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path18) => {
+    visit.itemAtPath = (cst, path20) => {
       let item = cst;
-      for (const [field, index] of path18) {
+      for (const [field, index] of path20) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -13362,23 +13362,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path18) => {
-      const parent = visit.itemAtPath(cst, path18.slice(0, -1));
-      const field = path18[path18.length - 1][0];
+    visit.parentCollection = (cst, path20) => {
+      const parent = visit.itemAtPath(cst, path20.slice(0, -1));
+      const field = path20[path20.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path18, item, visitor) {
-      let ctrl = visitor(item, path18);
+    function _visit(path20, item, visitor) {
+      let ctrl = visitor(item, path20);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path18.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path20.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -13389,10 +13389,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path18);
+            ctrl = ctrl(item, path20);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path18) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path20) : ctrl;
     }
     exports.visit = visit;
   }
@@ -14694,14 +14694,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs19 = this.flowScalar(this.type);
+              const fs20 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs19, sep: [] });
+                map.items.push({ start, key: fs20, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs19);
+                this.stack.push(fs20);
               } else {
-                Object.assign(it, { key: fs19, sep: [] });
+                Object.assign(it, { key: fs20, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -14829,13 +14829,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs19 = this.flowScalar(this.type);
+              const fs20 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs19, sep: [] });
+                fc.items.push({ start: [], key: fs20, sep: [] });
               else if (it.sep)
-                this.stack.push(fs19);
+                this.stack.push(fs20);
               else
-                Object.assign(it, { key: fs19, sep: [] });
+                Object.assign(it, { key: fs20, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -15144,7 +15144,7 @@ var require_dist2 = __commonJS({
 });
 
 // packages/server/src/index.ts
-import fs18 from "node:fs";
+import fs19 from "node:fs";
 
 // node_modules/.pnpm/@modelcontextprotocol+sdk@1.32.2_zod@3.25.76/node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js
 import process2 from "node:process";
@@ -15345,10 +15345,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path18) {
-  if (!path18)
+function getElementAtPath(obj, path20) {
+  if (!path20)
     return obj;
-  return path18.reduce((acc, key) => acc?.[key], obj);
+  return path20.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -15668,11 +15668,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path18, issues) {
+function prefixIssues(path20, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path18);
+    iss.path.unshift(path20);
     return iss;
   });
 }
@@ -21338,6 +21338,21 @@ function loadServerConfig(argv2 = process.argv.slice(2)) {
   };
 }
 
+// packages/runtime/dist/home.js
+import os from "node:os";
+import path2 from "node:path";
+function pick2(...values) {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim())
+      return value.trim();
+  }
+  return null;
+}
+function poeCopilotHome() {
+  const fromEnv = pick2(process.env.POE_COPILOT_HOME);
+  return fromEnv ? path2.resolve(fromEnv) : path2.join(os.homedir(), ".poe-copilot");
+}
+
 // packages/runtime/dist/rate-limit.js
 function sleep(ms) {
   if (ms <= 0)
@@ -21414,7 +21429,7 @@ var SerialMarketQueue = class {
 
 // packages/runtime/dist/upstream.js
 import fs12 from "node:fs";
-import path12 from "node:path";
+import path13 from "node:path";
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -21894,8 +21909,8 @@ function getErrorMap() {
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path18, errorMaps, issueData } = params;
-  const fullPath = [...path18, ...issueData.path || []];
+  const { data, path: path20, errorMaps, issueData } = params;
+  const fullPath = [...path20, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -22011,11 +22026,11 @@ var errorUtil;
 
 // node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path18, key) {
+  constructor(parent, value, path20, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path18;
+    this._path = path20;
     this._key = key;
   }
   get path() {
@@ -25587,11 +25602,11 @@ function normalizeObjectSchema(schema) {
   }
   return void 0;
 }
-function getDotPath(path18) {
-  if (path18.length === 0) {
+function getDotPath(path20) {
+  if (path20.length === 0) {
     return "object root";
   }
-  return path18.reduce((acc, seg, index) => {
+  return path20.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -29070,6 +29085,7 @@ function normalizeSkill(raw) {
     slot: asNullableString(raw.slot ?? raw.inventoryId),
     name: asString(raw.name || raw.typeLine, "Unknown Skill"),
     typeLine: asString(raw.typeLine || raw.name, ""),
+    icon: asNullableString(raw.icon),
     support: Boolean(raw.support),
     level: asNullableNumber(raw.level),
     quality: asNullableNumber(raw.quality),
@@ -29084,6 +29100,7 @@ function normalizeJewel(raw) {
     socketId: asNullableString(raw.socketId ?? raw.inventoryId),
     name: asString(raw.name, ""),
     typeLine: asString(raw.typeLine, ""),
+    icon: asNullableString(raw.icon),
     baseType: asString(raw.baseType ?? raw.typeLine, ""),
     rarity: asString(raw.rarity, "rare").toLowerCase(),
     ilvl: asNullableNumber(raw.ilvl),
@@ -29469,7 +29486,7 @@ function normalizeAppraisalResult(rawPayload, rateLimit, fallbackGame = "poe1") 
 // packages/core/dist/goal.js
 var import_yaml = __toESM(require_dist2(), 1);
 import fs2 from "node:fs";
-import path2 from "node:path";
+import path3 from "node:path";
 var TradeQueryHintSchema = external_exports.object({
   label: external_exports.string(),
   game: external_exports.enum(["poe1", "poe2"]).optional(),
@@ -29611,7 +29628,7 @@ function loadGoalsFromDir(dirPath) {
       continue;
     if (!/\.(ya?ml)$/i.test(entry.name))
       continue;
-    const raw = fs2.readFileSync(path2.join(dirPath, entry.name), "utf8");
+    const raw = fs2.readFileSync(path3.join(dirPath, entry.name), "utf8");
     goals.push(parseBuildGoalYaml(raw));
   }
   return goals.sort((a, b) => a.id.localeCompare(b.id));
@@ -29620,7 +29637,7 @@ function saveGoalToDir(dirPath, spec) {
   const validated = BuildGoalSpecSchema.parse(spec);
   fs2.mkdirSync(dirPath, { recursive: true });
   const safeId = validated.id.replace(/[^a-zA-Z0-9_-]/g, "-");
-  const filePath = path2.join(dirPath, `${safeId}.yaml`);
+  const filePath = path3.join(dirPath, `${safeId}.yaml`);
   fs2.writeFileSync(filePath, serializeBuildGoalYaml(validated), "utf8");
   return filePath;
 }
@@ -30263,11 +30280,11 @@ function diagnoseBuild(snapshot, goal, pobCalc) {
 
 // packages/core/dist/todo.js
 import fs4 from "node:fs";
-import path4 from "node:path";
+import path5 from "node:path";
 
 // packages/core/dist/file-lock.js
 import fs3 from "node:fs";
-import path3 from "node:path";
+import path4 from "node:path";
 function sleepSync(ms) {
   const buffer = new Int32Array(new SharedArrayBuffer(4));
   Atomics.wait(buffer, 0, 0, ms);
@@ -30299,7 +30316,7 @@ var FileLock = class {
   }
   /** @returns whether the lock was actually taken (false = ran unlocked after the timeout). */
   acquire() {
-    fs3.mkdirSync(path3.dirname(this.lockPath), { recursive: true });
+    fs3.mkdirSync(path4.dirname(this.lockPath), { recursive: true });
     const deadline = Date.now() + this.timeoutMs;
     for (; ; ) {
       try {
@@ -30369,7 +30386,7 @@ function withFileLock(targetPath, fn, options) {
 var TodoStore = class {
   filePath;
   constructor(dataDir) {
-    this.filePath = path4.join(dataDir, "todos.json");
+    this.filePath = path5.join(dataDir, "todos.json");
   }
   readAll() {
     if (!fs4.existsSync(this.filePath))
@@ -30382,7 +30399,7 @@ var TodoStore = class {
     }
   }
   writeAll(items) {
-    fs4.mkdirSync(path4.dirname(this.filePath), { recursive: true });
+    fs4.mkdirSync(path5.dirname(this.filePath), { recursive: true });
     const payload = {
       version: 1,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -30603,7 +30620,7 @@ var TodoStore = class {
 
 // packages/core/dist/ui-state.js
 import fs5 from "node:fs";
-import path5 from "node:path";
+import path6 from "node:path";
 var MAX_BYTES = 64 * 1024;
 function sanitize(value) {
   if (value === null)
@@ -30630,7 +30647,7 @@ function sanitize(value) {
 var UiStateStore = class {
   filePath;
   constructor(dataDir) {
-    this.filePath = path5.join(dataDir, "ui-state.json");
+    this.filePath = path6.join(dataDir, "ui-state.json");
   }
   read() {
     const empty = {
@@ -30685,7 +30702,7 @@ var UiStateStore = class {
       if (Buffer.byteLength(body, "utf8") > MAX_BYTES) {
         throw new Error(`ui-state \u8D85\u8FC7 ${MAX_BYTES} \u5B57\u8282\u4E0A\u9650`);
       }
-      fs5.mkdirSync(path5.dirname(this.filePath), { recursive: true });
+      fs5.mkdirSync(path6.dirname(this.filePath), { recursive: true });
       const tmp = `${this.filePath}.tmp-${process.pid}-${Date.now()}`;
       fs5.writeFileSync(tmp, body, "utf8");
       fs5.renameSync(tmp, this.filePath);
@@ -30696,7 +30713,7 @@ var UiStateStore = class {
 
 // packages/core/dist/annotations.js
 import fs6 from "node:fs";
-import path6 from "node:path";
+import path7 from "node:path";
 function deriveStatusFromMarket(market) {
   if (!market)
     return "unevaluated";
@@ -30739,7 +30756,7 @@ function formatShortPrice(market) {
 var AnnotationStore = class {
   filePath;
   constructor(dataDir) {
-    this.filePath = path6.join(dataDir, "annotations.json");
+    this.filePath = path7.join(dataDir, "annotations.json");
   }
   readMap() {
     if (!fs6.existsSync(this.filePath))
@@ -30762,7 +30779,7 @@ var AnnotationStore = class {
     }
   }
   writeMap(items) {
-    fs6.mkdirSync(path6.dirname(this.filePath), { recursive: true });
+    fs6.mkdirSync(path7.dirname(this.filePath), { recursive: true });
     const payload = {
       version: 1,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -30867,7 +30884,7 @@ var AnnotationStore = class {
 
 // packages/core/dist/pob-supplements.js
 import fs7 from "node:fs";
-import path7 from "node:path";
+import path8 from "node:path";
 var VALID_VISCERA_SLOTS = /* @__PURE__ */ new Set(["Head", "Torso", "Upper Limb", "Lower Limb"]);
 function normalizeGrafts(raw) {
   if (!Array.isArray(raw))
@@ -30952,7 +30969,7 @@ function normalizeAgGear(raw) {
 var PobSupplementStore = class {
   filePath;
   constructor(dataDir) {
-    this.filePath = path7.join(dataDir, "pob-supplements.json");
+    this.filePath = path8.join(dataDir, "pob-supplements.json");
   }
   readFile() {
     try {
@@ -30982,7 +30999,7 @@ var PobSupplementStore = class {
     return { version: 1, supplements: {} };
   }
   writeFile(data) {
-    const dir = path7.dirname(this.filePath);
+    const dir = path8.dirname(this.filePath);
     fs7.mkdirSync(dir, { recursive: true });
     const tmp = `${this.filePath}.tmp`;
     fs7.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
@@ -31028,7 +31045,7 @@ var PobSupplementStore = class {
 // packages/core/dist/tree-scan-store.js
 import crypto from "node:crypto";
 import fs8 from "node:fs";
-import path8 from "node:path";
+import path9 from "node:path";
 function makeTreeScanKey(game, characterName) {
   return `${game}:${characterName.trim()}`;
 }
@@ -31063,7 +31080,7 @@ function defaultSortByFromGoalStrategy(survivalVsDps) {
 var TreeScanStore = class {
   filePath;
   constructor(dataDir) {
-    this.filePath = path8.join(dataDir, "tree-scans.json");
+    this.filePath = path9.join(dataDir, "tree-scans.json");
   }
   readFile() {
     try {
@@ -31079,7 +31096,7 @@ var TreeScanStore = class {
     return { version: 1, entries: {} };
   }
   writeFile(data) {
-    const dir = path8.dirname(this.filePath);
+    const dir = path9.dirname(this.filePath);
     fs8.mkdirSync(dir, { recursive: true });
     const tmp = `${this.filePath}.tmp`;
     fs8.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
@@ -31134,11 +31151,11 @@ var TreeScanStore = class {
 
 // packages/core/dist/pinned-benchmark-store.js
 import fs9 from "node:fs";
-import path9 from "node:path";
+import path10 from "node:path";
 var PinnedBenchmarkStore = class {
   filePath;
   constructor(dataDir) {
-    this.filePath = path9.join(dataDir, "pinned-benchmarks.json");
+    this.filePath = path10.join(dataDir, "pinned-benchmarks.json");
   }
   key(game, characterName) {
     return `${game}:${characterName.trim()}`;
@@ -31156,7 +31173,7 @@ var PinnedBenchmarkStore = class {
     }
   }
   writeAll(data) {
-    fs9.mkdirSync(path9.dirname(this.filePath), { recursive: true });
+    fs9.mkdirSync(path10.dirname(this.filePath), { recursive: true });
     const tmp = `${this.filePath}.tmp`;
     fs9.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
     fs9.renameSync(tmp, this.filePath);
@@ -31199,11 +31216,11 @@ var PinnedBenchmarkStore = class {
 
 // packages/core/dist/dossier-store.js
 import fs10 from "node:fs";
-import path10 from "node:path";
+import path11 from "node:path";
 var CharacterDossierStore = class {
   filePath;
   constructor(dataDir) {
-    this.filePath = path10.join(dataDir, "dossiers.json");
+    this.filePath = path11.join(dataDir, "dossiers.json");
   }
   key(game, characterName) {
     return `${game}:${characterName.trim()}`;
@@ -31223,7 +31240,7 @@ var CharacterDossierStore = class {
     }
   }
   writeAll(data) {
-    fs10.mkdirSync(path10.dirname(this.filePath), { recursive: true });
+    fs10.mkdirSync(path11.dirname(this.filePath), { recursive: true });
     data.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
     const tmp = `${this.filePath}.tmp-${process.pid}-${Date.now()}`;
     fs10.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
@@ -31359,11 +31376,11 @@ var CharacterDossierStore = class {
 
 // packages/core/dist/shopping-list-store.js
 import fs11 from "node:fs";
-import path11 from "node:path";
+import path12 from "node:path";
 var ShoppingListStore = class {
   filePath;
   constructor(dataDir) {
-    this.filePath = path11.join(dataDir, "shopping-list.json");
+    this.filePath = path12.join(dataDir, "shopping-list.json");
   }
   readAll() {
     if (!fs11.existsSync(this.filePath))
@@ -31376,7 +31393,7 @@ var ShoppingListStore = class {
     }
   }
   writeAll(items) {
-    fs11.mkdirSync(path11.dirname(this.filePath), { recursive: true });
+    fs11.mkdirSync(path12.dirname(this.filePath), { recursive: true });
     const payload = {
       version: 1,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -32208,7 +32225,7 @@ var UpstreamMcpHub = class {
       const transport2 = new StdioClientTransport({
         command: this.cfg.nodeExecutable,
         args: ["--no-warnings", slot.entryPath],
-        cwd: path12.dirname(slot.entryPath),
+        cwd: path13.dirname(slot.entryPath),
         env: buildChildEnv(),
         stderr: "pipe"
       });
@@ -32692,14 +32709,14 @@ var UpstreamMcpHub = class {
       return cached3;
     if (game === "poe2") {
       try {
-        const poe2Root = path12.resolve(path12.dirname(this.cfg.characterMcpEntry), "..", "..", "poe2_cn");
-        const snapPobDir = path12.join(poe2Root, "data", "snapshots", snapshotId, "pob");
+        const poe2Root = path13.resolve(path13.dirname(this.cfg.characterMcpEntry), "..", "..", "poe2_cn");
+        const snapPobDir = path13.join(poe2Root, "data", "snapshots", snapshotId, "pob");
         if (fs12.existsSync(snapPobDir)) {
           const files = fs12.readdirSync(snapPobDir).filter((f) => /\.xml$/i.test(f));
           const charName = opts?.characterName?.trim();
           const preferred = charName && files.find((f) => f.toLowerCase() === `${charName}.xml`.toLowerCase()) || files[0];
           if (preferred) {
-            const fullPath = path12.join(snapPobDir, preferred);
+            const fullPath = path13.join(snapPobDir, preferred);
             this.exportedXmlBySnapshot.set(cacheKey, fullPath);
             return fullPath;
           }
@@ -33183,6 +33200,22 @@ var UpstreamMcpHub = class {
   async refreshBenchmarks(opts) {
     return this.callRaw(this.ninja, "benchmark_refresh", opts, 45e3);
   }
+  async restartPobCalc() {
+    const slot = this.pobCalc;
+    try {
+      if (slot.client)
+        await slot.client.close();
+    } catch {
+    }
+    try {
+      if (slot.transport)
+        await slot.transport.close();
+    } catch {
+    }
+    slot.client = null;
+    slot.transport = null;
+    slot.connecting = null;
+  }
   async closeAll() {
     for (const slot of [this.character, this.trade, this.appraisal, this.pobCalc, this.ninja]) {
       try {
@@ -33203,7 +33236,7 @@ var UpstreamMcpHub = class {
 
 // packages/runtime/dist/pob-catalog.js
 import fs13 from "node:fs";
-import path13 from "node:path";
+import path14 from "node:path";
 var CORPSE_FAMILY_CN = {
   "Guardian Turtle": {
     cnBase: "\u5B88\u536B\u5DE8\u9F9F",
@@ -33724,7 +33757,7 @@ function loadVisceraCatalog() {
 }
 function resolvePob1SpectresPath() {
   const candidates = [
-    process.env.POB1_ROOT ? path13.join(process.env.POB1_ROOT, "src", "Data", "Spectres.lua") : null,
+    process.env.POB1_ROOT ? path14.join(process.env.POB1_ROOT, "src", "Data", "Spectres.lua") : null,
     "E:/worksrc/PathOfBuildingCommunity/PathOfBuilding/src/Data/Spectres.lua"
   ];
   for (const c of candidates) {
@@ -33932,6 +33965,665 @@ function getPobCatalog(query, limit = 80, game = "poe1") {
   };
 }
 
+// packages/runtime/dist/pob-manager.js
+import fs14 from "node:fs";
+import os2 from "node:os";
+import path15 from "node:path";
+import { spawnSync } from "node:child_process";
+var GAMES = {
+  poe1: {
+    label: "PoB1",
+    repo: "PathOfBuildingCommunity/PathOfBuilding",
+    configKey: "pobDir",
+    treePrefix: "3",
+    envKeys: ["POB1_ROOT", "POB_DIR"]
+  },
+  poe2: {
+    label: "PoB2",
+    repo: "PathOfBuildingCommunity/PathOfBuilding-PoE2",
+    configKey: "pob2Dir",
+    treePrefix: "0",
+    envKeys: ["POB2_ROOT", "POB2_DIR"]
+  }
+};
+var TRANSLATE_REPO = "Chuanhsing/PoeCharm";
+var POB_TRANSLATE_FILES = [
+  "Build.csv",
+  "BuildDisplayStats.csv",
+  "BuildListControl.csv",
+  "CalcBreakdown.csv",
+  "CalcDefence.csv",
+  "CalcOffence.csv",
+  "CalcSections.csv",
+  "CalcSetup.csv",
+  "CalcsTab.csv",
+  "CompareBuySimilar.csv",
+  "ComparePowerReportListControl.csv",
+  "CompareTab.csv",
+  "ConfigOptions.csv",
+  "ConfigTab.csv",
+  "Data.csv",
+  "ExtBuildListControl.csv",
+  "Flask_tag.csv",
+  "GUI.csv",
+  "GemSelectControl.csv",
+  "Gems_data.csv",
+  "Gems_data.txt.csv",
+  "Gems_tag.csv",
+  "Help.csv",
+  "ImportTab.csv",
+  "ItemDBControl.csv",
+  "ItemListControl.csv",
+  "ItemSetListControl.csv",
+  "ItemsTab.csv",
+  "Items_Accessories.txt.csv",
+  "Items_Armour.txt.csv",
+  "Items_Flasks.txt.csv",
+  "Items_Gems.csv",
+  "Items_Gems.txt.csv",
+  "Items_Jewels.txt.csv",
+  "Items_Minions.csv",
+  "Items_Oils.csv",
+  "Items_Weapons.txt.csv",
+  "Main.csv",
+  "MinionListControl.csv",
+  "Minions_tag.csv",
+  "ModMap.csv",
+  "Monsters.csv",
+  "NotesTab.csv",
+  "PartyTab.csv",
+  "PassiveTreeView.csv",
+  "PoBArchivesProvider.csv",
+  "PowerReportListControl.csv",
+  "Query_Mod.csv",
+  "SharedItemListControl.csv",
+  "SharedItemSetListControl.csv",
+  "SkillsTab.csv",
+  "Tatto.csv",
+  "TattooPassives.csv",
+  "Test.csv",
+  "TimelessJewelListControl.csv",
+  "TradeQuery.csv",
+  "TradeQueryGenerator.csv",
+  "Tree.csv",
+  "TreeTab.csv",
+  "Uniques.txt.csv",
+  "Unsorted.csv",
+  "Z.csv",
+  "passiveTree.csv",
+  "statDescriptions.csv",
+  "stats_words_prefix.csv",
+  "stats_words_suffix.csv",
+  "tree_dn.csv",
+  "tree_rt.csv",
+  "tree_sd.csv",
+  "unused.csv"
+];
+var IS_WINDOWS = process.platform === "win32";
+var installJobs = /* @__PURE__ */ new Map();
+function exists(p) {
+  try {
+    return fs14.existsSync(p);
+  } catch {
+    return false;
+  }
+}
+function readJsonObj(file) {
+  try {
+    const parsed = JSON.parse(fs14.readFileSync(file, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function writeJsonObj(file, data) {
+  fs14.mkdirSync(path15.dirname(file), { recursive: true });
+  fs14.writeFileSync(file, JSON.stringify(data, null, 2) + "\n", "utf8");
+}
+function stateFilePath() {
+  return path15.join(poeCopilotHome(), "pob-state.json");
+}
+function configFilePath() {
+  return path15.join(poeCopilotHome(), "config.json");
+}
+function readPobState() {
+  const raw = readJsonObj(stateFilePath());
+  return {
+    version: 1,
+    poe1: raw.poe1 ?? {},
+    poe2: raw.poe2 ?? {},
+    translateUpdatedAt: typeof raw.translateUpdatedAt === "string" ? raw.translateUpdatedAt : null
+  };
+}
+function writePobState(next) {
+  writeJsonObj(stateFilePath(), next);
+}
+function isHeadlessPobDir(root) {
+  const wrapper = path15.join(root, "src", "HeadlessWrapper.lua");
+  const lua = IS_WINDOWS ? path15.join(root, "runtime", "lua51.dll") : path15.join(root, "runtime");
+  return exists(wrapper) && exists(lua);
+}
+function findPobRootInTree(dir, depth = 0) {
+  if (depth > 4)
+    return null;
+  if (isHeadlessPobDir(dir))
+    return dir;
+  let entries;
+  try {
+    entries = fs14.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory())
+      continue;
+    const found = findPobRootInTree(path15.join(dir, entry.name), depth + 1);
+    if (found)
+      return found;
+  }
+  return null;
+}
+function newestTreeDir(root, prefix) {
+  const bases = [path15.join(root, "TreeData"), path15.join(root, "src", "TreeData")];
+  let best = null;
+  for (const base of bases) {
+    if (!exists(base))
+      continue;
+    for (const name of fs14.readdirSync(base)) {
+      if (!new RegExp(`^${prefix}_\\d+`).test(name))
+        continue;
+      const numeric = name.split("_").slice(0, 2).map((n) => Number.parseInt(n, 10));
+      if (numeric.some((n) => Number.isNaN(n)))
+        continue;
+      if (!best || numeric[0] > best.numeric[0] || numeric[0] === best.numeric[0] && numeric[1] > best.numeric[1]) {
+        best = { numeric, dir: path15.join(base, name) };
+      }
+    }
+  }
+  return best ? best.dir : null;
+}
+function readManifestVersion(root) {
+  const candidates = [path15.join(root, "manifest.xml"), path15.join(root, "src", "manifest.xml")];
+  for (const file of candidates) {
+    if (!exists(file))
+      continue;
+    try {
+      const xml = fs14.readFileSync(file, "utf8");
+      const m = xml.match(/<Version\b[^>]*\bnumber="([^"]+)"/i);
+      if (m && m[1]) {
+        const ver = m[1].trim();
+        return ver.startsWith("v") ? ver : `v${ver}`;
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+function normalizeTag(tag) {
+  if (!tag)
+    return null;
+  const trimmed = tag.trim();
+  if (!trimmed)
+    return null;
+  return trimmed.replace(/^v/i, "");
+}
+function isNewerTag(installed, latest) {
+  const a = normalizeTag(installed);
+  const b = normalizeTag(latest);
+  if (!b)
+    return false;
+  if (!a)
+    return true;
+  if (a === b)
+    return false;
+  const pa = a.split(".").map((n) => Number.parseInt(n, 10));
+  const pb = b.split(".").map((n) => Number.parseInt(n, 10));
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = Number.isFinite(pa[i]) ? pa[i] : 0;
+    const vb = Number.isFinite(pb[i]) ? pb[i] : 0;
+    if (vb !== va)
+      return vb > va;
+  }
+  return a !== b;
+}
+async function resolveLatestPobTag(repo) {
+  try {
+    const res2 = await fetch(`https://github.com/${repo}/releases/latest`, {
+      redirect: "manual",
+      headers: { "user-agent": "poe-copilot-pob-manager" }
+    });
+    const location = res2.headers.get("location") || "";
+    const match = location.match(/\/tag\/(.+)$/);
+    if (match)
+      return decodeURIComponent(match[1]);
+  } catch {
+  }
+  const headers = { "user-agent": "poe-copilot-pob-manager" };
+  if (process.env.GITHUB_TOKEN)
+    headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers });
+  if (!res.ok)
+    throw new Error(`HTTP ${res.status} querying latest release for ${repo}`);
+  const data = await res.json();
+  if (!data.tag_name)
+    throw new Error(`Empty tag_name for ${repo}`);
+  return data.tag_name;
+}
+function resolveCandidateForGame(game, config2) {
+  const spec = GAMES[game];
+  const home = poeCopilotHome();
+  const candidates = [
+    ...spec.envKeys.map((k) => ({ dir: process.env[k], source: "env" })),
+    {
+      dir: typeof config2[spec.configKey] === "string" ? config2[spec.configKey] : void 0,
+      source: "config"
+    },
+    { dir: path15.join(home, "pob", game), source: "default" }
+  ];
+  if (game === "poe1") {
+    candidates.push({ dir: "D:/PoeCharm/PathOfBuildingCommunity-Portable", source: "legacy" }, { dir: path15.join(os2.homedir(), "PoeCharm/PathOfBuildingCommunity-Portable"), source: "legacy" });
+  }
+  for (const c of candidates) {
+    if (c.dir && isHeadlessPobDir(c.dir)) {
+      return { root: path15.resolve(c.dir), source: c.source };
+    }
+  }
+  for (const c of candidates) {
+    if (c.dir && c.source !== "default" && c.source !== "legacy") {
+      return { root: path15.resolve(c.dir), source: c.source };
+    }
+  }
+  return { root: null, source: "none" };
+}
+function inspectTranslateStatus(config2, state) {
+  const home = poeCopilotHome();
+  const homePob = typeof config2.pobDir === "string" ? config2.pobDir : null;
+  const candidates = [
+    process.env.POB_TRANSLATE_ZH_DIR,
+    typeof config2.translateZhDir === "string" ? config2.translateZhDir : void 0,
+    homePob ? path15.join(homePob, "Data", "Translate", "zh-rCN") : void 0,
+    path15.join(home, "translate", "zh-rCN"),
+    "D:/PoeCharm/Data/Translate/zh-rCN"
+  ];
+  for (const dir of candidates) {
+    if (!dir || !exists(dir))
+      continue;
+    let count = 0;
+    for (const f of POB_TRANSLATE_FILES) {
+      const full = path15.join(dir, f);
+      if (exists(full)) {
+        try {
+          if (fs14.statSync(full).size > 0)
+            count += 1;
+        } catch {
+        }
+      }
+    }
+    if (count > 0) {
+      return {
+        dir: path15.resolve(dir),
+        presentCount: count,
+        expectedCount: POB_TRANSLATE_FILES.length,
+        ready: exists(path15.join(dir, "Items_Weapons.txt.csv")) && exists(path15.join(dir, "tree_dn.csv")),
+        updatedAt: state.translateUpdatedAt ?? null
+      };
+    }
+  }
+  return {
+    dir: null,
+    presentCount: 0,
+    expectedCount: POB_TRANSLATE_FILES.length,
+    ready: false,
+    updatedAt: state.translateUpdatedAt ?? null
+  };
+}
+async function getPobEnvStatus(options = {}) {
+  const home = poeCopilotHome();
+  const configFile = configFilePath();
+  const config2 = readJsonObj(configFile);
+  const state = readPobState();
+  let remoteError = null;
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  if (options.checkRemote) {
+    let stateChanged = false;
+    for (const game of ["poe1", "poe2"]) {
+      try {
+        const latestTag = await resolveLatestPobTag(GAMES[game].repo);
+        state[game] = {
+          ...state[game] ?? {},
+          latestTag,
+          lastCheckedAt: nowIso
+        };
+        stateChanged = true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        remoteError = remoteError ? `${remoteError}; ${game}: ${msg}` : `${game}: ${msg}`;
+      }
+    }
+    if (stateChanged)
+      writePobState(state);
+  }
+  const buildGameStatus = (game) => {
+    const spec = GAMES[game];
+    const resolved = resolveCandidateForGame(game, config2);
+    const rec = state[game] ?? {};
+    const valid = Boolean(resolved.root && isHeadlessPobDir(resolved.root));
+    const manifestVer = valid && resolved.root ? readManifestVersion(resolved.root) : null;
+    const installedVersion = manifestVer ?? rec.installedTag ?? null;
+    const latestTag = rec.latestTag ?? null;
+    const treeDataDir = valid && resolved.root ? newestTreeDir(resolved.root, spec.treePrefix) : null;
+    const status = !resolved.root ? "missing" : valid ? "ready" : "invalid";
+    const hasUpdate = valid && isNewerTag(installedVersion, latestTag);
+    let detail = "";
+    if (status === "ready") {
+      detail = hasUpdate ? `\u5DF2\u5C31\u7EEA\uFF08\u53D1\u73B0\u65B0\u7248\u672C ${latestTag}\uFF0C\u5F53\u524D ${installedVersion ?? "\u672A\u77E5"}\uFF09` : `\u5DF2\u5C31\u7EEA${installedVersion ? ` (${installedVersion})` : ""}`;
+    } else if (status === "invalid") {
+      detail = `\u76EE\u5F55\u7F3A\u5C11 src/HeadlessWrapper.lua \u6216 ${IS_WINDOWS ? "runtime/lua51.dll" : "runtime/"}`;
+    } else {
+      detail = "\u5C1A\u672A\u5B89\u88C5\u6216\u914D\u7F6E\u8DEF\u5F84";
+    }
+    return {
+      game,
+      label: spec.label,
+      repo: spec.repo,
+      status,
+      root: resolved.root,
+      source: resolved.source,
+      installedVersion,
+      installedAt: rec.installedAt ?? null,
+      latestTag,
+      lastCheckedAt: rec.lastCheckedAt ?? null,
+      hasUpdate,
+      treeDataDir,
+      detail
+    };
+  };
+  return {
+    home,
+    configFile,
+    platform: process.platform,
+    windowsNativeSupported: IS_WINDOWS,
+    poe1: buildGameStatus("poe1"),
+    poe2: buildGameStatus("poe2"),
+    translate: inspectTranslateStatus(config2, state),
+    checkedRemote: Boolean(options.checkRemote),
+    remoteError
+  };
+}
+async function setPobLocalPath(params) {
+  const rawDir = params.dir.trim();
+  if (!rawDir)
+    throw new Error("\u8BF7\u586B\u5199\u672C\u5730 PoB \u76EE\u5F55\u8DEF\u5F84");
+  const resolvedInput = path15.resolve(rawDir);
+  if (!exists(resolvedInput)) {
+    throw new Error(`\u8DEF\u5F84\u4E0D\u5B58\u5728\uFF1A${resolvedInput}`);
+  }
+  const found = isHeadlessPobDir(resolvedInput) ? resolvedInput : findPobRootInTree(resolvedInput);
+  if (!found) {
+    throw new Error(`\u8BE5\u76EE\u5F55\u4E0B\u672A\u627E\u5230\u6709\u6548\u7684 PoB \u6E90\u7801\u5E03\u5C40\uFF08\u9700\u5305\u542B src/HeadlessWrapper.lua \u4E0E ${IS_WINDOWS ? "runtime/lua51.dll" : "runtime/"}\uFF09\uFF1A${resolvedInput}`);
+  }
+  const spec = GAMES[params.game];
+  const configFile = configFilePath();
+  const config2 = readJsonObj(configFile);
+  const next = { version: 1, ...config2 };
+  next[spec.configKey] = found;
+  const tree = newestTreeDir(found, spec.treePrefix);
+  if (params.game === "poe1") {
+    if (tree)
+      next.treeDataDir = tree;
+    const bundledTranslate = path15.join(found, "Data", "Translate", "zh-rCN");
+    if (exists(path15.join(bundledTranslate, "Items_Weapons.txt.csv"))) {
+      next.translateZhDir = bundledTranslate;
+    }
+  } else if (tree) {
+    const poe2Obj = next.poe2 && typeof next.poe2 === "object" ? { ...next.poe2 } : {};
+    poe2Obj.treeDataDir = tree;
+    next.poe2 = poe2Obj;
+  }
+  writeJsonObj(configFile, next);
+  const state = readPobState();
+  state[params.game] = {
+    ...state[params.game] ?? {},
+    installedTag: readManifestVersion(found) ?? state[params.game]?.installedTag ?? null,
+    installedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    source: "local_path"
+  };
+  writePobState(state);
+  const envStatus = await getPobEnvStatus({ checkRemote: false });
+  return { root: found, treeDataDir: tree, envStatus };
+}
+function fmtSize(bytes) {
+  if (!bytes)
+    return "0 B";
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+function extractZipArchive(zip, dest) {
+  fs14.rmSync(dest, { recursive: true, force: true });
+  fs14.mkdirSync(dest, { recursive: true });
+  const attempts = [
+    ["python3", ["-c", "import sys,zipfile;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])", zip, dest]],
+    ["python", ["-c", "import sys,zipfile;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])", zip, dest]],
+    ["tar", ["-xf", zip, "-C", dest]]
+  ];
+  for (const [cmd, argv2] of attempts) {
+    const probe = spawnSync(cmd, ["--version"], { encoding: "utf8" });
+    if (probe.error)
+      continue;
+    const res = spawnSync(cmd, argv2, { encoding: "utf8" });
+    if (res.status === 0)
+      return;
+  }
+  throw new Error("\u672A\u627E\u5230\u53EF\u7528\u89E3\u538B\u5DE5\u5177\uFF08python / python3 / tar \u5747\u4E0D\u53EF\u7528\uFF09");
+}
+function moveDirSafe(from, to) {
+  fs14.rmSync(to, { recursive: true, force: true });
+  fs14.mkdirSync(path15.dirname(to), { recursive: true });
+  try {
+    fs14.renameSync(from, to);
+  } catch {
+    fs14.cpSync(from, to, { recursive: true });
+    fs14.rmSync(from, { recursive: true, force: true });
+  }
+}
+async function downloadFileWithProgress(url, dest, onProgress) {
+  fs14.mkdirSync(path15.dirname(dest), { recursive: true });
+  const tmp = `${dest}.part`;
+  fs14.rmSync(tmp, { force: true });
+  const res = await fetch(url, { headers: { "user-agent": "poe-copilot-pob-manager" }, redirect: "follow" });
+  if (!res.ok || !res.body)
+    throw new Error(`\u4E0B\u8F7D\u5931\u8D25 HTTP ${res.status}: ${url}`);
+  const total = Number(res.headers.get("content-length")) || 0;
+  let received = 0;
+  let lastTick = 0;
+  const out = fs14.createWriteStream(tmp);
+  const reader = res.body.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done)
+        break;
+      if (value) {
+        out.write(Buffer.from(value));
+        received += value.length;
+        const now = Date.now();
+        if (now - lastTick > 1e3) {
+          lastTick = now;
+          onProgress(received, total);
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  await new Promise((resolve, reject) => out.end((err) => err ? reject(err) : resolve()));
+  onProgress(received, total);
+  fs14.rmSync(dest, { force: true });
+  fs14.renameSync(tmp, dest);
+  return dest;
+}
+async function syncTranslateTables(forceOverwrite, pushLog) {
+  const translateDir = path15.join(poeCopilotHome(), "translate", "zh-rCN");
+  fs14.mkdirSync(translateDir, { recursive: true });
+  const base = `https://raw.githubusercontent.com/${TRANSLATE_REPO}/main/Data/Translate/zh-rCN`;
+  let done = 0;
+  let skipped = 0;
+  for (const name of POB_TRANSLATE_FILES) {
+    const dest = path15.join(translateDir, name);
+    if (!forceOverwrite && exists(dest) && fs14.statSync(dest).size > 0) {
+      done += 1;
+      continue;
+    }
+    const res = await fetch(`${base}/${name}`, { headers: { "user-agent": "poe-copilot-pob-manager" } });
+    if (!res.ok) {
+      skipped += 1;
+      continue;
+    }
+    fs14.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+    done += 1;
+  }
+  pushLog(`\u7B80\u4E2D\u7FFB\u8BD1\u8868\u540C\u6B65\u5B8C\u6210\uFF1A${done}/${POB_TRANSLATE_FILES.length} CSV${skipped ? `\uFF08\u8DF3\u8FC7 ${skipped}\uFF09` : ""}`);
+  return translateDir;
+}
+function startPobInstallJob(params) {
+  for (const existing of installJobs.values()) {
+    if (existing.status === "running") {
+      return existing;
+    }
+  }
+  const jobId = `pob-inst-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const job = {
+    jobId,
+    game: params.game,
+    mode: params.mode,
+    status: "running",
+    stage: "\u521D\u59CB\u5316\u4EFB\u52A1...",
+    percent: 0,
+    logs: [],
+    updatedGames: [],
+    startedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  installJobs.set(jobId, job);
+  const pushLog = (msg) => {
+    job.logs.push(msg);
+    if (job.logs.length > 40)
+      job.logs.shift();
+  };
+  void (async () => {
+    try {
+      if (!IS_WINDOWS) {
+        throw new Error("\u81EA\u52A8\u4E0B\u8F7D\u4EC5\u652F\u6301 Windows\uFF08Path of Building \u5B98\u65B9\u4EC5\u53D1\u5E03 Windows LuaJIT \u539F\u751F\u6784\u5EFA\uFF09");
+      }
+      const games = params.game === "all" ? ["poe1", "poe2"] : [params.game];
+      const home = poeCopilotHome();
+      const downloads = path15.join(home, "downloads");
+      const configFile = configFilePath();
+      const config2 = readJsonObj(configFile);
+      const nextConfig = { version: 1, ...config2 };
+      const state = readPobState();
+      let anyUpdated = false;
+      for (let idx = 0; idx < games.length; idx++) {
+        const game = games[idx];
+        const spec = GAMES[game];
+        const target = path15.join(home, "pob", game);
+        const alreadyInstalled = isHeadlessPobDir(target);
+        job.stage = `[${spec.label}] \u6B63\u5728\u67E5\u8BE2 GitHub \u6700\u65B0\u7248\u672C...`;
+        pushLog(`\u67E5\u8BE2 ${spec.repo} \u6700\u65B0 release tag...`);
+        const latestTag = await resolveLatestPobTag(spec.repo);
+        const currentVer = alreadyInstalled ? readManifestVersion(target) ?? state[game]?.installedTag ?? null : null;
+        state[game] = {
+          ...state[game] ?? {},
+          latestTag,
+          lastCheckedAt: (/* @__PURE__ */ new Date()).toISOString()
+        };
+        if (params.mode === "install" && alreadyInstalled) {
+          pushLog(`${spec.label} \u5DF2\u5B89\u88C5\u4E8E ${target}\uFF08${currentVer ?? "\u672A\u77E5\u7248\u672C"}\uFF09\uFF0C\u8DF3\u8FC7\u91CD\u590D\u4E0B\u8F7D`);
+          continue;
+        }
+        if (params.mode === "update" && alreadyInstalled && !isNewerTag(currentVer, latestTag)) {
+          pushLog(`${spec.label} \u5DF2\u662F\u6700\u65B0\u7248\u672C\uFF08${currentVer ?? latestTag}\uFF09\uFF0C\u65E0\u9700\u66F4\u65B0`);
+          continue;
+        }
+        const url = `https://codeload.github.com/${spec.repo}/zip/refs/tags/${latestTag}`;
+        const zipName = `${spec.repo.split("/")[1]}-${latestTag}.zip`;
+        const zipPath = path15.join(downloads, zipName);
+        job.stage = `[${spec.label}] \u6B63\u5728\u4E0B\u8F7D ${latestTag}...`;
+        pushLog(`\u5F00\u59CB\u4E0B\u8F7D ${spec.label} ${latestTag}...`);
+        await downloadFileWithProgress(url, zipPath, (received, total) => {
+          const pct = total > 0 ? Math.min(90, Math.round(received / total * 85)) : null;
+          job.percent = pct;
+          job.stage = `[${spec.label}] \u4E0B\u8F7D ${latestTag}\uFF1A${fmtSize(received)}${total ? ` / ${fmtSize(total)}` : ""}`;
+        });
+        job.stage = `[${spec.label}] \u6B63\u5728\u89E3\u538B\u5E76\u6821\u9A8C HeadlessWrapper.lua...`;
+        job.percent = 88;
+        const tmpExtract = path15.join(downloads, `extract-${game}`);
+        extractZipArchive(zipPath, tmpExtract);
+        const found = findPobRootInTree(tmpExtract);
+        if (!found) {
+          throw new Error(`${spec.label} \u538B\u7F29\u5305\u4E2D\u672A\u627E\u5230 src/HeadlessWrapper.lua`);
+        }
+        moveDirSafe(found, target);
+        fs14.rmSync(tmpExtract, { recursive: true, force: true });
+        if (!isHeadlessPobDir(target)) {
+          throw new Error(`${spec.label} \u89E3\u538B\u6821\u9A8C\u5931\u8D25\uFF1A\u7F3A\u5C11 runtime/lua51.dll`);
+        }
+        nextConfig[spec.configKey] = target;
+        const tree = newestTreeDir(target, spec.treePrefix);
+        if (game === "poe1") {
+          if (tree)
+            nextConfig.treeDataDir = tree;
+        } else if (tree) {
+          const poe2Obj = nextConfig.poe2 && typeof nextConfig.poe2 === "object" ? { ...nextConfig.poe2 } : {};
+          poe2Obj.treeDataDir = tree;
+          nextConfig.poe2 = poe2Obj;
+        }
+        state[game] = {
+          installedTag: latestTag,
+          installedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          source: "auto_download",
+          latestTag,
+          lastCheckedAt: (/* @__PURE__ */ new Date()).toISOString()
+        };
+        job.updatedGames.push(game);
+        anyUpdated = true;
+        pushLog(`${spec.label} ${latestTag} \u5B89\u88C5\u5B8C\u6210 -> ${target}`);
+      }
+      const shouldSyncTranslate = params.withTranslate !== false && (games.includes("poe1") && (anyUpdated || params.mode === "force" || !inspectTranslateStatus(nextConfig, state).ready));
+      if (shouldSyncTranslate) {
+        job.stage = "\u6B63\u5728\u540C\u6B65 PoE1 \u7B80\u4E2D\u7FFB\u8BD1\u8868\uFF08PoeCharm zh-rCN\uFF09...";
+        job.percent = 94;
+        const tDir = await syncTranslateTables(params.mode === "update" || params.mode === "force", pushLog);
+        nextConfig.translateZhDir = tDir;
+        state.translateUpdatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      }
+      writeJsonObj(configFile, nextConfig);
+      writePobState(state);
+      if (anyUpdated && params.onFinished) {
+        job.stage = "\u6B63\u5728\u70ED\u91CD\u542F pob-calc-mcp \u5F15\u64CE...";
+        job.percent = 98;
+        await params.onFinished();
+        pushLog("\u5DF2\u81EA\u52A8\u70ED\u91CD\u542F pob-calc-mcp");
+      }
+      job.envStatus = await getPobEnvStatus({ checkRemote: false });
+      job.alreadyLatest = !anyUpdated && params.mode === "update";
+      job.percent = 100;
+      job.stage = job.alreadyLatest ? "\u5DF2\u662F\u6700\u65B0\u7248\u672C" : "\u5B8C\u6210";
+      job.status = "done";
+      job.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+    } catch (err) {
+      job.status = "error";
+      job.error = err instanceof Error ? err.message : String(err);
+      job.stage = `\u5931\u8D25\uFF1A${job.error}`;
+      job.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+      pushLog(`\u9519\u8BEF\uFF1A${job.error}`);
+    }
+  })();
+  return job;
+}
+function pollPobInstallJob(jobId) {
+  return installJobs.get(jobId) ?? null;
+}
+
 // packages/runtime/dist/meta.js
 var APP_URI = "ui://poe-copilot/app.html";
 var APP_MIME = "text/html;profile=mcp-app";
@@ -33984,23 +34676,23 @@ function errResult(error2) {
 }
 
 // packages/runtime/dist/session.js
-import fs14 from "node:fs";
-import path14 from "node:path";
+import fs15 from "node:fs";
+import path16 from "node:path";
 function resolvePipelineRoot(cfg2) {
   if (cfg2.pipelineRoot)
     return cfg2.pipelineRoot;
   if (process.env.POE_PIPELINE_ROOT)
     return process.env.POE_PIPELINE_ROOT;
   if (cfg2.repoRoot) {
-    const sibling = path14.resolve(cfg2.repoRoot, "..", "PathOfBuildingCommunity", "_bdanalysis", "poe1_cn");
-    if (fs14.existsSync(sibling))
+    const sibling = path16.resolve(cfg2.repoRoot, "..", "PathOfBuildingCommunity", "_bdanalysis", "poe1_cn");
+    if (fs15.existsSync(sibling))
       return sibling;
   }
   return null;
 }
 function readPipelineConfig(pipelineRoot) {
   try {
-    return JSON.parse(fs14.readFileSync(path14.join(pipelineRoot, "config.json"), "utf8"));
+    return JSON.parse(fs15.readFileSync(path16.join(pipelineRoot, "config.json"), "utf8"));
   } catch {
     return {};
   }
@@ -34008,25 +34700,25 @@ function readPipelineConfig(pipelineRoot) {
 function resolveSessionFile(pipelineRoot) {
   const raw = readPipelineConfig(pipelineRoot);
   if (typeof raw.sessionFile === "string" && raw.sessionFile) {
-    return path14.join(pipelineRoot, raw.sessionFile);
+    return path16.join(pipelineRoot, raw.sessionFile);
   }
-  return path14.join(pipelineRoot, "session.txt");
+  return path16.join(pipelineRoot, "session.txt");
 }
 function normaliseName(value) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 function latestSnapshotIdentity(pipelineRoot) {
   const empty = { accountName: null, characterName: null };
-  const dataDir = path14.join(pipelineRoot, "data");
+  const dataDir = path16.join(pipelineRoot, "data");
   const candidates = [];
   try {
-    const latest = fs14.readFileSync(path14.join(dataDir, "latest.txt"), "utf8").trim();
+    const latest = fs15.readFileSync(path16.join(dataDir, "latest.txt"), "utf8").trim();
     if (latest)
       candidates.push(latest);
   } catch {
   }
   try {
-    const index = JSON.parse(fs14.readFileSync(path14.join(dataDir, "index.json"), "utf8"));
+    const index = JSON.parse(fs15.readFileSync(path16.join(dataDir, "index.json"), "utf8"));
     for (const entry of (index.snapshots ?? []).slice().reverse()) {
       const id = typeof entry.snapshotId === "string" ? entry.snapshotId : "";
       if (id && !candidates.includes(id))
@@ -34035,9 +34727,9 @@ function latestSnapshotIdentity(pipelineRoot) {
   } catch {
   }
   for (const id of candidates) {
-    for (const rel of [path14.join("normalized", "summary.json"), path14.join("raw", "manifest.json")]) {
+    for (const rel of [path16.join("normalized", "summary.json"), path16.join("raw", "manifest.json")]) {
       try {
-        const raw = JSON.parse(fs14.readFileSync(path14.join(dataDir, "snapshots", id, rel), "utf8"));
+        const raw = JSON.parse(fs15.readFileSync(path16.join(dataDir, "snapshots", id, rel), "utf8"));
         const character = raw.character ?? {};
         const identity = {
           accountName: normaliseName(raw.accountName),
@@ -34079,23 +34771,23 @@ function readSessionStatus(cfg2) {
   const file = resolveSessionFile(pipelineRoot);
   let text = "";
   try {
-    text = fs14.readFileSync(file, "utf8");
+    text = fs15.readFileSync(file, "utf8");
   } catch {
     text = "";
   }
   let savedAt = null;
   try {
-    savedAt = fs14.statSync(file).mtime.toISOString();
+    savedAt = fs15.statSync(file).mtime.toISOString();
   } catch {
     savedAt = null;
   }
   let lastFailure = null;
   try {
-    const dir = path14.join(pipelineRoot, "data", "failed");
-    const files = fs14.readdirSync(dir).filter((name) => name.endsWith(".json")).sort();
+    const dir = path16.join(pipelineRoot, "data", "failed");
+    const files = fs15.readdirSync(dir).filter((name) => name.endsWith(".json")).sort();
     const newest = files[files.length - 1];
     if (newest) {
-      const raw = JSON.parse(fs14.readFileSync(path14.join(dir, newest), "utf8"));
+      const raw = JSON.parse(fs15.readFileSync(path16.join(dir, newest), "utf8"));
       const errors = Array.isArray(raw.errors) ? raw.errors.map(String) : [];
       lastFailure = {
         snapshotId: typeof raw.snapshotId === "string" ? raw.snapshotId : newest.replace(/\.json$/, ""),
@@ -34136,7 +34828,7 @@ function readPipelineAccount(cfg2) {
     accountName: typeof raw.accountName === "string" ? raw.accountName : null,
     characterName: typeof raw.characterName === "string" ? raw.characterName : null,
     league: typeof raw.league === "string" ? raw.league : null,
-    configFile: path14.join(pipelineRoot, "config.json")
+    configFile: path16.join(pipelineRoot, "config.json")
   };
 }
 function updatePipelineAccount(cfg2, input) {
@@ -34146,21 +34838,21 @@ function updatePipelineAccount(cfg2, input) {
   const accountName = String(input.accountName ?? "").trim();
   if (!accountName)
     return { ok: false, error: "accountName \u4E0D\u80FD\u4E3A\u7A7A" };
-  const configFile = path14.join(pipelineRoot, "config.json");
+  const configFile = path16.join(pipelineRoot, "config.json");
   try {
     let conf;
     try {
-      conf = JSON.parse(fs14.readFileSync(configFile, "utf8"));
+      conf = JSON.parse(fs15.readFileSync(configFile, "utf8"));
     } catch {
-      const exampleFile = path14.join(pipelineRoot, "config.example.json");
-      conf = JSON.parse(fs14.readFileSync(exampleFile, "utf8"));
+      const exampleFile = path16.join(pipelineRoot, "config.example.json");
+      conf = JSON.parse(fs15.readFileSync(exampleFile, "utf8"));
     }
     conf.accountName = accountName;
     if (input.characterName)
       conf.characterName = String(input.characterName).trim();
     if (input.league)
       conf.league = String(input.league).trim();
-    fs14.writeFileSync(configFile, JSON.stringify(conf, null, 2) + "\n", "utf8");
+    fs15.writeFileSync(configFile, JSON.stringify(conf, null, 2) + "\n", "utf8");
     return {
       ok: true,
       accountName,
@@ -34180,24 +34872,24 @@ function writeSessionCookie(cfg2, raw) {
     return { ok: false, error: "\u6CA1\u627E\u5230 32 \u4F4D POESESSID\uFF08\u53EF\u6574\u6BB5\u7C98\u8D34 cookie\uFF09" };
   const file = resolveSessionFile(pipelineRoot);
   try {
-    fs14.mkdirSync(path14.dirname(file), { recursive: true });
-    fs14.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}
+    fs15.mkdirSync(path16.dirname(file), { recursive: true });
+    fs15.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}
 `, "utf8");
-    return { ok: true, savedAt: fs14.statSync(file).mtime.toISOString(), sessionFile: file };
+    return { ok: true, savedAt: fs15.statSync(file).mtime.toISOString(), sessionFile: file };
   } catch (error2) {
     return { ok: false, error: error2 instanceof Error ? error2.message : String(error2) };
   }
 }
 
 // packages/runtime/dist/runtime.js
-import fs15 from "node:fs";
-import path15 from "node:path";
+import fs16 from "node:fs";
+import path17 from "node:path";
 function readMainSkillHints(dataDir) {
   try {
-    const file = path15.join(dataDir, "pob-main-skill-hints.json");
-    if (!fs15.existsSync(file))
+    const file = path17.join(dataDir, "pob-main-skill-hints.json");
+    if (!fs16.existsSync(file))
       return {};
-    const parsed = JSON.parse(fs15.readFileSync(file, "utf8"));
+    const parsed = JSON.parse(fs16.readFileSync(file, "utf8"));
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -34205,8 +34897,8 @@ function readMainSkillHints(dataDir) {
 }
 function writeMainSkillHints(dataDir, hints) {
   try {
-    fs15.mkdirSync(dataDir, { recursive: true });
-    fs15.writeFileSync(path15.join(dataDir, "pob-main-skill-hints.json"), JSON.stringify(hints, null, 2), "utf8");
+    fs16.mkdirSync(dataDir, { recursive: true });
+    fs16.writeFileSync(path17.join(dataDir, "pob-main-skill-hints.json"), JSON.stringify(hints, null, 2), "utf8");
   } catch {
   }
 }
@@ -34242,7 +34934,7 @@ var CopilotRuntime = class {
   getSharedStamp() {
     const mtime = (rel) => {
       try {
-        return Math.round(fs15.statSync(path15.join(this.cfg.dataDir, rel)).mtimeMs);
+        return Math.round(fs16.statSync(path17.join(this.cfg.dataDir, rel)).mtimeMs);
       } catch {
         return 0;
       }
@@ -34792,8 +35484,8 @@ var CopilotRuntime = class {
     return updatePipelineAccount(this.cfg, input);
   }
   readUiHtml() {
-    if (fs15.existsSync(this.cfg.uiHtmlPath)) {
-      return fs15.readFileSync(this.cfg.uiHtmlPath, "utf8");
+    if (fs16.existsSync(this.cfg.uiHtmlPath)) {
+      return fs16.readFileSync(this.cfg.uiHtmlPath, "utf8");
     }
     return `<!doctype html>
 <html lang="zh-CN">
@@ -34968,19 +35660,19 @@ ${topGaps}` : "\n\u5F53\u524D\u786C\u89C4\u5219\u65E0\u7EA2/\u9EC4\u706F\u7F3A\u
 }
 
 // packages/runtime/dist/tools.js
-import fs17 from "node:fs";
-import path17 from "node:path";
+import fs18 from "node:fs";
+import path19 from "node:path";
 import { createHash } from "node:crypto";
 
 // packages/runtime/dist/pipeline-runner.js
-import fs16 from "node:fs";
-import os from "node:os";
-import path16 from "node:path";
-import { spawnSync } from "node:child_process";
-var PORTABLE_ROOT = path16.join(os.homedir(), ".poe-copilot", "tools");
+import fs17 from "node:fs";
+import os3 from "node:os";
+import path18 from "node:path";
+import { spawnSync as spawnSync2 } from "node:child_process";
+var PORTABLE_ROOT = path18.join(os3.homedir(), ".poe-copilot", "tools");
 function isExecutable(file) {
   try {
-    fs16.accessSync(file, fs16.constants.X_OK);
+    fs17.accessSync(file, fs17.constants.X_OK);
     return true;
   } catch {
     return false;
@@ -34997,21 +35689,21 @@ function poe1Runner() {
   const candidates = [];
   if (process.env.POE1CN_PS)
     candidates.push(process.env.POE1CN_PS);
-  candidates.push(path16.join(PORTABLE_ROOT, "pwsh", "pwsh"), "pwsh");
+  candidates.push(path18.join(PORTABLE_ROOT, "pwsh", "pwsh"), "pwsh");
   for (const candidate of candidates) {
-    if (candidate.includes(path16.sep) && !isExecutable(candidate))
+    if (candidate.includes(path18.sep) && !isExecutable(candidate))
       continue;
-    const probe = spawnSync(candidate, ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"], {
+    const probe = spawnSync2(candidate, ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"], {
       encoding: "utf8",
       timeout: 15e3
     });
     if (probe.status !== 0)
       continue;
     process.env.POE1CN_PS = candidate;
-    const shimDir = path16.join(PORTABLE_ROOT, "bin");
-    const parts = (process.env.PATH ?? "").split(path16.delimiter).filter(Boolean);
-    if (fs16.existsSync(shimDir) && !parts.includes(shimDir)) {
-      process.env.PATH = [shimDir, ...parts].join(path16.delimiter);
+    const shimDir = path18.join(PORTABLE_ROOT, "bin");
+    const parts = (process.env.PATH ?? "").split(path18.delimiter).filter(Boolean);
+    if (fs17.existsSync(shimDir) && !parts.includes(shimDir)) {
+      process.env.PATH = [shimDir, ...parts].join(path18.delimiter);
     }
     cached2 = { ok: true, command: candidate };
     return cached2;
@@ -35544,7 +36236,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         try {
           let xmlHash;
           try {
-            xmlHash = createHash("sha256").update(fs17.readFileSync(xmlPath)).digest("hex").slice(0, 16);
+            xmlHash = createHash("sha256").update(fs18.readFileSync(xmlPath)).digest("hex").slice(0, 16);
           } catch {
             xmlHash = void 0;
           }
@@ -36332,7 +37024,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         triggerReason: "manual",
         scan
       });
-      const displayLabel = isAdHocXml ? path17.basename(xmlPath, ".xml") : `${snap.character.name} Lv${snap.character.level}`;
+      const displayLabel = isAdHocXml ? path19.basename(xmlPath, ".xml") : `${snap.character.name} Lv${snap.character.level}`;
       const lines = [
         `[PoB ${game.toUpperCase()} \u5929\u8D4B\u626B\u63CF \xB7 ${displayLabel} \xB7 ${scan.calcMs}ms] \u6392\u5E8F=${scan.sortBy} \u6B65\u6570\u2264${scan.maxDist} \u8BD1\u540D=${scan.translationSource ?? "en"}`
       ];
@@ -37459,9 +38151,9 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     const html = renderShareableReportHtml(state);
     const safeChar = state.snapshot.character.name.replace(/[\\/:*?"<>|]+/g, "_");
     const fileName = `${safeChar}-${state.snapshot.snapshotId}-share.html`;
-    const targetPath = args.outPath ? path17.resolve(args.outPath) : path17.join(runtime2.cfg.dataDir, "exports", fileName);
-    fs17.mkdirSync(path17.dirname(targetPath), { recursive: true });
-    fs17.writeFileSync(targetPath, html, "utf8");
+    const targetPath = args.outPath ? path19.resolve(args.outPath) : path19.join(runtime2.cfg.dataDir, "exports", fileName);
+    fs18.mkdirSync(path19.dirname(targetPath), { recursive: true });
+    fs18.writeFileSync(targetPath, html, "utf8");
     return {
       path: targetPath,
       fileName,
@@ -37556,6 +38248,100 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         sessionFile: written.sessionFile ?? null,
         status,
         probe
+      });
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_pob_env_status", {
+    title: "App inspect PoB1/PoB2 engine status",
+    description: "Inspect local PoB1/PoB2 install paths, versions, CN translate tables, and optionally check GitHub latest release tags.",
+    inputSchema: {
+      checkRemote: external_exports.boolean().optional().describe("Query GitHub /releases/latest for PoB1 & PoB2 (default false)")
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const status = await getPobEnvStatus({ checkRemote: Boolean(args.checkRemote) });
+      return okResult("ok", status);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_pob_set_path", {
+    title: "App set local PoB1/PoB2 path",
+    description: "Validate and register a local PoB1/PoB2 directory in ~/.poe-copilot/config.json, then hot-restart pob-calc-mcp.",
+    inputSchema: {
+      game: external_exports.enum(["poe1", "poe2"]).describe("Target game engine"),
+      dir: external_exports.string().min(1).describe("Local PoB directory path containing src/HeadlessWrapper.lua and runtime/lua51.dll")
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const res = await setPobLocalPath({ game: args.game, dir: args.dir });
+      await runtime2.upstream.restartPobCalc();
+      return okResult("ok", {
+        ok: true,
+        restarted: true,
+        ...res
+      });
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_pob_start_install", {
+    title: "App start async PoB1/PoB2 install or update",
+    description: "Start a background download/update job for PoB1/PoB2 (and PoE1 CN translate tables) and hot-restart pob-calc-mcp on completion.",
+    inputSchema: {
+      game: external_exports.enum(["poe1", "poe2", "all"]).optional().describe("Target game: poe1 | poe2 | all (default all)"),
+      mode: external_exports.enum(["install", "update", "force"]).optional().describe("install | update (only if newer) | force"),
+      withTranslate: external_exports.boolean().optional().describe("Also install/update PoeCharm zh-rCN translate CSVs for PoE1 (default true)")
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const job = startPobInstallJob({
+        game: args.game ?? "all",
+        mode: args.mode ?? "update",
+        withTranslate: args.withTranslate ?? true,
+        onFinished: async () => {
+          await runtime2.upstream.restartPobCalc();
+        }
+      });
+      return okResult("ok", job);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_pob_poll_install", {
+    title: "App poll PoB1/PoB2 install or update job",
+    description: "Poll progress/status of a background PoB install/update job.",
+    inputSchema: {
+      jobId: external_exports.string().min(1)
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const job = pollPobInstallJob(args.jobId);
+      if (!job)
+        return errResult(new Error(`\u672A\u77E5\u4EFB\u52A1 ID\uFF1A${args.jobId}`));
+      return okResult("ok", job);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_pob_restart_worker", {
+    title: "App hot-restart pob-calc-mcp worker",
+    description: "Close and reset the upstream pob-calc-mcp process so it reloads config.json and PoB files on next calculation.",
+    inputSchema: {},
+    _meta: APP_ONLY_META
+  }, async () => {
+    try {
+      await runtime2.upstream.restartPobCalc();
+      const envStatus = await getPobEnvStatus({ checkRemote: false });
+      return okResult("ok", {
+        ok: true,
+        envStatus
       });
     } catch (error2) {
       return errResult(error2);
@@ -39139,11 +39925,11 @@ async function runSelftest() {
       dataDir: cfg2.dataDir,
       bundledGoalsDir: cfg2.bundledGoalsDir,
       uiHtmlPath: cfg2.uiHtmlPath,
-      uiHtmlExists: fs18.existsSync(cfg2.uiHtmlPath),
-      uiHtmlBytes: fs18.existsSync(cfg2.uiHtmlPath) ? fs18.statSync(cfg2.uiHtmlPath).size : 0,
-      characterMcpExists: fs18.existsSync(cfg2.characterMcpEntry),
-      tradeMcpExists: fs18.existsSync(cfg2.tradeMcpEntry),
-      appraisalMcpExists: fs18.existsSync(cfg2.appraisalMcpEntry)
+      uiHtmlExists: fs19.existsSync(cfg2.uiHtmlPath),
+      uiHtmlBytes: fs19.existsSync(cfg2.uiHtmlPath) ? fs19.statSync(cfg2.uiHtmlPath).size : 0,
+      characterMcpExists: fs19.existsSync(cfg2.characterMcpEntry),
+      tradeMcpExists: fs19.existsSync(cfg2.tradeMcpEntry),
+      appraisalMcpExists: fs19.existsSync(cfg2.appraisalMcpEntry)
     }
   };
   let ok = true;

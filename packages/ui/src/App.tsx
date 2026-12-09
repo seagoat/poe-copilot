@@ -25,6 +25,7 @@ import { formatShortPrice } from './formatPrice';
 import { BenchmarkView } from './BenchmarkView';
 import { LayoutView } from './LayoutView';
 import { PobWorkbench } from './PobWorkbench';
+import { PobEnginePanel, type PobEnvStatusPayload } from './PobEnginePanel';
 import { HistoryPanel } from './HistoryView';
 
 type TabKey = 'character' | 'benchmark' | 'diagnostics' | 'todos' | 'gear' | 'trade';
@@ -146,6 +147,9 @@ export function AppView() {
 
   // PoB export job flag (simulator & structured supplement UI live in PobWorkbench)
   const [pobExportBusy, setPobExportBusy] = useState(false);
+  // PoB1 / PoB2 engine management drawer state
+  const [showPobEnginePanel, setShowPobEnginePanel] = useState(false);
+  const [pobEnvStatus, setPobEnvStatus] = useState<PobEnvStatusPayload | null>(null);
   // Persisted per-game character snapshot selection (for Character Switcher)
   const savedSnapshotsByGameRef = useRef<Partial<Record<GameId, string>>>({});
   /** Which game the panel was last on; restored from shared ui-state so opening
@@ -165,6 +169,21 @@ export function AppView() {
       setToastMsg((prev) => (prev === msg ? null : prev));
     }, 3500);
   }, []);
+
+  useEffect(() => {
+    if (!connected || !canCallServer) return;
+    const transport = transportRef.current;
+    if (!transport) return;
+    void transport
+      .callTool('app_pob_env_status', { checkRemote: false })
+      .then((raw) => {
+        const parsed = extractStructured<PobEnvStatusPayload>(raw as Parameters<typeof extractStructured>[0]);
+        if (parsed.ok && parsed.data) setPobEnvStatus(parsed.data);
+      })
+      .catch(() => {
+        // non-blocking initial probe
+      });
+  }, [connected, canCallServer]);
 
   const callServer = useCallback(
     async <T,>(name: string, args: Record<string, unknown> = {}): Promise<T> => {
@@ -1427,6 +1446,36 @@ export function AppView() {
               </span>
             )}
             <button
+              className={`btn btn-xs ${showPobEnginePanel ? 'btn-primary' : ''}`}
+              disabled={!canCallServer}
+              onClick={() => {
+                const next = !showPobEnginePanel;
+                setShowPobEnginePanel(next);
+                if (next && !pobEnvStatus) {
+                  void callServer<PobEnvStatusPayload>('app_pob_env_status', { checkRemote: false })
+                    .then((res) => setPobEnvStatus(res))
+                    .catch(() => {});
+                }
+              }}
+              title={
+                pobEnvStatus
+                  ? `PoB1: ${pobEnvStatus.poe1.detail}${pobEnvStatus.poe1.root ? ` (${pobEnvStatus.poe1.root})` : ''}\nPoB2: ${pobEnvStatus.poe2.detail}${pobEnvStatus.poe2.root ? ` (${pobEnvStatus.poe2.root})` : ''}\n点击管理路径、检查更新或热重启计算引擎`
+                  : '管理本地 PoB1 / PoB2 引擎路径、一键下载与检查更新'
+              }
+            >
+              {(() => {
+                const cur = pobEnvStatus ? pobEnvStatus[state.game] : null;
+                const dot = !cur
+                  ? '⚪'
+                  : cur.status !== 'ready'
+                    ? '🔴'
+                    : cur.hasUpdate
+                      ? '🟡'
+                      : '🟢';
+                return `${dot} PoB`;
+              })()}
+            </button>
+            <button
               className="btn btn-xs"
               disabled={Boolean(busyLabel) || exportShareBusy}
               onClick={() => void handleExportShareHtml()}
@@ -1513,6 +1562,20 @@ export function AppView() {
       <main className="main">
         {busyLabel && <div className="banner info">{busyLabel}</div>}
         {toastMsg && <div className="banner info">{toastMsg}</div>}
+        {showPobEnginePanel && (
+          <PobEnginePanel
+            activeGame={state.game}
+            envStatus={pobEnvStatus}
+            onStatusChange={setPobEnvStatus}
+            onCallServer={callServer}
+            onToast={showToast}
+            onError={setErrorMsg}
+            onEngineReadyRefresh={() => {
+              void loadState({ game: state.game, goalId: activeGoal.id, snapshot: snapshot.snapshotId });
+            }}
+            onClose={() => setShowPobEnginePanel(false)}
+          />
+        )}
         {(tab === 'benchmark' || tab === 'todos') && state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0) && (
           <div className="card" style={{ borderLeft: '3px solid var(--accent, #60a5fa)' }}>
             <div className="card-header">
@@ -1991,7 +2054,22 @@ export function AppView() {
                 <span className="muted">点「装备与布局」看单件详情/估价</span>
               </div>
               {snapshot.equipment.map((item) => (
-                <div key={item.itemKey} className="muted" style={{ padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                <div
+                  key={item.itemKey}
+                  className="muted"
+                  style={{
+                    padding: '3px 0',
+                    borderBottom: '1px solid rgba(255,255,255,0.04)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8
+                  }}
+                >
+                  {item.icon ? (
+                    <img src={item.icon} alt="" width={26} height={26} style={{ objectFit: 'contain' }} />
+                  ) : (
+                    <span style={{ width: 26, height: 26, flex: '0 0 26px' }} />
+                  )}
                   <span className="badge badge-muted" style={{ marginRight: 6, minWidth: 64, display: 'inline-block' }}>
                     {item.slot ?? '?'}
                   </span>
@@ -2003,6 +2081,85 @@ export function AppView() {
                 </div>
               ))}
             </div>
+
+            <div className="card">
+              <div className="card-header">
+                <strong>技能宝石（{snapshot.skills.length}）</strong>
+                <span className="muted">槽位 / 等级 / 品质</span>
+              </div>
+              {snapshot.skills.length === 0 && <div className="muted">该快照没有镶孔技能宝石。</div>}
+              {snapshot.skills.map((skill, index) => (
+                <div
+                  key={skill.itemKey ?? `${skill.name}-${index}`}
+                  className="muted"
+                  style={{
+                    padding: '3px 0',
+                    borderBottom: '1px solid rgba(255,255,255,0.04)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8
+                  }}
+                >
+                  {skill.icon ? (
+                    <img src={skill.icon} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
+                  ) : (
+                    <span style={{ width: 24, height: 24, flex: '0 0 24px' }} />
+                  )}
+                  <span className="badge badge-muted" style={{ minWidth: 64, display: 'inline-block' }}>
+                    {skill.slot ?? (skill.support ? '辅助' : '技能')}
+                  </span>
+                  <span style={{ color: 'inherit' }}>
+                    {skill.name || skill.typeLine}
+                    {skill.support ? '（辅助）' : ''}
+                  </span>
+                  <span className="muted">
+                    Lv{skill.level ?? '?'}
+                    {skill.quality != null && skill.quality > 0 ? ` · Q${skill.quality}%` : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {snapshot.game !== 'poe1' || snapshot.jewels.length > 0 ? (
+              <div className="card">
+                <div className="card-header">
+                  <strong>天赋珠宝（{snapshot.jewels.length}）</strong>
+                  <span className="muted">
+                    {snapshot.game === 'poe2' ? 'GetJewels · 天赋树插槽' : '天赋树珠宝 · 词缀摘要'}
+                  </span>
+                </div>
+                {snapshot.jewels.length === 0 && <div className="muted">该快照没有天赋树珠宝。</div>}
+                {snapshot.jewels.map((jewel, index) => (
+                  <div
+                    key={jewel.itemKey ?? `${jewel.socketId ?? 'jewel'}-${index}`}
+                    className="muted"
+                    style={{
+                      padding: '4px 0',
+                      borderBottom: '1px solid rgba(255,255,255,0.04)',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 8
+                    }}
+                  >
+                    {jewel.icon ? (
+                      <img src={jewel.icon} alt="" width={30} height={30} style={{ objectFit: 'contain' }} />
+                    ) : (
+                      <span style={{ width: 30, height: 30, flex: '0 0 30px' }} />
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ color: 'inherit' }}>
+                        {jewel.name || jewel.typeLine}
+                        {jewel.rarity ? ` · ${jewel.rarity}` : ''}
+                        {jewel.socketId ? <span className="muted">（{jewel.socketId}）</span> : null}
+                      </div>
+                      <div className="muted" style={{ fontSize: 11 }}>
+                        {(jewel.modsText || []).slice(0, 3).join(' / ')}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
 
             <HistoryPanel
               game={state.game}

@@ -56,6 +56,8 @@ export interface NormalizedSkill {
   slot: string | null;
   name: string;
   typeLine: string;
+  /** Item icon URL (poecdn) when the source payload carries one. */
+  icon: string | null;
   support: boolean;
   level: number | null;
   quality: number | null;
@@ -71,6 +73,8 @@ export interface NormalizedJewel {
   baseType: string;
   rarity: string;
   ilvl: number | null;
+  /** Item icon URL (poecdn) when the source payload carries one. */
+  icon: string | null;
   modsText: string[];
 }
 
