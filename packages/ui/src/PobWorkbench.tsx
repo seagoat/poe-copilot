@@ -278,8 +278,12 @@ export function PobWorkbench(props: PobWorkbenchProps) {
   const [customModsText, setCustomModsText] = useState('');
   const [savingSupp, setSavingSupp] = useState(false);
   // Passive tree mini-map: geometry comes from character-mcp (local PoB TreeData).
+  // Keyed by game+snapshot so switching character/game never shows the previous tree;
+  // a small cache makes switching back instant.
   const [passiveMap, setPassiveMap] = useState<PassiveTreeMapPayload | null>(null);
   const [treeFocus, setTreeFocus] = useState<PassiveTreeFocus | null>(null);
+  const passiveMapKeyRef = useRef<string>('');
+  const passiveMapCacheRef = useRef<Map<string, PassiveTreeMapPayload>>(new Map());
 
   const caps = useMemo(
     () => getSupplementCapabilities(game, snapshot.character.league),
@@ -295,14 +299,28 @@ export function PobWorkbench(props: PobWorkbenchProps) {
     return map;
   }, [caps.activeModules]);
 
-  // Only fetch the tree geometry once the PoB calc is available, and only for the
-  // snapshot on screen: the map is ~3.5k-5k nodes, so it is fetched lazily.
+  // Tree geometry is only needed by the diagnostics workbench: the character-tab
+  // instance must not pay for a 5k-node download it never draws.
   useEffect(() => {
-    if (!pobCalc || passiveMap || !canCallServer) return;
+    if (mode !== 'calc' || !pobCalc || !canCallServer) return;
+    const key = game + ':' + snapshot.snapshotId;
+    if (passiveMapKeyRef.current === key) return;
+    const cached = passiveMapCacheRef.current.get(key);
+    if (cached) {
+      passiveMapKeyRef.current = key;
+      setPassiveMap(cached);
+      setTreeFocus(null);
+      return;
+    }
     let cancelled = false;
+    setPassiveMap(null);
     onCallServer<PassiveTreeMapPayload>('app_passive_tree_map', { game, snapshot: snapshot.snapshotId })
       .then((map) => {
-        if (!cancelled) setPassiveMap(map);
+        if (cancelled) return;
+        passiveMapKeyRef.current = key;
+        passiveMapCacheRef.current.set(key, map);
+        setPassiveMap(map);
+        setTreeFocus(null);
       })
       .catch(() => {
         /* tree visualisation is optional; diagnostics still work without it */
@@ -310,7 +328,7 @@ export function PobWorkbench(props: PobWorkbenchProps) {
     return () => {
       cancelled = true;
     };
-  }, [pobCalc, passiveMap, canCallServer, game, snapshot.snapshotId, onCallServer]);
+  }, [mode, pobCalc, canCallServer, game, snapshot.snapshotId, onCallServer]);
 
   const spectresRef = useRef<PobSpectreEntry[]>(spectres);
   spectresRef.current = spectres;

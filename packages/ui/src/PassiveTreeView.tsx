@@ -206,6 +206,100 @@ export function PassiveTreeView({ map, focus, height = 420 }: PassiveTreeViewPro
     return target ? `${focus.label || target.name}（${Math.round(zoomPercent)}%）` : focus.label;
   }, [focus, nodeById, zoomPercent]);
 
+  // The 3.5k-5k node/edge elements are memoised: panning and zooming only changes the
+  // viewBox, and re-creating 11k React elements on every pointermove made dragging lag.
+  const treeContent = useMemo(
+    () => (
+      <>
+          <g stroke="#2c3c4d" strokeWidth={26} strokeLinecap="round" opacity={0.75}>
+            {map.edges.map(([a, b]) => {
+              if (allocated.has(a) && allocated.has(b)) return null;
+              const from = nodeById.get(a);
+              const to = nodeById.get(b);
+              if (!from || !to) return null;
+              return <line key={`${a}-${b}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
+            })}
+          </g>
+          <g stroke="#e8a33d" strokeWidth={44} strokeLinecap="round" opacity={0.9}>
+            {map.edges.map(([a, b]) => {
+              if (!(allocated.has(a) && allocated.has(b))) return null;
+              const from = nodeById.get(a);
+              const to = nodeById.get(b);
+              if (!from || !to) return null;
+              return <line key={`alloc-${a}-${b}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
+            })}
+          </g>
+          {focus && focus.path.length > 1 ? (
+            <polyline
+              fill="none"
+              stroke="#a78bfa"
+              strokeWidth={26}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={[...focus.path, focus.id]
+                .map((id) => nodeById.get(id))
+                .filter((node): node is PassiveTreeNode => Boolean(node))
+                .map((node) => `${node.x},${node.y}`)
+                .join(' ')}
+            />
+          ) : null}
+          {/* Unallocated nodes: dimmed context, drawn first so allocated ones stay on top. */}
+          {map.nodes.map((node) => {
+            if (allocated.has(node.id) || focusIds.has(node.id)) return null;
+            const style = KIND_STYLE[node.kind] ?? KIND_STYLE.normal;
+            return (
+              <g key={node.id} opacity={0.42}>
+                <title>
+                  {node.name || `节点 ${node.id}`}
+                  {node.kind !== 'normal' ? ` · ${node.kind}` : ''}
+                </title>
+                <circle cx={node.x} cy={node.y} r={style.r * 0.8} fill={style.fill} stroke={style.stroke} strokeWidth={18} />
+              </g>
+            );
+          })}
+          {/* The character's actually allocated passives: bright orange, bigger, on top. */}
+          {map.nodes.map((node) => {
+            if (!allocated.has(node.id) || focusIds.has(node.id)) return null;
+            const style = KIND_STYLE[node.kind] ?? KIND_STYLE.normal;
+            return (
+              <g key={`alloc-${node.id}`}>
+                <title>{node.name || `节点 ${node.id}`}（已点）{node.kind !== 'normal' ? ` · ${node.kind}` : ''}</title>
+                <circle cx={node.x} cy={node.y} r={style.r * 1.55} fill="#ffb84d" stroke="#fff2cc" strokeWidth={34} />
+              </g>
+            );
+          })}
+          {/* Focused recommendation (path nodes violet, target gold on top of everything). */}
+          {[...focusIds]
+            .filter((id) => !(focus && id === focus.id))
+            .map((id) => {
+              const node = nodeById.get(id);
+              if (!node) return null;
+              const style = KIND_STYLE[node.kind] ?? KIND_STYLE.normal;
+              return (
+                <g key={`focus-${id}`}>
+                  <title>{node.name || `节点 ${id}`} · 推荐路径</title>
+                  <circle cx={node.x} cy={node.y} r={style.r * 1.5} fill="#7c5cd6" stroke="#c4b5fd" strokeWidth={32} />
+                </g>
+              );
+            })}
+          {focus
+            ? (() => {
+                const node = nodeById.get(focus.id);
+                if (!node) return null;
+                const style = KIND_STYLE[node.kind] ?? KIND_STYLE.normal;
+                return (
+                  <g key={`focus-target-${focus.id}`}>
+                    <title>{focus.label || node.name}</title>
+                    <circle cx={node.x} cy={node.y} r={style.r * 2.1} fill="#f5d061" stroke="#fff3c4" strokeWidth={60} />
+                  </g>
+                );
+              })()
+            : null}
+      </>
+    ),
+    [map.nodes, map.edges, allocated, focusIds, focus, nodeById]
+  );
+
   return (
     <div
       ref={containerRef}
@@ -260,90 +354,8 @@ export function PassiveTreeView({ map, focus, height = 420 }: PassiveTreeViewPro
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
       >
-        <g stroke="#2c3c4d" strokeWidth={26} strokeLinecap="round" opacity={0.75}>
-          {map.edges.map(([a, b]) => {
-            if (allocated.has(a) && allocated.has(b)) return null;
-            const from = nodeById.get(a);
-            const to = nodeById.get(b);
-            if (!from || !to) return null;
-            return <line key={`${a}-${b}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
-          })}
-        </g>
-        <g stroke="#e8a33d" strokeWidth={44} strokeLinecap="round" opacity={0.9}>
-          {map.edges.map(([a, b]) => {
-            if (!(allocated.has(a) && allocated.has(b))) return null;
-            const from = nodeById.get(a);
-            const to = nodeById.get(b);
-            if (!from || !to) return null;
-            return <line key={`alloc-${a}-${b}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
-          })}
-        </g>
-        {focus && focus.path.length > 1 ? (
-          <polyline
-            fill="none"
-            stroke="#a78bfa"
-            strokeWidth={26}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            points={[...focus.path, focus.id]
-              .map((id) => nodeById.get(id))
-              .filter((node): node is PassiveTreeNode => Boolean(node))
-              .map((node) => `${node.x},${node.y}`)
-              .join(' ')}
-          />
-        ) : null}
-        {/* Unallocated nodes: dimmed context, drawn first so allocated ones stay on top. */}
-        {map.nodes.map((node) => {
-          if (allocated.has(node.id) || focusIds.has(node.id)) return null;
-          const style = KIND_STYLE[node.kind] ?? KIND_STYLE.normal;
-          return (
-            <g key={node.id} opacity={0.42}>
-              <title>
-                {node.name || `节点 ${node.id}`}
-                {node.kind !== 'normal' ? ` · ${node.kind}` : ''}
-              </title>
-              <circle cx={node.x} cy={node.y} r={style.r * 0.8} fill={style.fill} stroke={style.stroke} strokeWidth={18} />
-            </g>
-          );
-        })}
-        {/* The character's actually allocated passives: bright orange, bigger, on top. */}
-        {map.nodes.map((node) => {
-          if (!allocated.has(node.id) || focusIds.has(node.id)) return null;
-          const style = KIND_STYLE[node.kind] ?? KIND_STYLE.normal;
-          return (
-            <g key={`alloc-${node.id}`}>
-              <title>{node.name || `节点 ${node.id}`}（已点）{node.kind !== 'normal' ? ` · ${node.kind}` : ''}</title>
-              <circle cx={node.x} cy={node.y} r={style.r * 1.55} fill="#ffb84d" stroke="#fff2cc" strokeWidth={34} />
-            </g>
-          );
-        })}
-        {/* Focused recommendation (path nodes violet, target gold on top of everything). */}
-        {[...focusIds]
-          .filter((id) => !(focus && id === focus.id))
-          .map((id) => {
-            const node = nodeById.get(id);
-            if (!node) return null;
-            const style = KIND_STYLE[node.kind] ?? KIND_STYLE.normal;
-            return (
-              <g key={`focus-${id}`}>
-                <title>{node.name || `节点 ${id}`} · 推荐路径</title>
-                <circle cx={node.x} cy={node.y} r={style.r * 1.5} fill="#7c5cd6" stroke="#c4b5fd" strokeWidth={32} />
-              </g>
-            );
-          })}
-        {focus
-          ? (() => {
-              const node = nodeById.get(focus.id);
-              if (!node) return null;
-              const style = KIND_STYLE[node.kind] ?? KIND_STYLE.normal;
-              return (
-                <g key={`focus-target-${focus.id}`}>
-                  <title>{focus.label || node.name}</title>
-                  <circle cx={node.x} cy={node.y} r={style.r * 2.1} fill="#f5d061" stroke="#fff3c4" strokeWidth={60} />
-                </g>
-              );
-            })()
-          : null}
+        {treeContent}
+
         {/* Labels: allocated notables/keystones once zoomed in, plus the focus target's name. */}
         {map.nodes
           .filter(
