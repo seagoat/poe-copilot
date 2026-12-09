@@ -1355,7 +1355,7 @@ export function PobWorkbench(props: PobWorkbenchProps) {
                   )}
                 </div>
               </div>
-              <PassiveTreeView map={passiveMap} focus={treeFocus} height={380} />
+              <PassiveTreeView map={passiveMap} focus={treeFocus} height={460} />
             </div>
           )}
 

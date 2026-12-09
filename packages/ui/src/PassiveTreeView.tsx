@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PassiveTreeMapPayload, PassiveTreeNode } from '@poe-copilot/core';
 
 export interface PassiveTreeFocus {
@@ -13,11 +13,11 @@ interface PassiveTreeViewProps {
   height?: number;
 }
 
-interface Box {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
+interface ViewBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 const KIND_STYLE: Record<PassiveTreeNode['kind'], { r: number; fill: string; stroke: string }> = {
@@ -29,7 +29,9 @@ const KIND_STYLE: Record<PassiveTreeNode['kind'], { r: number; fill: string; str
   ascendancy: { r: 88, fill: '#482741', stroke: '#e086c4' }
 };
 
-function boundsOf(nodes: PassiveTreeNode[]): Box {
+const MIN_VIEW_WIDTH = 900;
+
+function boundsOf(nodes: PassiveTreeNode[]): { minX: number; minY: number; maxX: number; maxY: number } {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -44,77 +46,224 @@ function boundsOf(nodes: PassiveTreeNode[]): Box {
   return { minX, minY, maxX, maxY };
 }
 
-function padBox(box: Box, padRatio: number, minPad: number): Box {
-  const width = Math.max(box.maxX - box.minX, 1);
-  const height = Math.max(box.maxY - box.minY, 1);
-  const pad = Math.max(minPad, Math.max(width, height) * padRatio);
-  return { minX: box.minX - pad, minY: box.minY - pad, maxX: box.maxX + pad, maxY: box.maxY + pad };
+function viewFromBounds(
+  bounds: { minX: number; minY: number; maxX: number; maxY: number },
+  padRatio: number,
+  minPad: number
+): ViewBox {
+  const w = Math.max(bounds.maxX - bounds.minX, 1);
+  const h = Math.max(bounds.maxY - bounds.minY, 1);
+  const pad = Math.max(minPad, Math.max(w, h) * padRatio);
+  return {
+    x: bounds.minX - pad,
+    y: bounds.minY - pad,
+    w: w + pad * 2,
+    h: h + pad * 2
+  };
 }
 
 /**
- * SVG mini-map of the passive tree, drawn from PoB's local tree data (via
- * character-mcp). The allocated nodes are always visible; a tree-scan suggestion can
- * be focused, which zooms to its path and paints the path violet so the node is easy
- * to find in game.
+ * SVG mini-map of the passive tree drawn from PoB's local tree data (via
+ * character-mcp). Whole tree by default, allocated nodes orange. Drag to pan, wheel or
+ * buttons to zoom; a tree-scan recommendation focuses its node (gold) and path (violet)
+ * and the inset shows where in the tree that area is.
  */
-export function PassiveTreeView({ map, focus, height = 360 }: PassiveTreeViewProps) {
-  const view = useMemo(() => {
-    const nodeById = new Map<number, PassiveTreeNode>();
-    for (const node of map.nodes) nodeById.set(node.id, node);
-    const allocated = new Set(map.allocated);
-    const focusIds = new Set<number>();
-    let box: Box;
-    if (focus) {
-      const ids = [...focus.path, focus.id].filter((id) => nodeById.has(id));
-      for (const id of ids) focusIds.add(id);
-      const nodes = ids.map((id) => nodeById.get(id)!);
-      box = padBox(nodes.length ? boundsOf(nodes) : boundsOf(map.nodes), 0.45, 900);
-    } else {
-      const allocatedNodes = [...allocated]
-        .map((id) => nodeById.get(id))
-        .filter((node): node is PassiveTreeNode => Boolean(node));
-      box = padBox(allocatedNodes.length >= 5 ? boundsOf(allocatedNodes) : boundsOf(map.nodes), 0.28, 1400);
-    }
-    // Only materialise what is (almost) visible: a full PoE2 tree is 5k nodes.
-    const marginX = (box.maxX - box.minX) * 0.08;
-    const marginY = (box.maxY - box.minY) * 0.08;
-    const visible = new Set<number>();
-    const nodes = [];
-    for (const node of map.nodes) {
-      if (node.x < box.minX - marginX || node.x > box.maxX + marginX) continue;
-      if (node.y < box.minY - marginY || node.y > box.maxY + marginY) continue;
-      visible.add(node.id);
-      nodes.push(node);
-    }
-    const edges = map.edges.filter(([a, b]) => visible.has(a) && visible.has(b));
-    return { box, nodes, edges, allocated, focusIds, nodeById };
-  }, [map, focus]);
+export function PassiveTreeView({ map, focus, height = 420 }: PassiveTreeViewProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; box: ViewBox } | null>(null);
+  const [box, setBox] = useState<ViewBox>(() => viewFromBounds(boundsOf(map.nodes), 0.06, 400));
+  const [dragging, setDragging] = useState(false);
 
-  const width = Math.max(view.box.maxX - view.box.minX, 1);
-  const heightUnits = Math.max(view.box.maxY - view.box.minY, 1);
+  const allocated = useMemo(() => new Set(map.allocated), [map.allocated]);
+  const nodeById = useMemo(() => {
+    const byId = new Map<number, PassiveTreeNode>();
+    for (const node of map.nodes) byId.set(node.id, node);
+    return byId;
+  }, [map.nodes]);
+  const whole = useMemo(() => viewFromBounds(boundsOf(map.nodes), 0.06, 400), [map.nodes]);
+  const allocatedView = useMemo(() => {
+    const nodes = map.allocated.map((id) => nodeById.get(id)).filter((n): n is PassiveTreeNode => Boolean(n));
+    return nodes.length >= 5 ? viewFromBounds(boundsOf(nodes), 0.4, 1200) : whole;
+  }, [map.allocated, nodeById, whole]);
+
+  const focusIds = useMemo(() => {
+    if (!focus) return new Set<number>();
+    return new Set([...focus.path, focus.id]);
+  }, [focus]);
+  const focusView = useMemo(() => {
+    if (!focus) return null;
+    const nodes = [...focusIds].map((id) => nodeById.get(id)).filter((n): n is PassiveTreeNode => Boolean(n));
+    return nodes.length ? viewFromBounds(boundsOf(nodes), 0.45, 900) : null;
+  }, [focus, focusIds, nodeById]);
+
+  // Focus a recommendation by zooming to its path; the user can still pan/zoom after.
+  useEffect(() => {
+    if (focusView) setBox(focusView);
+  }, [focusView]);
+
+  const clampBox = useCallback(
+    (next: ViewBox): ViewBox => {
+      const w = Math.max(next.w, MIN_VIEW_WIDTH);
+      const h = Math.max(next.h, (MIN_VIEW_WIDTH * next.h) / Math.max(next.w, 1));
+      const maxW = whole.w * 1.5;
+      const scale = Math.min(1, maxW / w);
+      const finalW = w * scale;
+      const finalH = h * scale;
+      // Keep at least part of the tree in view.
+      const minX = whole.x - whole.w * 0.3;
+      const minY = whole.y - whole.h * 0.3;
+      const maxX = whole.x + whole.w * 1.3 - finalW;
+      const maxY = whole.y + whole.h * 1.3 - finalH;
+      return {
+        x: Math.min(Math.max(next.x, minX), Math.max(minX, maxX)),
+        y: Math.min(Math.max(next.y, minY), Math.max(minY, maxY)),
+        w: finalW,
+        h: finalH
+      };
+    },
+    [whole]
+  );
+
+  const clientToWorld = useCallback((clientX: number, clientY: number): { x: number; y: number } | null => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return null;
+    const world = point.matrixTransform(matrix.inverse());
+    return { x: world.x, y: world.y };
+  }, []);
+
+  const zoomAt = useCallback(
+    (factor: number, anchorClient?: { x: number; y: number }) => {
+      setBox((current) => {
+        const anchor = anchorClient ? clientToWorld(anchorClient.x, anchorClient.y) : null;
+        const cx = anchor ? anchor.x : current.x + current.w / 2;
+        const cy = anchor ? anchor.y : current.y + current.h / 2;
+        const w = current.w * factor;
+        const h = current.h * factor;
+        return clampBox({ x: cx - ((cx - current.x) * factor), y: cy - ((cy - current.y) * factor), w, h });
+      });
+    },
+    [clampBox, clientToWorld]
+  );
+
+  // Wheel zoom needs a non-passive listener to call preventDefault.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const factor = event.deltaY > 0 ? 1.18 : 0.85;
+      zoomAt(factor, { x: event.clientX, y: event.clientY });
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  }, [zoomAt]);
+
+  const onPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (event.button !== 0) return;
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, box };
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    const drag = dragRef.current;
+    const svg = svgRef.current;
+    if (!drag || !svg || drag.pointerId !== event.pointerId) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dx = ((event.clientX - drag.startX) / rect.width) * drag.box.w;
+    const dy = ((event.clientY - drag.startY) / rect.height) * drag.box.h;
+    setBox(clampBox({ x: drag.box.x - dx, y: drag.box.y - dy, w: drag.box.w, h: drag.box.h }));
+  };
+  const endDrag = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (dragRef.current && dragRef.current.pointerId === event.pointerId) {
+      dragRef.current = null;
+      setDragging(false);
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    }
+  };
+
+  // Overview inset: a few hundred dots is enough to recognise the silhouette.
+  const overviewNodes = useMemo(() => {
+    const step = Math.max(1, Math.floor(map.nodes.length / 700));
+    return map.nodes.filter((_, index) => index % step === 0);
+  }, [map.nodes]);
+
+  const viewWidth = Math.max(box.w, 1);
+  const viewHeight = Math.max(box.h, 1);
+  const zoomPercent = Math.round((whole.w / viewWidth) * 100);
+
+  const focusLabel = useMemo(() => {
+    if (!focus) return null;
+    const target = nodeById.get(focus.id);
+    return target ? `${focus.label || target.name}（${Math.round(zoomPercent)}%）` : focus.label;
+  }, [focus, nodeById, zoomPercent]);
 
   return (
     <div
+      ref={containerRef}
       style={{
         position: 'relative',
         marginTop: 6,
         borderRadius: 8,
         border: '1px solid rgba(255,255,255,0.08)',
         background: 'radial-gradient(circle at 50% 45%, #111a24 0%, #0a0f15 70%)',
-        overflow: 'hidden'
+        overflow: 'hidden',
+        userSelect: 'none'
       }}
     >
+      <div
+        style={{
+          position: 'absolute',
+          top: 6,
+          left: 8,
+          zIndex: 2,
+          display: 'flex',
+          gap: 4,
+          alignItems: 'center'
+        }}
+      >
+        <button type="button" className="btn btn-xs" onClick={() => setBox(whole)}>
+          全树
+        </button>
+        <button type="button" className="btn btn-xs" onClick={() => setBox(allocatedView)}>
+          已点区域
+        </button>
+        <button type="button" className="btn btn-xs" onClick={() => zoomAt(0.8)}>
+          ＋
+        </button>
+        <button type="button" className="btn btn-xs" onClick={() => zoomAt(1.25)}>
+          －
+        </button>
+        <span className="muted" style={{ fontSize: 10.5, marginLeft: 4 }}>
+          {zoomPercent}% · 拖拽平移 / 滚轮缩放
+          {focusLabel ? ` · 定位：${focusLabel}` : ''}
+        </span>
+      </div>
+
       <svg
-        viewBox={`${view.box.minX} ${view.box.minY} ${width} ${heightUnits}`}
+        ref={svgRef}
+        viewBox={`${box.x} ${box.y} ${viewWidth} ${viewHeight}`}
         preserveAspectRatio="xMidYMid meet"
-        style={{ display: 'block', width: '100%', height }}
+        style={{ display: 'block', width: '100%', height, cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' }}
         role="img"
-        aria-label={`天赋树（${view.nodes.length} 节点可见）`}
+        aria-label={`天赋树（已点 ${map.allocated.length} 点，缩放 ${zoomPercent}%）`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
       >
         <g stroke="#33465c" strokeWidth={30} strokeLinecap="round">
-          {view.edges.map(([a, b]) => {
-            const from = view.nodeById.get(a);
-            const to = view.nodeById.get(b);
+          {map.edges.map(([a, b]) => {
+            const from = nodeById.get(a);
+            const to = nodeById.get(b);
             if (!from || !to) return null;
             return <line key={`${a}-${b}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
           })}
@@ -127,16 +276,16 @@ export function PassiveTreeView({ map, focus, height = 360 }: PassiveTreeViewPro
             strokeLinecap="round"
             strokeLinejoin="round"
             points={[...focus.path, focus.id]
-              .map((id) => view.nodeById.get(id))
+              .map((id) => nodeById.get(id))
               .filter((node): node is PassiveTreeNode => Boolean(node))
               .map((node) => `${node.x},${node.y}`)
               .join(' ')}
           />
         ) : null}
-        {view.nodes.map((node) => {
+        {map.nodes.map((node) => {
           const style = KIND_STYLE[node.kind] ?? KIND_STYLE.normal;
-          const isAllocated = view.allocated.has(node.id);
-          const isFocus = view.focusIds.has(node.id);
+          const isAllocated = allocated.has(node.id);
+          const isFocus = focusIds.has(node.id);
           const isTarget = focus != null && node.id === focus.id;
           return (
             <g key={node.id}>
@@ -148,15 +297,52 @@ export function PassiveTreeView({ map, focus, height = 360 }: PassiveTreeViewPro
               <circle
                 cx={node.x}
                 cy={node.y}
-                r={style.r * (isTarget ? 1.6 : 1)}
+                r={style.r * (isTarget ? 1.7 : 1)}
                 fill={isFocus ? (isTarget ? '#f5d061' : '#7c5cd6') : isAllocated ? '#e8a33d' : style.fill}
                 stroke={isTarget ? '#fff3c4' : isFocus ? '#c4b5fd' : isAllocated ? '#f7d9a8' : style.stroke}
-                strokeWidth={isTarget ? 46 : 24}
+                strokeWidth={isTarget ? 50 : 24}
               />
             </g>
           );
         })}
       </svg>
+
+      <div
+        style={{
+          position: 'absolute',
+          right: 8,
+          bottom: 8,
+          width: 148,
+          height: 116,
+          border: '1px solid rgba(255,255,255,0.16)',
+          borderRadius: 6,
+          background: 'rgba(8,12,17,0.85)',
+          overflow: 'hidden',
+          pointerEvents: 'none'
+        }}
+      >
+        <svg viewBox={`${whole.x} ${whole.y} ${whole.w} ${whole.h}`} preserveAspectRatio="xMidYMid meet" style={{ width: '100%', height: '100%' }}>
+          {overviewNodes.map((node) => (
+            <circle
+              key={node.id}
+              cx={node.x}
+              cy={node.y}
+              r={90}
+              fill={allocated.has(node.id) ? '#e8a33d' : '#3d4e63'}
+            />
+          ))}
+          <rect
+            x={box.x}
+            y={box.y}
+            width={viewWidth}
+            height={viewHeight}
+            fill="rgba(245,208,97,0.10)"
+            stroke="#f5d061"
+            strokeWidth={120}
+          />
+        </svg>
+      </div>
+
       <div
         style={{
           position: 'absolute',
@@ -181,7 +367,6 @@ export function PassiveTreeView({ map, focus, height = 360 }: PassiveTreeViewPro
           <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: '#f5d061', marginRight: 4 }} />
           推荐节点
         </span>
-        <span>{focus ? '上图为推荐点所在区域' : '上图为当前已点区域'}</span>
       </div>
     </div>
   );
