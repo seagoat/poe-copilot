@@ -37527,6 +37527,46 @@ function structuredOf(result) {
     return void 0;
   }
 }
+function releasePins() {
+  try {
+    const raw = JSON.parse(fs19.readFileSync(path19.join(PACKAGE_DIR, "repos.json"), "utf8"));
+    return raw.repos ?? {};
+  } catch {
+    return {};
+  }
+}
+function repoDirOf(entry, name2) {
+  let dir = entry;
+  for (let depth = 0; depth < 6; depth += 1) {
+    dir = path19.dirname(dir);
+    if (path19.basename(dir) === name2) return dir;
+  }
+  return null;
+}
+function pinsDrifted(candidate) {
+  const pins = releasePins();
+  const owned = [
+    ["poe-character-mcp", candidate.characterMcpEntry],
+    ["poe-trade-mcp", candidate.tradeMcpEntry],
+    ["pob-calc-mcp", candidate.pobCalcMcpEntry],
+    ["poe-ninja-mcp", candidate.ninjaMcpEntry],
+    ["poe1cn-pipeline", path19.join(candidate.pipelineRoot, "PoE1CN.ps1")]
+  ];
+  for (const [name2, entry] of owned) {
+    const pinned = pins[name2];
+    if (!pinned) continue;
+    const dir = repoDirOf(entry, name2);
+    if (!dir) continue;
+    let recorded = "";
+    try {
+      recorded = fs19.readFileSync(path19.join(dir, ".pin"), "utf8").trim();
+    } catch {
+      recorded = "";
+    }
+    if (recorded !== pinned) return true;
+  }
+  return false;
+}
 function apply(ctx, config2 = {}) {
   if (PIPELINE_RUNNER && process.platform !== "win32") {
     process.env.POE1CN_PS = PIPELINE_RUNNER.command;
@@ -37535,9 +37575,17 @@ function apply(ctx, config2 = {}) {
       process.env.PATH = [PIPELINE_SHIM_DIR, ...parts].join(path19.delimiter);
     }
   }
-  const needsBootstrap = (candidate) => [candidate.characterMcpEntry, candidate.tradeMcpEntry, candidate.pobCalcMcpEntry, candidate.ninjaMcpEntry].some(
-    (entry) => !fs19.existsSync(entry)
-  );
+  const needsBootstrap = (candidate) => {
+    const entries = [
+      candidate.characterMcpEntry,
+      candidate.tradeMcpEntry,
+      candidate.pobCalcMcpEntry,
+      candidate.ninjaMcpEntry,
+      path19.join(candidate.pipelineRoot, "PoE1CN.ps1")
+    ];
+    if (entries.some((entry) => !fs19.existsSync(entry))) return true;
+    return pinsDrifted(candidate);
+  };
   const initial = resolveConfig(config2);
   if (needsBootstrap(initial)) {
     const script = path19.join(PACKAGE_DIR, "bootstrap.mjs");

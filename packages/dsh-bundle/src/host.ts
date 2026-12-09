@@ -315,6 +315,62 @@ function structuredOf(result: any): Record<string, unknown> | undefined {
   }
 }
 
+/** Pinned commits the release ships (repos.json next to this bundle). Empty for
+ * installs that resolve the MCP servers from node_modules instead of the bootstrap
+ * cache — those are versioned by their package manager and need no pin check. */
+function releasePins(): Record<string, string> {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(PACKAGE_DIR, 'repos.json'), 'utf8')) as {
+      repos?: Record<string, string>;
+    };
+    return raw.repos ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** The repo directory owning `entry`, found by walking up to a segment named `name`. */
+function repoDirOf(entry: string, name: string): string | null {
+  let dir = entry;
+  for (let depth = 0; depth < 6; depth += 1) {
+    dir = path.dirname(dir);
+    if (path.basename(dir) === name) return dir;
+  }
+  return null;
+}
+
+/**
+ * True when a bootstrapped repo no longer matches its pin in repos.json: a release
+ * that bumped the pin, or a directory installed before pins were recorded (no `.pin`).
+ * Either way the cached copy is stale, and without this check a bumped pin reached
+ * nobody — bootstrap only ever noticed missing files, so existing installs stayed on
+ * the commit they first downloaded and pipeline fixes never shipped.
+ */
+function pinsDrifted(candidate: ServerConfig & { pipelineRoot: string }): boolean {
+  const pins = releasePins();
+  const owned: Array<[string, string]> = [
+    ['poe-character-mcp', candidate.characterMcpEntry],
+    ['poe-trade-mcp', candidate.tradeMcpEntry],
+    ['pob-calc-mcp', candidate.pobCalcMcpEntry],
+    ['poe-ninja-mcp', candidate.ninjaMcpEntry],
+    ['poe1cn-pipeline', path.join(candidate.pipelineRoot, 'PoE1CN.ps1')]
+  ];
+  for (const [name, entry] of owned) {
+    const pinned = pins[name];
+    if (!pinned) continue;
+    const dir = repoDirOf(entry, name);
+    if (!dir) continue;
+    let recorded = '';
+    try {
+      recorded = fs.readFileSync(path.join(dir, '.pin'), 'utf8').trim();
+    } catch {
+      recorded = '';
+    }
+    if (recorded !== pinned) return true;
+  }
+  return false;
+}
+
 export function apply(ctx: any, config: BundleConfig = {}): void {
   // Non-Windows: hand the pipeline a working interpreter and the `curl.exe` shim
   // before any MCP child spawns — those children inherit this process's env, and
@@ -331,10 +387,17 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
   // first activation. One-time and synchronous on purpose — the runtime cannot be
   // built before its upstream entries exist, and a half-working panel is worse than
   // one slow first start (subsequent starts read the written home config).
-  const needsBootstrap = (candidate: ServerConfig): boolean =>
-    [candidate.characterMcpEntry, candidate.tradeMcpEntry, candidate.pobCalcMcpEntry, candidate.ninjaMcpEntry].some(
-      (entry) => !fs.existsSync(entry)
-    );
+  const needsBootstrap = (candidate: ServerConfig & { pipelineRoot: string }): boolean => {
+    const entries = [
+      candidate.characterMcpEntry,
+      candidate.tradeMcpEntry,
+      candidate.pobCalcMcpEntry,
+      candidate.ninjaMcpEntry,
+      path.join(candidate.pipelineRoot, 'PoE1CN.ps1')
+    ];
+    if (entries.some((entry) => !fs.existsSync(entry))) return true;
+    return pinsDrifted(candidate);
+  };
   const initial = resolveConfig(config);
   if (needsBootstrap(initial)) {
     const script = path.join(PACKAGE_DIR, 'bootstrap.mjs');

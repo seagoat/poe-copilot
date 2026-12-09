@@ -80,9 +80,23 @@ function download(url, dest) {
 async function ensureRepo(name, sha) {
   const dir = path.join(REPOS_DIR, name);
   const entry = path.join(dir, ENTRY[name]);
+  // A pin only means something if the installed copy is compared against it. The sha
+  // is recorded in `.pin` when the archive is unpacked; a present directory with a
+  // different (or missing) record is stale and gets replaced. Without this, bumping
+  // repos.json shipped nothing to installs that already had the files — the pin was
+  // decoration that only ever mattered on a first run.
   if (!FORCE && exists(entry)) {
-    log(`${name}: present`);
-    return;
+    let recorded = '';
+    try {
+      recorded = fs.readFileSync(path.join(dir, '.pin'), 'utf8').trim();
+    } catch {
+      recorded = '';
+    }
+    if (recorded === sha) {
+      log(`${name}: present (${sha.slice(0, 12)})`);
+      return;
+    }
+    log(`${name}: pin ${recorded ? recorded.slice(0, 12) : '(unrecorded)'} -> ${sha.slice(0, 12)}, re-downloading`);
   }
   const tmpDir = path.join(HOME, '.tmp-bootstrap', `${name}-${Date.now()}`);
   fs.mkdirSync(tmpDir, { recursive: true });
@@ -122,18 +136,17 @@ async function ensureRepo(name, sha) {
   const extracted = path.join(extractDir, roots[0]);
   // poe1cn-pipeline is both the code checkout and the data dir (snapshots/,
   // session.txt). Losing that on every pin bump is data loss, so move user state
-  // aside and restore it after the swap.
-  const PRESERVE = ['data', 'session.txt', 'config.json'];
-  const stash = path.join(REPO_ROOT, '.upgrade-backup', name);
-  fs.rmSync(stash, { recursive: true, force: true });
+  // aside and restore it after the swap. The stash lives inside this download's tmp
+  // dir — it must not depend on a variable that only some call sites define.
+  const PRESERVE = ['data', 'session.txt', 'config.json', 'reports', 'logs'];
+  const stash = path.join(tmpDir, 'preserve');
   fs.mkdirSync(stash, { recursive: true });
   const kept = [];
   for (const rel of PRESERVE) {
     const from = path.join(dir, rel);
-    if (fs.existsSync(from)) {
-      fs.renameSync(from, path.join(stash, rel));
-      kept.push(rel);
-    }
+    if (!fs.existsSync(from)) continue;
+    fs.renameSync(from, path.join(stash, rel));
+    kept.push(rel);
   }
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(dir), { recursive: true });
@@ -142,8 +155,10 @@ async function ensureRepo(name, sha) {
     fs.renameSync(path.join(stash, rel), path.join(dir, rel));
   }
   fs.rmSync(stash, { recursive: true, force: true });
+  if (kept.length > 0) log(`${name}: kept local state (${kept.join(', ')})`);
   fs.rmSync(tmpDir, { recursive: true, force: true });
   if (!exists(entry)) throw new Error(`${name}: archive missing ${ENTRY[name]}`);
+  fs.writeFileSync(path.join(dir, '.pin'), sha + '\n', 'utf8');
   log(`${name}: ready -> ${dir}`);
 }
 
