@@ -51,6 +51,15 @@ export interface NormalizedItem {
   pobText?: string;
 }
 
+export interface NormalizedSupportSkill {
+  name: string;
+  typeLine: string;
+  icon: string | null;
+  support: true;
+  level: number | null;
+  quality: number | null;
+}
+
 export interface NormalizedSkill {
   itemKey: string | null;
   slot: string | null;
@@ -63,6 +72,22 @@ export interface NormalizedSkill {
   quality: number | null;
   corrupted: boolean;
   socketCount: number | null;
+  /**
+   * PoE1: the link group inside the parent item ("BodyArmour:0"), because gems
+   * only affect the other gems they share sockets with.
+   * PoE2: the main skill's item key — supports belong to that main skill.
+   */
+  groupId: string | null;
+  /** PoE1: socket index inside the parent item (drives the displayed order). */
+  socketIndex: number | null;
+  /** PoE1: colour letter of the socket holding this gem (G/B/R/W). */
+  colour: string | null;
+  /** Colours of the whole group, in socket order (PoE1 layer) / gem sockets (PoE2). */
+  groupColours: string[];
+  /** PoE1: sockets in this link group (6 = six-link); PoE2: gem sockets on the group. */
+  linkSize: number | null;
+  /** PoE2: support gems attached to this main skill. */
+  supports: NormalizedSupportSkill[];
 }
 
 export interface NormalizedJewel {

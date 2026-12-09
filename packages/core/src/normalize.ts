@@ -75,7 +75,24 @@ function normalizeSkill(raw: Record<string, unknown>): NormalizedSkill {
     level: asNullableNumber(raw.level),
     quality: asNullableNumber(raw.quality),
     corrupted: Boolean(raw.corrupted),
-    socketCount: asNullableNumber(raw.socketCount)
+    socketCount: asNullableNumber(raw.socketCount),
+    groupId: asNullableString(raw.groupId),
+    socketIndex: asNullableNumber(raw.socketIndex),
+    colour: asNullableString(raw.colour),
+    groupColours: asStringArray(raw.groupColours),
+    linkSize: asNullableNumber(raw.linkSize),
+    supports: Array.isArray(raw.supports)
+      ? (raw.supports as Record<string, unknown>[])
+          .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+          .map((support) => ({
+            name: asString(support.name || support.typeLine, 'Support'),
+            typeLine: asString(support.typeLine || support.name, ''),
+            icon: asNullableString(support.icon),
+            support: true as const,
+            level: asNullableNumber(support.level),
+            quality: asNullableNumber(support.quality)
+          }))
+      : []
   };
 }
 

@@ -32,6 +32,39 @@ type TabKey = 'character' | 'benchmark' | 'diagnostics' | 'todos' | 'gear' | 'tr
 
 const TAB_KEYS: TabKey[] = ['character', 'benchmark', 'diagnostics', 'todos', 'gear', 'trade'];
 
+type SkillRow = CopilotDashboardState['snapshot']['skills'][number];
+
+const SOCKET_COLOURS: Record<string, string> = { W: '#e9eef5', B: '#5b8def', R: '#e05252', G: '#3fb950' };
+
+/** PoE1: gems only affect gems inside the same link group, ordered by socket index. */
+function groupSkillsByParent(skills: SkillRow[]): Map<string, SkillRow[]> {
+  const groups = new Map<string, SkillRow[]>();
+  for (const skill of skills) {
+    const key = skill.groupId ?? `${skill.slot ?? '?'}:0`;
+    const list = groups.get(key) ?? [];
+    list.push(skill);
+    groups.set(key, list);
+  }
+  return new Map(
+    [...groups.entries()].map(([key, list]) => [
+      key,
+      [...list].sort((a, b) => (a.socketIndex ?? 0) - (b.socketIndex ?? 0))
+    ])
+  );
+}
+
+/** Coloured socket dots: W/B/R/G are the in-game socket colours. */
+function socketDots(colours: string[] | null | undefined) {
+  if (!colours || colours.length === 0) return null;
+  return colours.map((colour, index) => (
+    <span
+      key={`${colour}-${index}`}
+      title={colour}
+      style={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', background: SOCKET_COLOURS[colour] ?? '#666', boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.35)' }}
+    />
+  ));
+}
+
 function extractStructured<T>(result: { structuredContent?: unknown; content?: Array<{ type?: string; text?: string }>; isError?: boolean } | null | undefined): { ok: boolean; data?: T; errorText?: string } {
   if (!result) return { ok: false, errorText: '空响应' };
   const text = Array.isArray(result.content)
@@ -2088,36 +2121,94 @@ export function AppView() {
                 <span className="muted">槽位 / 等级 / 品质</span>
               </div>
               {snapshot.skills.length === 0 && <div className="muted">该快照没有镶孔技能宝石。</div>}
-              {snapshot.skills.map((skill, index) => (
-                <div
-                  key={skill.itemKey ?? `${skill.name}-${index}`}
-                  className="muted"
-                  style={{
-                    padding: '3px 0',
-                    borderBottom: '1px solid rgba(255,255,255,0.04)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8
-                  }}
-                >
-                  {skill.icon ? (
-                    <img src={skill.icon} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
-                  ) : (
-                    <span style={{ width: 24, height: 24, flex: '0 0 24px' }} />
-                  )}
-                  <span className="badge badge-muted" style={{ minWidth: 64, display: 'inline-block' }}>
-                    {skill.slot ?? (skill.support ? '辅助' : '技能')}
-                  </span>
-                  <span style={{ color: 'inherit' }}>
-                    {skill.name || skill.typeLine}
-                    {skill.support ? '（辅助）' : ''}
-                  </span>
-                  <span className="muted">
-                    Lv{skill.level ?? '?'}
-                    {skill.quality != null && skill.quality > 0 ? ` · Q${skill.quality}%` : ''}
-                  </span>
-                </div>
-              ))}
+              {snapshot.game === 'poe1'
+                ? [...groupSkillsByParent(snapshot.skills)].map(([groupKey, group]) => (
+                    <div
+                      key={groupKey}
+                      style={{ padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,0.04)' }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
+                        <span className="badge badge-muted" style={{ minWidth: 64, display: 'inline-block' }}>
+                          {group[0].slot ?? '?'}
+                        </span>
+                        <strong>
+                          {group[0].linkSize ? `${group[0].linkSize}L` : `${group.length} 孔`}
+                        </strong>
+                        <span style={{ display: 'inline-flex', gap: 3 }}>
+                          {socketDots(group[0].groupColours)}
+                        </span>
+                        <span className="muted" style={{ fontSize: 11 }}>
+                          同组宝石互相影响 · 按孔位排序
+                        </span>
+                      </div>
+                      {group.map((skill) => (
+                        <div
+                          key={skill.itemKey ?? skill.name}
+                          className="muted"
+                          style={{ padding: '2px 0 2px 24px', display: 'flex', alignItems: 'center', gap: 8 }}
+                        >
+                          {skill.icon ? (
+                            <img src={skill.icon} alt="" width={22} height={22} style={{ objectFit: 'contain' }} />
+                          ) : (
+                            <span style={{ width: 22, height: 22, flex: '0 0 22px' }} />
+                          )}
+                          <span style={{ minWidth: 18, color: '#8b97a6', fontSize: 11 }}>
+                            {skill.socketIndex != null ? skill.socketIndex : ''}
+                          </span>
+                          <span style={{ color: 'inherit' }}>
+                            {skill.name || skill.typeLine}
+                            {skill.support ? '（辅助）' : ''}
+                          </span>
+                          <span className="muted">
+                            Lv{skill.level ?? '?'}
+                            {skill.quality != null && skill.quality > 0 ? ` · Q${skill.quality}%` : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ))
+                : snapshot.skills.map((skill, index) => (
+                    <div
+                      key={skill.itemKey ?? `${skill.name}-${index}`}
+                      style={{ padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,0.04)' }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        {skill.icon ? (
+                          <img src={skill.icon} alt="" width={26} height={26} style={{ objectFit: 'contain' }} />
+                        ) : (
+                          <span style={{ width: 26, height: 26, flex: '0 0 26px' }} />
+                        )}
+                        <span style={{ color: 'inherit' }}>{skill.name || skill.typeLine}</span>
+                        <span className="muted">
+                          Lv{skill.level ?? '?'}
+                          {skill.quality != null && skill.quality > 0 ? ` · Q${skill.quality}%` : ''}
+                        </span>
+                        <span style={{ display: 'inline-flex', gap: 3, marginLeft: 4 }}>
+                          {socketDots(skill.groupColours)}
+                        </span>
+                        {(skill.supports || []).length ? (
+                          <span className="muted" style={{ fontSize: 11 }}>
+                            +{skill.supports.length} 辅助宝石
+                          </span>
+                        ) : null}
+                      </div>
+                      {(skill.supports || []).map((support) => (
+                        <div
+                          key={`${skill.itemKey ?? skill.name}:${support.name}`}
+                          className="muted"
+                          style={{ padding: '2px 0 2px 34px', display: 'flex', alignItems: 'center', gap: 8 }}
+                        >
+                          {support.icon ? (
+                            <img src={support.icon} alt="" width={20} height={20} style={{ objectFit: 'contain' }} />
+                          ) : (
+                            <span style={{ width: 20, height: 20, flex: '0 0 20px' }} />
+                          )}
+                          <span>{support.name || support.typeLine}</span>
+                          <span className="muted">（辅助{support.quality ? ` · Q${support.quality}%` : ''}）</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
             </div>
 
             {snapshot.game !== 'poe1' || snapshot.jewels.length > 0 ? (
