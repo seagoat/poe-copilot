@@ -445,6 +445,15 @@ export function apply(ctx: any, config: BundleConfig = {}): void {
 
   const runtime = new CopilotRuntime(cfg);
 
+// PREWARM: first panel open otherwise waits for the PoB calculation MCP to boot and
+// the tree scan to run (~10s). Warm the dashboard for the last active game in the
+// background once the host is up.
+setTimeout(() => {
+  const remembered = runtime.uiState.read().ui?.activeGame;
+  const game = remembered === 'poe2' ? 'poe2' : 'poe1';
+  void runtime.prewarmDashboard(game);
+}, 400);
+
   // ── Session agents, for panel → conversation ───────────────────────────────
   // `agent/created` runs on every entered agent; keep the last one per session
   // so a panel button can wake or contextualize the conversation it sits in.

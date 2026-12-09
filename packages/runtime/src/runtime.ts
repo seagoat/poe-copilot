@@ -26,6 +26,7 @@ import {
   type AppraisalResult,
   type BuildGoalSpec,
   type CharacterDossier,
+  type CharacterSnapshot,
   type ContextDriftWarning,
   type CopilotDashboardState,
   type GameId,
@@ -36,6 +37,7 @@ import {
   type PobCharacterSupplement,
   type PobTreeScanCacheEntry,
   type PobTreeScanSortBy,
+  type TreeScanTriggerReason,
   type StashLayoutItem,
   type StashLayoutPayload,
   type WealthSummary
@@ -385,7 +387,77 @@ export class CopilotRuntime {
     return [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
   }
 
+  // A dashboard build is expensive on the first call (spawn the PoB calculation MCP,
+  // load the build, sometimes a full tree scan). The host prewarms it, and concurrent
+  // opens share the same promise instead of each paying the cold start.
+  private dashboardWarm = new Map<string, { at: number; promise: Promise<CopilotDashboardState> }>();
+
   async buildDashboardState(opts: {
+    game?: GameId;
+    goalId?: string;
+    snapshot?: string;
+    includeUpstreamHealth?: boolean;
+  } = {}): Promise<CopilotDashboardState> {
+    const key = [opts.game ?? 'poe1', opts.goalId ?? '', opts.snapshot ?? '', opts.includeUpstreamHealth ? '1' : '0'].join('|');
+    const cached = this.dashboardWarm.get(key);
+    if (cached && Date.now() - cached.at < 15000) return cached.promise;
+    const promise = this.buildDashboardStateUncached(opts).catch((error) => {
+      this.dashboardWarm.delete(key);
+      throw error;
+    });
+    this.dashboardWarm.set(key, { at: Date.now(), promise });
+    return promise;
+  }
+
+  /** Background tree scan: runs off the dashboard path and stores the result. */
+  private async runTreeScanInBackground(args: {
+    game: GameId;
+    xmlPath: string;
+    configInputs?: Record<string, string | number | boolean>;
+    customMods?: string[];
+    snapshot: CharacterSnapshot;
+    defaultSort: PobTreeScanSortBy;
+    xmlSig: string;
+    previousLevel: number | null | undefined;
+    triggerReason: TreeScanTriggerReason;
+  }): Promise<void> {
+    try {
+      const scan = await this.upstream.scanPobTree({
+        game: args.game,
+        xmlPath: args.xmlPath,
+        configInputs: args.configInputs,
+        customMods: args.customMods,
+        maxDist: 4,
+        sortBy: args.defaultSort,
+        topK: 10
+      });
+      this.treeScans.save({
+        game: args.game,
+        characterName: args.snapshot.character.name,
+        snapshotId: args.snapshot.snapshotId,
+        characterLevel: args.snapshot.character.level,
+        previousLevel: args.previousLevel,
+        treeSignature: args.xmlSig,
+        sortBy: args.defaultSort,
+        maxDist: 4,
+        triggerReason: args.triggerReason,
+        scan
+      });
+    } catch {
+      /* keep the previous scan cache */
+    }
+  }
+
+  /** Used by the hosts at startup so the first panel open does not pay the cold start. */
+  async prewarmDashboard(game: GameId): Promise<void> {
+    try {
+      await this.buildDashboardState({ game, includeUpstreamHealth: true });
+    } catch {
+      /* prewarm is best effort */
+    }
+  }
+
+  private async buildDashboardStateUncached(opts: {
     game?: GameId;
     goalId?: string;
     snapshot?: string;
@@ -435,26 +507,20 @@ export class CopilotRuntime {
             maxDist: 4
           });
           if (trigger) {
-            const scan = await this.upstream.scanPobTree({
+            // A cold PoB tree scan takes seconds; blocking the dashboard's first paint on
+            // it made opening the panel feel frozen. Serve the last scan (if any) and let
+            // the fresh scan land in the cache for the next load.
+            treeScan = this.treeScans.get(game, snapshot.character.name) ?? null;
+            void this.runTreeScanInBackground({
               game,
               xmlPath: exportedXmlPath,
               configInputs: pobSupplement?.configInputs,
               customMods: pobSupplement?.customMods,
-              maxDist: 4,
-              sortBy: defaultSort,
-              topK: 10
-            });
-            treeScan = this.treeScans.save({
-              game,
-              characterName: snapshot.character.name,
-              snapshotId: snapshot.snapshotId,
-              characterLevel: snapshot.character.level,
+              snapshot,
+              defaultSort,
+              xmlSig,
               previousLevel: trigger.previousLevel,
-              treeSignature: xmlSig,
-              sortBy: defaultSort,
-              maxDist: 4,
-              triggerReason: trigger.reason,
-              scan
+              triggerReason: trigger.reason
             });
           } else {
             const cached = this.treeScans.get(game, snapshot.character.name);

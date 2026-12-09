@@ -74,6 +74,15 @@ function resolveConfig(): StandaloneConfig {
 
 const cfg = resolveConfig();
 const runtime = new CopilotRuntime(cfg);
+
+// PREWARM: the first buildDashboardState pays the PoB engine cold start (spawn the
+// calculation MCP + first build load / tree scan), which made the panel look frozen for
+// ~10s after a restart. Warm it in the background for the last active game.
+setTimeout(() => {
+  const remembered = runtime.uiState.read().ui?.activeGame;
+  const game = remembered === 'poe2' ? 'poe2' : 'poe1';
+  void runtime.prewarmDashboard(game);
+}, 400);
 const llm = resolveLlmConfig(fileConfig, process.env);
 
 // Chat state lives in memory: the standalone host is a local single-user tool, and

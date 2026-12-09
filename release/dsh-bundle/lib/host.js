@@ -34100,7 +34100,57 @@ var CopilotRuntime = class {
     }
     return [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
   }
+  // A dashboard build is expensive on the first call (spawn the PoB calculation MCP,
+  // load the build, sometimes a full tree scan). The host prewarms it, and concurrent
+  // opens share the same promise instead of each paying the cold start.
+  dashboardWarm = /* @__PURE__ */ new Map();
   async buildDashboardState(opts = {}) {
+    const key = [opts.game ?? "poe1", opts.goalId ?? "", opts.snapshot ?? "", opts.includeUpstreamHealth ? "1" : "0"].join("|");
+    const cached3 = this.dashboardWarm.get(key);
+    if (cached3 && Date.now() - cached3.at < 15e3)
+      return cached3.promise;
+    const promise = this.buildDashboardStateUncached(opts).catch((error2) => {
+      this.dashboardWarm.delete(key);
+      throw error2;
+    });
+    this.dashboardWarm.set(key, { at: Date.now(), promise });
+    return promise;
+  }
+  /** Background tree scan: runs off the dashboard path and stores the result. */
+  async runTreeScanInBackground(args) {
+    try {
+      const scan = await this.upstream.scanPobTree({
+        game: args.game,
+        xmlPath: args.xmlPath,
+        configInputs: args.configInputs,
+        customMods: args.customMods,
+        maxDist: 4,
+        sortBy: args.defaultSort,
+        topK: 10
+      });
+      this.treeScans.save({
+        game: args.game,
+        characterName: args.snapshot.character.name,
+        snapshotId: args.snapshot.snapshotId,
+        characterLevel: args.snapshot.character.level,
+        previousLevel: args.previousLevel,
+        treeSignature: args.xmlSig,
+        sortBy: args.defaultSort,
+        maxDist: 4,
+        triggerReason: args.triggerReason,
+        scan
+      });
+    } catch {
+    }
+  }
+  /** Used by the hosts at startup so the first panel open does not pay the cold start. */
+  async prewarmDashboard(game) {
+    try {
+      await this.buildDashboardState({ game, includeUpstreamHealth: true });
+    } catch {
+    }
+  }
+  async buildDashboardStateUncached(opts = {}) {
     const game = opts.game ?? "poe1";
     const goals = this.loadAllGoals();
     const snapshot = await this.upstream.getCharacterSnapshot(game, opts.snapshot);
@@ -34137,26 +34187,17 @@ var CopilotRuntime = class {
             maxDist: 4
           });
           if (trigger) {
-            const scan = await this.upstream.scanPobTree({
+            treeScan = this.treeScans.get(game, snapshot.character.name) ?? null;
+            void this.runTreeScanInBackground({
               game,
               xmlPath: exportedXmlPath,
               configInputs: pobSupplement?.configInputs,
               customMods: pobSupplement?.customMods,
-              maxDist: 4,
-              sortBy: defaultSort,
-              topK: 10
-            });
-            treeScan = this.treeScans.save({
-              game,
-              characterName: snapshot.character.name,
-              snapshotId: snapshot.snapshotId,
-              characterLevel: snapshot.character.level,
+              snapshot,
+              defaultSort,
+              xmlSig,
               previousLevel: trigger.previousLevel,
-              treeSignature: xmlSig,
-              sortBy: defaultSort,
-              maxDist: 4,
-              triggerReason: trigger.reason,
-              scan
+              triggerReason: trigger.reason
             });
           } else {
             const cached3 = this.treeScans.get(game, snapshot.character.name);
@@ -37638,6 +37679,11 @@ function apply(ctx, config2 = {}) {
   };
   seedPipelineConfig(cfg.pipelineRoot);
   const runtime = new CopilotRuntime(cfg);
+  setTimeout(() => {
+    const remembered = runtime.uiState.read().ui?.activeGame;
+    const game = remembered === "poe2" ? "poe2" : "poe1";
+    void runtime.prewarmDashboard(game);
+  }, 400);
   const agents = /* @__PURE__ */ new Map();
   let lastAgent = null;
   const sessionIdOf = (agent) => agent?.session?.id ?? agent?.session?.sessionId ?? agent?.sessionId;
