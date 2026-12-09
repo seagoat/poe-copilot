@@ -38,7 +38,8 @@ import {
   type TradeSearchResult,
   type UpstreamErrorDetail,
   type UpstreamHealthSummary,
-  type WealthSummary
+  type WealthSummary,
+  type PassiveTreeMapPayload,
 } from '@poe-copilot/core';
 import type { ServerConfig } from './config.js';
 import { SerialMarketQueue } from './rate-limit.js';
@@ -292,6 +293,13 @@ export class UpstreamMcpHub {
     }
 
     return normalizeCharacterSnapshot(rawChar, game, passivesExtra);
+  }
+
+  /** Local PoB passive-tree geometry (positions + adjacency) for the panel's tree view. */
+  async getPassiveTreeMap(game: GameId, snapshot?: string): Promise<PassiveTreeMapPayload> {
+    const args: Record<string, unknown> = { game };
+    if (snapshot) args.snapshot = snapshot;
+    return this.callRaw<PassiveTreeMapPayload>(this.character, 'passive_tree_map', args, 60000);
   }
 
   async getStashLayout(opts: {

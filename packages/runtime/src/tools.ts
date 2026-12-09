@@ -1307,6 +1307,30 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
   );
 
   registrar.registerTool(
+    'app_passive_tree_map',
+    {
+      title: 'App passive tree geometry',
+      description: 'Zero-token passive-tree map (node positions + adjacency + allocated ids) for the panel.',
+      inputSchema: {
+        game: gameEnum,
+        snapshot: z.string().optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const rememberedGame = runtime.uiState.read().ui?.activeGame;
+        const game: GameId =
+          args.game ?? (rememberedGame === 'poe1' || rememberedGame === 'poe2' ? rememberedGame : 'poe1');
+        const payload = await runtime.upstream.getPassiveTreeMap(game, args.snapshot);
+        return okResult('ok', payload as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
     'app_toggle_todo',
     {
       title: 'App toggle TODO',

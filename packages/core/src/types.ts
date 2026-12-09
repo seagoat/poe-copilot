@@ -120,6 +120,27 @@ export interface CharacterProfileInfo {
   skillsDps?: Array<{ name: string; totalDps: number }>;
 }
 
+export interface PassiveTreeNode {
+  id: number;
+  x: number;
+  y: number;
+  name: string;
+  kind: 'normal' | 'notable' | 'keystone' | 'jewel' | 'mastery' | 'ascendancy';
+  ascendancy?: string | null;
+}
+
+/** Local PoB tree geometry for the panel: node positions, adjacency and the snapshot's allocated ids. */
+export interface PassiveTreeMapPayload {
+  format: number;
+  game: GameId;
+  treeVersion: string;
+  snapshotId?: string;
+  allocated: number[];
+  nodes: PassiveTreeNode[];
+  edges: Array<[number, number]>;
+  bounds: { minX: number; minY: number; maxX: number; maxY: number };
+}
+
 export interface CharacterSnapshot {
   game: GameId;
   snapshotId: string;

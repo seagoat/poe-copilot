@@ -15,8 +15,10 @@ import {
   type PobTreeScanSortBy,
   type PobVisceraEntry,
   type PobVisceraSlot,
-  type SupplementModuleId
+  type SupplementModuleId,
+  type PassiveTreeMapPayload
 } from '@poe-copilot/core';
+import { PassiveTreeView, type PassiveTreeFocus } from './PassiveTreeView';
 
 const POB_SLOT_TO_CN: Record<string, { label: string; snapSlot?: string }> = {
   'Weapon 1': { label: '主手武器', snapSlot: 'Weapon' },
@@ -275,6 +277,9 @@ export function PobWorkbench(props: PobWorkbenchProps) {
   const [spiritNotes, setSpiritNotes] = useState('');
   const [customModsText, setCustomModsText] = useState('');
   const [savingSupp, setSavingSupp] = useState(false);
+  // Passive tree mini-map: geometry comes from character-mcp (local PoB TreeData).
+  const [passiveMap, setPassiveMap] = useState<PassiveTreeMapPayload | null>(null);
+  const [treeFocus, setTreeFocus] = useState<PassiveTreeFocus | null>(null);
 
   const caps = useMemo(
     () => getSupplementCapabilities(game, snapshot.character.league),
@@ -289,6 +294,23 @@ export function PobWorkbench(props: PobWorkbenchProps) {
     });
     return map;
   }, [caps.activeModules]);
+
+  // Only fetch the tree geometry once the PoB calc is available, and only for the
+  // snapshot on screen: the map is ~3.5k-5k nodes, so it is fetched lazily.
+  useEffect(() => {
+    if (!pobCalc || passiveMap || !canCallServer) return;
+    let cancelled = false;
+    onCallServer<PassiveTreeMapPayload>('app_passive_tree_map', { game, snapshot: snapshot.snapshotId })
+      .then((map) => {
+        if (!cancelled) setPassiveMap(map);
+      })
+      .catch(() => {
+        /* tree visualisation is optional; diagnostics still work without it */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pobCalc, passiveMap, canCallServer, game, snapshot.snapshotId, onCallServer]);
 
   const spectresRef = useRef<PobSpectreEntry[]>(spectres);
   spectresRef.current = spectres;
@@ -1312,6 +1334,31 @@ export function PobWorkbench(props: PobWorkbenchProps) {
             </div>
           </div>
 
+          {passiveMap && (
+            <div style={{ marginTop: 8 }}>
+              <div className="actions-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <div className="actions-row" style={{ gap: 6 }}>
+                  <strong style={{ fontSize: 12 }}>天赋树定位</strong>
+                  <span className="muted" style={{ fontSize: 11 }}>
+                    {treeFocus
+                      ? `高亮：${treeFocus.label}`
+                      : '点击下方任一条推荐，查看它在树上的位置与路径'}
+                  </span>
+                </div>
+                <div className="actions-row" style={{ gap: 4 }}>
+                  <span className="badge badge-muted">已点 {passiveMap.allocated.length} 点</span>
+                  <span className="badge badge-muted">{passiveMap.game === 'poe2' ? 'PoE2 0_5' : 'PoE1 3_30'}</span>
+                  {treeFocus && (
+                    <button type="button" className="btn btn-xs" onClick={() => setTreeFocus(null)}>
+                      显示全部
+                    </button>
+                  )}
+                </div>
+              </div>
+              <PassiveTreeView map={passiveMap} focus={treeFocus} height={380} />
+            </div>
+          )}
+
           {treeScanEntry?.scan ? (
             <>
               <div className="actions-row" style={{ marginTop: 6, justifyContent: 'space-between', flexWrap: 'wrap' }}>
@@ -1370,7 +1417,16 @@ export function PobWorkbench(props: PobWorkbenchProps) {
                     if (n.maxResDelta.lightning) maxResTags.push(`雷上限+${n.maxResDelta.lightning}%`);
                     if (n.maxResDelta.chaos) maxResTags.push(`混上限+${n.maxResDelta.chaos}%`);
                     return (
-                      <div key={n.id} className="appraisal-box" style={{ padding: '6px 8px' }}>
+                      <div
+                        key={n.id}
+                        className="appraisal-box"
+                        style={{
+                          padding: '6px 8px',
+                          cursor: 'pointer',
+                          border: treeFocus?.id === n.id ? '1px solid #c8a45a' : undefined
+                        }}
+                        onClick={() => setTreeFocus({ id: n.id, path: n.path.map((step) => step.id), label: n.nameCn })}
+                      >
                         <div className="card-header">
                           <div>
                             <strong>
@@ -1454,7 +1510,16 @@ export function PobWorkbench(props: PobWorkbenchProps) {
               {treeViewTab === 'extra' && (
                 <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {treeScanEntry.scan.utilityMasteries.slice(0, 5).map((m) => (
-                    <div key={`${m.id}-${m.effectId}`} className="appraisal-box" style={{ padding: '6px 8px' }}>
+                    <div
+                      key={`${m.id}-${m.effectId}`}
+                      className="appraisal-box"
+                      style={{
+                        padding: '6px 8px',
+                        cursor: 'pointer',
+                        border: treeFocus?.id === m.id ? '1px solid #c8a45a' : undefined
+                      }}
+                      onClick={() => setTreeFocus({ id: m.id, path: m.path.map((step) => step.id), label: m.nameCn })}
+                    >
                       <div className="card-header">
                         <strong>
                           {m.nameCn}
@@ -1469,7 +1534,16 @@ export function PobWorkbench(props: PobWorkbenchProps) {
                     </div>
                   ))}
                   {treeScanEntry.scan.nearbySockets.slice(0, 4).map((s) => (
-                    <div key={s.id} className="appraisal-box" style={{ padding: '6px 8px' }}>
+                    <div
+                      key={s.id}
+                      className="appraisal-box"
+                      style={{
+                        padding: '6px 8px',
+                        cursor: 'pointer',
+                        border: treeFocus?.id === s.id ? '1px solid #c8a45a' : undefined
+                      }}
+                      onClick={() => setTreeFocus({ id: s.id, path: s.path.map((step) => step.id), label: s.nameCn })}
+                    >
                       <div className="card-header">
                         <strong>💎 {s.nameCn}</strong>
                         <span className="badge badge-info">{s.points} 点</span>

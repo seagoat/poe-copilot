@@ -31336,6 +31336,13 @@ var UpstreamMcpHub = class {
     }
     return normalizeCharacterSnapshot(rawChar, game, passivesExtra);
   }
+  /** Local PoB passive-tree geometry (positions + adjacency) for the panel's tree view. */
+  async getPassiveTreeMap(game, snapshot) {
+    const args = { game };
+    if (snapshot)
+      args.snapshot = snapshot;
+    return this.callRaw(this.character, "passive_tree_map", args, 6e4);
+  }
   async getStashLayout(opts = {}) {
     const game = opts.game ?? "poe1";
     if (game === "poe2") {
@@ -35646,6 +35653,24 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         });
       }
       return okResult("ok", state);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_passive_tree_map", {
+    title: "App passive tree geometry",
+    description: "Zero-token passive-tree map (node positions + adjacency + allocated ids) for the panel.",
+    inputSchema: {
+      game: gameEnum,
+      snapshot: external_exports.string().optional()
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const rememberedGame = runtime.uiState.read().ui?.activeGame;
+      const game = args.game ?? (rememberedGame === "poe1" || rememberedGame === "poe2" ? rememberedGame : "poe1");
+      const payload = await runtime.upstream.getPassiveTreeMap(game, args.snapshot);
+      return okResult("ok", payload);
     } catch (error2) {
       return errResult(error2);
     }
