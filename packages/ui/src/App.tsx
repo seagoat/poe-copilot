@@ -125,6 +125,9 @@ export function AppView() {
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  // Last dashboard state that reached React; the boot path uses it to detect a stale
+  // restored snapshot without waiting for the next render.
+  const lastLoadedStateRef = useRef<CopilotDashboardState | null>(null);
   const [tab, setTab] = useState<TabKey>('character');
   const [contextAttached, setContextAttached] = useState<string | null>(null);
 
@@ -238,6 +241,7 @@ export function AppView() {
       setBusyLabel(`加载 ${opts.game ? opts.game.toUpperCase() : ''} 数据中...`);
       try {
         const next = await callServer<CopilotDashboardState>('app_load_state', opts);
+        lastLoadedStateRef.current = next;
         setState(next);
         setAnnotations(next.annotations ?? {});
         setStashLayout(null);
@@ -364,6 +368,18 @@ export function AppView() {
       const savedSnap = savedSnapshotsByGameRef.current[bootGame];
       void (async () => {
         const ok = await loadState({ game: bootGame, ...(savedSnap ? { snapshot: savedSnap } : {}) });
+        if (ok) {
+          // The saved snapshot can be days old: history knows the latest one. Follow it
+          // on boot so the panel and the evaluation do not silently use stale data.
+          const loaded = lastLoadedStateRef.current;
+          const latest = loaded?.history?.latestSnapshotId;
+          if (loaded?.history?.outdated && latest && latest !== loaded.snapshot.snapshotId) {
+            const switched = await loadState({ game: loaded.game, snapshot: latest });
+            if (switched) {
+              showToast(`已自动切到最新快照 ${latest}（保存的 ${loaded.snapshot.snapshotId} 已落后）`);
+            }
+          }
+        }
         if (!ok && bootGame !== 'poe1') {
           // PoE2 may have no configured share code / snapshot on this machine.
           const fallbackSnap = savedSnapshotsByGameRef.current.poe1;

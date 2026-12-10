@@ -337,6 +337,7 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         priority: z.enum(['P0', 'P1', 'P2']).optional(),
         category: z.string().optional(),
         gapCode: z.string().optional(),
+        boundSnapshotId: z.string().optional().describe('Rebind the todo to this snapshot (update only)'),
         autoCloseResolved: z.boolean().optional()
       }
     },
@@ -378,7 +379,8 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
             ...(args.title != null ? { title: args.title } : {}),
             ...(args.detail != null ? { detail: args.detail } : {}),
             ...(args.priority != null ? { priority: args.priority } : {}),
-            ...(args.category != null ? { category: args.category } : {})
+            ...(args.category != null ? { category: args.category } : {}),
+            ...(args.boundSnapshotId != null ? { boundSnapshotId: args.boundSnapshotId } : {})
           });
           if (!updated) throw new Error(`未找到待办：${args.id}`);
           return okResult(`已更新待办「${updated.title}」`, { todo: updated });

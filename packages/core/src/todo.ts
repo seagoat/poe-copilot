@@ -158,7 +158,14 @@ export class TodoStore {
    */
   update(
     id: string,
-    patch: { title?: string; detail?: string; priority?: 'P0' | 'P1' | 'P2'; category?: string }
+    patch: {
+      title?: string;
+      detail?: string;
+      priority?: 'P0' | 'P1' | 'P2';
+      category?: string;
+      /** Rebind a stale manual todo to the snapshot it was just re-verified against. */
+      boundSnapshotId?: string;
+    }
   ): TodoItem | null {
     return this.mutate(() => {
       const all = this.readAll();
@@ -171,6 +178,7 @@ export class TodoStore {
         ...(patch.detail != null ? { detail: patch.detail } : {}),
         ...(patch.priority != null ? { priority: patch.priority } : {}),
         ...(patch.category != null ? { category: patch.category } : {}),
+        ...(patch.boundSnapshotId != null ? { boundSnapshotId: patch.boundSnapshotId } : {}),
         updatedAt: new Date().toISOString()
       };
       const items = [...all];

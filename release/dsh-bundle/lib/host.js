@@ -29514,6 +29514,7 @@ var TodoStore = class {
         ...patch.detail != null ? { detail: patch.detail } : {},
         ...patch.priority != null ? { priority: patch.priority } : {},
         ...patch.category != null ? { category: patch.category } : {},
+        ...patch.boundSnapshotId != null ? { boundSnapshotId: patch.boundSnapshotId } : {},
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       const items = [...all];
@@ -35051,6 +35052,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
       priority: external_exports.enum(["P0", "P1", "P2"]).optional(),
       category: external_exports.string().optional(),
       gapCode: external_exports.string().optional(),
+      boundSnapshotId: external_exports.string().optional().describe("Rebind the todo to this snapshot (update only)"),
       autoCloseResolved: external_exports.boolean().optional()
     }
   }, async (args) => {
@@ -35092,7 +35094,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
           ...args.title != null ? { title: args.title } : {},
           ...args.detail != null ? { detail: args.detail } : {},
           ...args.priority != null ? { priority: args.priority } : {},
-          ...args.category != null ? { category: args.category } : {}
+          ...args.category != null ? { category: args.category } : {},
+          ...args.boundSnapshotId != null ? { boundSnapshotId: args.boundSnapshotId } : {}
         });
         if (!updated)
           throw new Error(`\u672A\u627E\u5230\u5F85\u529E\uFF1A${args.id}`);
