@@ -85,17 +85,17 @@
           "path-of-building"
         ],
         "sortKeys": {
-          "publishTime": 1796807414
+          "publishTime": 1796868316
         }
       },
       "versions": [
         {
           "version": "0.1.0",
-          "publishTimestamp": 1796807414,
+          "publishTimestamp": 1796868316,
           "source": {
             "type": "git",
             "url": "https://github.com/seagoat/poe-copilot",
-            "commit": "826c6a9ab94c347b675b431e4350bcbdfd53e142",
+            "commit": "6246b8fd3b4ebda651991d39123ad836f350d3c6",
             "path": "release/dsh-bundle"
           },
           "engines": {
