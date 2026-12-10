@@ -1236,6 +1236,46 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
     historySection = `\n## 快照历史与变更（character-mcp 时间线）\n${lines.join('\n')}`;
   }
 
+  // Compact factual audit of flasks & jewels directly from snapshot so models never hallucinate flask quality or miss Belt abyss jewels
+  let equipmentAuditSection: string | null = null;
+  {
+    const auditLines: string[] = [];
+    const flasks = (snapshot.equipment ?? []).filter((e) => e.slot === 'Flask');
+    if (flasks.length > 0) {
+      const flaskSummaries = flasks.map((f) => {
+        const qMatch = f.pobText?.match(/^Quality:\s*\+?(\d+)/m);
+        const q = qMatch
+          ? `Q${qMatch[1]}`
+          : f.pobText
+            ? 'Q0'
+            : f.typeLine?.includes('精良') || f.typeLine?.includes('Superior')
+              ? 'Q>0'
+              : 'Q未提供';
+        const mods = (f.modsText ?? []).slice(0, 3).join(' / ');
+        return `${f.baseType || f.typeLine}(${q}${mods ? `, ${mods}` : ''})`;
+      });
+      auditLines.push(`- 药剂 (${flasks.length})：${flaskSummaries.join(' ｜ ')}`);
+    }
+    const belt = (snapshot.equipment ?? []).find((e) => e.slot === 'Belt');
+    const beltMods = belt ? (belt.modsText ?? []).join(' / ') : '';
+    const treeJewels = snapshot.jewels ?? [];
+    if (belt || treeJewels.length > 0) {
+      if (belt) {
+        auditLines.push(`- 腰带：${belt.name ? `${belt.name}（${belt.typeLine}）` : belt.typeLine}${beltMods ? ` · ${beltMods}` : ''}`);
+      }
+      if (treeJewels.length > 0) {
+        const jSummaries = treeJewels.slice(0, 10).map((j) => {
+          const mods = (j.modsText ?? []).slice(0, 4).join(' / ');
+          return `${j.name || j.baseType}${mods ? `(${mods})` : ''}`;
+        });
+        auditLines.push(`- 天赋树珠宝 (${treeJewels.length})：${jSummaries.join(' ； ')}`);
+      }
+    }
+    if (auditLines.length > 0) {
+      equipmentAuditSection = `\n## 药剂与珠宝实况（快照直读，严禁盲猜品质/词缀）\n${auditLines.join('\n')}`;
+    }
+  }
+
   return [
     `# PoE Build Copilot (${state.game.toUpperCase()}) — ${snapshot.character.name} Lv${snapshot.character.level} ${snapshot.character.className}`,
     `- 快照：\`${snapshot.snapshotId}\` | 目标：${report.goalTitle} (\`${report.goalId}\`)`,
@@ -1247,6 +1287,7 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
     dossierSection,
     shoppingSection,
     supplementSection,
+    equipmentAuditSection,
     topGaps ? `\n## 关键缺口\n${topGaps}` : '\n当前硬规则无红/黄灯缺口。',
     treeSection
   ]

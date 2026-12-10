@@ -35807,6 +35807,40 @@ ${lines.join("\n")}`;
 ## \u5FEB\u7167\u5386\u53F2\u4E0E\u53D8\u66F4\uFF08character-mcp \u65F6\u95F4\u7EBF\uFF09
 ${lines.join("\n")}`;
   }
+  let equipmentAuditSection = null;
+  {
+    const auditLines = [];
+    const flasks = (snapshot.equipment ?? []).filter((e) => e.slot === "Flask");
+    if (flasks.length > 0) {
+      const flaskSummaries = flasks.map((f) => {
+        const qMatch = f.pobText?.match(/^Quality:\s*\+?(\d+)/m);
+        const q = qMatch ? `Q${qMatch[1]}` : f.pobText ? "Q0" : f.typeLine?.includes("\u7CBE\u826F") || f.typeLine?.includes("Superior") ? "Q>0" : "Q\u672A\u63D0\u4F9B";
+        const mods = (f.modsText ?? []).slice(0, 3).join(" / ");
+        return `${f.baseType || f.typeLine}(${q}${mods ? `, ${mods}` : ""})`;
+      });
+      auditLines.push(`- \u836F\u5242 (${flasks.length})\uFF1A${flaskSummaries.join(" \uFF5C ")}`);
+    }
+    const belt = (snapshot.equipment ?? []).find((e) => e.slot === "Belt");
+    const beltMods = belt ? (belt.modsText ?? []).join(" / ") : "";
+    const treeJewels = snapshot.jewels ?? [];
+    if (belt || treeJewels.length > 0) {
+      if (belt) {
+        auditLines.push(`- \u8170\u5E26\uFF1A${belt.name ? `${belt.name}\uFF08${belt.typeLine}\uFF09` : belt.typeLine}${beltMods ? ` \xB7 ${beltMods}` : ""}`);
+      }
+      if (treeJewels.length > 0) {
+        const jSummaries = treeJewels.slice(0, 10).map((j) => {
+          const mods = (j.modsText ?? []).slice(0, 4).join(" / ");
+          return `${j.name || j.baseType}${mods ? `(${mods})` : ""}`;
+        });
+        auditLines.push(`- \u5929\u8D4B\u6811\u73E0\u5B9D (${treeJewels.length})\uFF1A${jSummaries.join(" \uFF1B ")}`);
+      }
+    }
+    if (auditLines.length > 0) {
+      equipmentAuditSection = `
+## \u836F\u5242\u4E0E\u73E0\u5B9D\u5B9E\u51B5\uFF08\u5FEB\u7167\u76F4\u8BFB\uFF0C\u4E25\u7981\u76F2\u731C\u54C1\u8D28/\u8BCD\u7F00\uFF09
+${auditLines.join("\n")}`;
+    }
+  }
   return [
     `# PoE Build Copilot (${state.game.toUpperCase()}) \u2014 ${snapshot.character.name} Lv${snapshot.character.level} ${snapshot.character.className}`,
     `- \u5FEB\u7167\uFF1A\`${snapshot.snapshotId}\` | \u76EE\u6807\uFF1A${report.goalTitle} (\`${report.goalId}\`)`,
@@ -35818,6 +35852,7 @@ ${lines.join("\n")}`;
     dossierSection,
     shoppingSection,
     supplementSection,
+    equipmentAuditSection,
     topGaps ? `
 ## \u5173\u952E\u7F3A\u53E3
 ${topGaps}` : "\n\u5F53\u524D\u786C\u89C4\u5219\u65E0\u7EA2/\u9EC4\u706F\u7F3A\u53E3\u3002",
