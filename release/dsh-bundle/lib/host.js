@@ -34313,7 +34313,86 @@ var CopilotRuntime = class {
       acquisitionMode: game === "poe1" ? "poe1_session_or_bundle" : "poe2_wegame_share"
     };
     this.activeContextByGame[game] = context;
+    let history = null;
+    try {
+      const tl = await this.upstream.getCharacterTimeline({
+        game,
+        characterName: snapshot.character.name,
+        limit: 6
+      });
+      const rawRows = Array.isArray(tl.snapshots) ? tl.snapshots : Array.isArray(tl.rows) ? tl.rows : [];
+      const num = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
+      const rows = rawRows.map((row) => {
+        const metrics = row.metrics && typeof row.metrics === "object" ? row.metrics : null;
+        const delta = row.delta && typeof row.delta === "object" ? row.delta : null;
+        const deltaParts = [];
+        if (delta) {
+          for (const [key, label] of [["level", "Lv"], ["nodes", "\u5929\u8D4B"], ["gems", "\u5B9D\u77F3"], ["divine", "D"], ["chaos", "C"]]) {
+            const value = num(delta[key]);
+            if (value != null && value !== 0)
+              deltaParts.push(`${label}${value > 0 ? "+" : ""}${value}`);
+          }
+          if (Array.isArray(delta.gearSlots) && delta.gearSlots.length)
+            deltaParts.push("\u6362\u88C5 " + delta.gearSlots.map(String).join("/"));
+        }
+        return {
+          snapshotId: String(row.snapshotId ?? ""),
+          time: typeof row.time === "string" ? row.time : null,
+          level: num(row.level),
+          passiveNodes: num(row.passiveNodes),
+          gems: num(row.gems),
+          divine: num(row.divine),
+          chaos: num(row.chaos),
+          dps: metrics ? num(metrics.dps) : null,
+          ehp: metrics ? num(metrics.ehp) : null,
+          delta: deltaParts.length ? deltaParts.join(" ") : null
+        };
+      });
+      const latestSnapshotId = rows.find((row) => row.snapshotId)?.snapshotId ?? null;
+      const outdated = Boolean(latestSnapshotId && latestSnapshotId !== snapshot.snapshotId);
+      let changes = [];
+      if (outdated && latestSnapshotId) {
+        try {
+          const diff = await this.upstream.getCharacterDiff({
+            game,
+            characterName: snapshot.character.name,
+            from: snapshot.snapshotId,
+            to: latestSnapshotId
+          });
+          const text = typeof diff.text === "string" ? String(diff.text) : "";
+          changes = text.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("\u901A\u8D27\uFF1A")).slice(0, 10);
+        } catch {
+          changes = [];
+        }
+      }
+      const staleTodos = todos.filter((todo) => todo.status === "open" && (todo.autoStatus ?? "manual") === "manual" && todo.boundSnapshotId && todo.boundSnapshotId !== snapshot.snapshotId).slice(0, 8).map((todo) => ({
+        id: todo.id,
+        title: todo.title,
+        boundSnapshotId: todo.boundSnapshotId,
+        note: latestSnapshotId ? `\u57FA\u4E8E\u5FEB\u7167 ${todo.boundSnapshotId}\uFF0C\u6700\u65B0\u4E3A ${latestSnapshotId}\uFF1B\u8BF7\u7528\u5386\u53F2\u53D8\u66F4\u590D\u6838\u662F\u5426\u4ECD\u7136\u6210\u7ACB` : `\u57FA\u4E8E\u5FEB\u7167 ${todo.boundSnapshotId}\uFF0C\u5DF2\u4E0D\u662F\u5F53\u524D\u5FEB\u7167`
+      }));
+      history = {
+        currentSnapshotId: snapshot.snapshotId,
+        latestSnapshotId,
+        outdated,
+        snapshots: rows,
+        changes,
+        staleTodos
+      };
+    } catch {
+      history = null;
+    }
     const contextWarnings = [];
+    if (history?.outdated && history.latestSnapshotId) {
+      contextWarnings.push({
+        code: "SNAPSHOT_OUTDATED",
+        mcp: "poe-copilot",
+        severity: "yellow",
+        message: `\u9762\u677F\u5F53\u524D\u5FEB\u7167 ${snapshot.snapshotId} \u843D\u540E\u4E8E\u89D2\u8272\u6700\u65B0\u5FEB\u7167 ${history.latestSnapshotId}\uFF1B\u8BCA\u65AD\u4E0E\u5F85\u529E\u57FA\u4E8E\u65E7\u5FEB\u7167\uFF0C\u8BF7\u5148\u590D\u6838\u6700\u8FD1\u53D8\u66F4\u3002`,
+        expected: history.latestSnapshotId,
+        actual: snapshot.snapshotId
+      });
+    }
     if (activeGoal.characterName && activeGoal.characterName !== snapshot.character.name && !activeGoal.id.endsWith("-default")) {
       contextWarnings.push({
         code: "GOAL_CHARACTER_MISMATCH",
@@ -34442,6 +34521,7 @@ var CopilotRuntime = class {
       game,
       context,
       contextWarnings,
+      history,
       availableCharacters,
       availableGoals: goals.map((g) => ({
         id: g.id,
@@ -34670,6 +34750,29 @@ ${blocked.slice(-15).map(fmtDecisionLine).join("\n")}`);
 ${lines.join("\n")}`;
     }
   }
+  let historySection = null;
+  if (state.history) {
+    const h = state.history;
+    const lines = [];
+    if (h.outdated && h.latestSnapshotId) {
+      lines.push(`- \u26A0 \u9762\u677F\u5FEB\u7167 \`${h.currentSnapshotId}\` \u843D\u540E\u4E8E\u6700\u65B0 \`${h.latestSnapshotId}\`\uFF1B\u8BCA\u65AD\u4E0E\u5F85\u529E\u57FA\u4E8E\u65E7\u5FEB\u7167\uFF0C\u4E0B\u5217\u53D8\u66F4\u5C1A\u672A\u8BA1\u5165\u3002`);
+    } else {
+      lines.push(`- \u5F53\u524D\u5FEB\u7167\u5DF2\u662F\u6700\u65B0\uFF08\`${h.currentSnapshotId}\`\uFF09\u3002`);
+    }
+    for (const row of h.snapshots.slice(0, 4)) {
+      const metrics = row.dps ? ` DPS ${Math.round(row.dps)} / EHP ${row.ehp ? Math.round(row.ehp) : "?"}` : "";
+      lines.push(`- \`${row.snapshotId}\` ${row.time ?? ""} Lv${row.level ?? "?"} \xB7 \u5929\u8D4B ${row.passiveNodes ?? "?"} \xB7 \u5B9D\u77F3 ${row.gems ?? "?"}${metrics}${row.delta ? ` \u2190 ${row.delta}` : ""}`);
+    }
+    if (h.changes.length > 0) {
+      lines.push(`\u53D8\u66F4\uFF08\u5F53\u524D\u5FEB\u7167 \u2192 \u6700\u65B0\u5FEB\u7167\uFF0C\u8BCA\u65AD\u5C1A\u672A\u53CD\u6620\uFF09\uFF1A`, ...h.changes.map((change) => `  - ${change}`));
+    }
+    if (h.staleTodos.length > 0) {
+      lines.push("\u5F85\u590D\u6838\u5F85\u529E\uFF08\u57FA\u4E8E\u65E7\u5FEB\u7167\uFF0C\u884C\u52A8\u524D\u5148\u7528\u4E0A\u9762\u7684\u53D8\u66F4\u786E\u8BA4\u662F\u5426\u4ECD\u6210\u7ACB\uFF09\uFF1A", ...h.staleTodos.map((todo) => `  - \`${todo.id}\` ${todo.title} \xB7 ${todo.note}`));
+    }
+    historySection = `
+## \u5FEB\u7167\u5386\u53F2\u4E0E\u53D8\u66F4\uFF08character-mcp \u65F6\u95F4\u7EBF\uFF09
+${lines.join("\n")}`;
+  }
   return [
     `# PoE Build Copilot (${state.game.toUpperCase()}) \u2014 ${snapshot.character.name} Lv${snapshot.character.level} ${snapshot.character.className}`,
     `- \u5FEB\u7167\uFF1A\`${snapshot.snapshotId}\` | \u76EE\u6807\uFF1A${report.goalTitle} (\`${report.goalId}\`)`,
@@ -34677,6 +34780,7 @@ ${lines.join("\n")}`;
     pinnedLine,
     `- \u8BCA\u65AD\u6C47\u603B\uFF1A\u{1F534} ${report.summary.red} \u9879\u4E25\u91CD | \u{1F7E1} ${report.summary.yellow} \u9879\u4F18\u5316 | \u{1F7E2} ${report.summary.green} \u9879\u8FBE\u6807 | \u5F85\u529E\u672A\u5B8C\u6210\uFF1A${openTodos}`,
     resLine ? `- \u6297\u6027\uFF1A${resLine}` : null,
+    historySection,
     dossierSection,
     shoppingSection,
     supplementSection,

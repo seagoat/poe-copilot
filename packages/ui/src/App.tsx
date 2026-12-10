@@ -1981,7 +1981,11 @@ export function AppView() {
                         `按参照体检（${state.game.toUpperCase()} ${snapshot.character.name} · 快照 ${snapshot.snapshotId}）：
 1) 先确认参照系：goal「${activeGoal.title}」的赛季（${state.referenceStatus?.goalLeague ?? '未标注'}）vs 角色赛季（${state.referenceStatus?.characterLeague ?? snapshot.character.league ?? '未知'}）、参照主技能（${state.referenceStatus?.goalMainSkill ?? '未标注'}）vs PoB 实算主技能（${state.referenceStatus?.buildMainSkill ?? '未计算'}）。若不一致或没有有效参照：先给出找参照方案（同赛季 / 同升华 / 同主技能，poe.ninja 或 pobb.in），不要直接给换装建议。
 2) 参照确认后，用 PoB 客观值（DPS/EHP/物理承伤/四抗/关键阈值）对照参照维度，列出真实缺口。
-3) 按 Δ收益/投入成本排序，给出 3-5 条可执行建议，并写进 manage_todo（含成本/预期收益/验证方式）。`
+3) 按 Δ收益/投入成本排序，给出 3-5 条可执行建议，并写进 manage_todo（含成本/预期收益/验证方式）。${state.history ? `
+4) 快照历史（character-mcp 时间线，先判断旧诊断/待办是否过时再给建议）：
+- 当前快照 ${state.history.currentSnapshotId}${state.history.outdated ? ` 落后于最新 ${state.history.latestSnapshotId}` : '（已是最新）'}${state.history.changes.length ? `；当前→最新变更：${state.history.changes.join(' | ')}` : ''}
+- 最近快照：${state.history.snapshots.slice(0, 3).map((row) => `${row.snapshotId}${row.delta ? `（${row.delta}）` : ''}`).join('；')}
+- 待复核待办：${state.history.staleTodos.length ? state.history.staleTodos.map((todo) => todo.title).join('；') : '无'}` : ''}`
                       )
                     }
                   >

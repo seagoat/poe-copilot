@@ -26,6 +26,7 @@ import {
   type AppraisalResult,
   type BuildGoalSpec,
   type CharacterDossier,
+  type DashboardHistory,
   type CharacterSnapshot,
   type ContextDriftWarning,
   type CopilotDashboardState,
@@ -666,7 +667,107 @@ export class CopilotRuntime {
     };
     this.activeContextByGame[game] = context;
 
+    // character-mcp keeps the snapshot history and per-snapshot diffs; the dashboard
+    // used to ignore both, so advice could not notice that the shown snapshot was
+    // already several changes old. Fold the timeline + latest diff into the state.
+    let history: DashboardHistory | null = null;
+    try {
+      const tl = await this.upstream.getCharacterTimeline({
+        game,
+        characterName: snapshot.character.name,
+        limit: 6
+      });
+      const rawRows = Array.isArray((tl as Record<string, unknown>).snapshots)
+        ? ((tl as Record<string, unknown>).snapshots as Array<Record<string, unknown>>)
+        : Array.isArray((tl as Record<string, unknown>).rows)
+          ? ((tl as Record<string, unknown>).rows as Array<Record<string, unknown>>)
+          : [];
+      const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+      const rows = rawRows.map((row) => {
+        const metrics = row.metrics && typeof row.metrics === 'object' ? (row.metrics as Record<string, unknown>) : null;
+        const delta = row.delta && typeof row.delta === 'object' ? (row.delta as Record<string, unknown>) : null;
+        const deltaParts: string[] = [];
+        if (delta) {
+          for (const [key, label] of [['level', 'Lv'], ['nodes', '天赋'], ['gems', '宝石'], ['divine', 'D'], ['chaos', 'C']] as const) {
+            const value = num(delta[key]);
+            if (value != null && value !== 0) deltaParts.push(`${label}${value > 0 ? '+' : ''}${value}`);
+          }
+          if (Array.isArray(delta.gearSlots) && delta.gearSlots.length) deltaParts.push('换装 ' + delta.gearSlots.map(String).join('/'));
+        }
+        return {
+          snapshotId: String(row.snapshotId ?? ''),
+          time: typeof row.time === 'string' ? row.time : null,
+          level: num(row.level),
+          passiveNodes: num(row.passiveNodes),
+          gems: num(row.gems),
+          divine: num(row.divine),
+          chaos: num(row.chaos),
+          dps: metrics ? num(metrics.dps) : null,
+          ehp: metrics ? num(metrics.ehp) : null,
+          delta: deltaParts.length ? deltaParts.join(' ') : null
+        };
+      });
+      const latestSnapshotId = rows.find((row) => row.snapshotId)?.snapshotId ?? null;
+      const outdated = Boolean(latestSnapshotId && latestSnapshotId !== snapshot.snapshotId);
+      let changes: string[] = [];
+      if (outdated && latestSnapshotId) {
+        try {
+          const diff = await this.upstream.getCharacterDiff({
+            game,
+            characterName: snapshot.character.name,
+            from: snapshot.snapshotId,
+            to: latestSnapshotId
+          });
+          const text = typeof (diff as Record<string, unknown>).text === 'string' ? String((diff as Record<string, unknown>).text) : '';
+          changes = text
+            .split('\n')
+            .map((line) => line.trim())
+            .filter((line) => line && !line.startsWith('通货：'))
+            .slice(0, 10);
+        } catch {
+          changes = [];
+        }
+      }
+      const staleTodos = todos
+        .filter(
+          (todo) =>
+            todo.status === 'open' &&
+            (todo.autoStatus ?? 'manual') === 'manual' &&
+            todo.boundSnapshotId &&
+            todo.boundSnapshotId !== snapshot.snapshotId
+        )
+        .slice(0, 8)
+        .map((todo) => ({
+          id: todo.id,
+          title: todo.title,
+          boundSnapshotId: todo.boundSnapshotId,
+          note: latestSnapshotId
+            ? `基于快照 ${todo.boundSnapshotId}，最新为 ${latestSnapshotId}；请用历史变更复核是否仍然成立`
+            : `基于快照 ${todo.boundSnapshotId}，已不是当前快照`
+        }));
+      history = {
+        currentSnapshotId: snapshot.snapshotId,
+        latestSnapshotId,
+        outdated,
+        snapshots: rows,
+        changes,
+        staleTodos
+      };
+    } catch {
+      history = null;
+    }
+
     const contextWarnings: ContextDriftWarning[] = [];
+    if (history?.outdated && history.latestSnapshotId) {
+      contextWarnings.push({
+        code: 'SNAPSHOT_OUTDATED',
+        mcp: 'poe-copilot',
+        severity: 'yellow',
+        message: `面板当前快照 ${snapshot.snapshotId} 落后于角色最新快照 ${history.latestSnapshotId}；诊断与待办基于旧快照，请先复核最近变更。`,
+        expected: history.latestSnapshotId,
+        actual: snapshot.snapshotId
+      });
+    }
     if (
       activeGoal.characterName &&
       activeGoal.characterName !== snapshot.character.name &&
@@ -825,6 +926,7 @@ export class CopilotRuntime {
       game,
       context,
       contextWarnings,
+      history,
       availableCharacters,
       availableGoals: goals.map((g) => ({
         id: g.id,
@@ -1102,6 +1204,38 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
     }
   }
 
+  let historySection: string | null = null;
+  if (state.history) {
+    const h = state.history;
+    const lines: string[] = [];
+    if (h.outdated && h.latestSnapshotId) {
+      lines.push(
+        `- ⚠ 面板快照 \`${h.currentSnapshotId}\` 落后于最新 \`${h.latestSnapshotId}\`；诊断与待办基于旧快照，下列变更尚未计入。`
+      );
+    } else {
+      lines.push(`- 当前快照已是最新（\`${h.currentSnapshotId}\`）。`);
+    }
+    for (const row of h.snapshots.slice(0, 4)) {
+      const metrics = row.dps ? ` DPS ${Math.round(row.dps)} / EHP ${row.ehp ? Math.round(row.ehp) : '?'}` : '';
+      lines.push(
+        `- \`${row.snapshotId}\` ${row.time ?? ''} Lv${row.level ?? '?'} · 天赋 ${row.passiveNodes ?? '?'} · 宝石 ${row.gems ?? '?'}${metrics}${row.delta ? ` ← ${row.delta}` : ''}`
+      );
+    }
+    if (h.changes.length > 0) {
+      lines.push(
+        `变更（当前快照 → 最新快照，诊断尚未反映）：`,
+        ...h.changes.map((change) => `  - ${change}`)
+      );
+    }
+    if (h.staleTodos.length > 0) {
+      lines.push(
+        '待复核待办（基于旧快照，行动前先用上面的变更确认是否仍成立）：',
+        ...h.staleTodos.map((todo) => `  - \`${todo.id}\` ${todo.title} · ${todo.note}`)
+      );
+    }
+    historySection = `\n## 快照历史与变更（character-mcp 时间线）\n${lines.join('\n')}`;
+  }
+
   return [
     `# PoE Build Copilot (${state.game.toUpperCase()}) — ${snapshot.character.name} Lv${snapshot.character.level} ${snapshot.character.className}`,
     `- 快照：\`${snapshot.snapshotId}\` | 目标：${report.goalTitle} (\`${report.goalId}\`)`,
@@ -1109,6 +1243,7 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
     pinnedLine,
     `- 诊断汇总：🔴 ${report.summary.red} 项严重 | 🟡 ${report.summary.yellow} 项优化 | 🟢 ${report.summary.green} 项达标 | 待办未完成：${openTodos}`,
     resLine ? `- 抗性：${resLine}` : null,
+    historySection,
     dossierSection,
     shoppingSection,
     supplementSection,

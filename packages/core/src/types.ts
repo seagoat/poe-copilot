@@ -924,12 +924,44 @@ export interface ContextDriftWarning {
     | 'APPRAISAL_SNAPSHOT_DRIFT'
     | 'APPRAISAL_LEAGUE_DRIFT'
     | 'TRADE_SESSION_MISSING'
-    | 'POB_SNAPSHOT_MISSING';
+    | 'POB_SNAPSHOT_MISSING'
+    | 'SNAPSHOT_OUTDATED';
   mcp: 'poe-copilot' | 'poe-character-mcp' | 'poe-trade-mcp' | 'poe-appraisal-mcp' | 'pob-calc-mcp';
   severity: 'yellow' | 'red';
   message: string;
   expected?: string | null;
   actual?: string | null;
+}
+
+export interface DashboardHistorySnapshot {
+  snapshotId: string;
+  time: string | null;
+  level: number | null;
+  passiveNodes: number | null;
+  gems: number | null;
+  divine: number | null;
+  chaos: number | null;
+  dps: number | null;
+  ehp: number | null;
+  delta: string | null;
+}
+
+/**
+ * character-mcp already records every snapshot and its diff. Until now the dashboard
+ * only looked at the current snapshot, so advice could not see that a character had
+ * changed since (or that the panel was showing an old snapshot while newer ones
+ * existed). This is that context, folded into every dashboard/diagnose call.
+ */
+export interface DashboardHistory {
+  currentSnapshotId: string;
+  latestSnapshotId: string | null;
+  outdated: boolean;
+  /** Newest first, at most ~6 rows. */
+  snapshots: DashboardHistorySnapshot[];
+  /** Human-readable changes between the current snapshot and the latest one. */
+  changes: string[];
+  /** Open manual todos bound to an older snapshot — re-verify before acting on them. */
+  staleTodos: Array<{ id: string; title: string; boundSnapshotId: string; note: string }>;
 }
 
 export interface AvailableCharacterSummary {
@@ -955,6 +987,8 @@ export interface CopilotDashboardState {
   todos: TodoItem[];
   annotations: Record<string, ItemAnnotation>;
   pobSupplement?: PobCharacterSupplement | null;
+  /** Snapshot timeline + changes since the shown snapshot (character-mcp history). */
+  history?: DashboardHistory | null;
   treeScan?: PobTreeScanCacheEntry | null;
   wealth?: WealthSummary | null;
   /**
