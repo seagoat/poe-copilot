@@ -67,7 +67,8 @@ const GAMES = {
     label: 'PoB2',
     repo: 'PathOfBuildingCommunity/PathOfBuilding-PoE2',
     configKey: 'pob2Dir',
-    treePrefix: '0',
+    // PoE2 moved from 0_1..0_5 to 1_0 on release; match any major_minor dir.
+    treePrefix: '\\d+',
     envUrl: 'POB2_URL'
   }
 };
