@@ -231,6 +231,7 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         'then re-run diagnostics and auto-reverify linked TODO items.',
       inputSchema: {
         game: gameEnum,
+        characterName: z.string().optional().describe('Target character name (defaults to active character for that game)'),
         noStash: z.boolean().optional().describe('PoE1 only: skip stash tabs for faster refresh'),
         goalId: z.string().optional(),
         autoCloseResolved: z.boolean().optional().describe('Auto-mark TODOs done if their linked gap turns green')
@@ -239,6 +240,7 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     async (args) => {
       try {
         const game: GameId = args.game ?? 'poe1';
+        const effectiveCharacter = args.characterName?.trim() || runtime.activeContextByGame[game]?.characterName || undefined;
         // PoE1 capture runs the CN pipeline through PowerShell; PoE2 goes straight to
         // the WeGame share API in Node. The gate is "is there an interpreter" — portable
         // PowerShell 7 runs the same script on linux/darwin (see pipeline-runner.ts).
@@ -246,10 +248,13 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           const runner = poe1Runner();
           if (!runner.ok) throw new Error(runner.hint ?? 'PoE1 抓取需要 PowerShell 运行环境，本机未找到。');
         }
-        const capture = await runtime.upstream.fetchNewSnapshot(game, Boolean(args.noStash));
+        const capture = await runtime.upstream.fetchNewSnapshot(game, Boolean(args.noStash), effectiveCharacter);
+        const capturedSnapId =
+          typeof capture.snapshotId === 'string' && capture.snapshotId ? capture.snapshotId : undefined;
         const state = await runtime.buildDashboardState({
           game,
           goalId: args.goalId,
+          snapshot: capturedSnapId,
           includeUpstreamHealth: false
         });
         if (args.autoCloseResolved) {

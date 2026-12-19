@@ -33905,7 +33905,7 @@ var UpstreamMcpHub = class {
     const args = { game };
     if (game === "poe1" && noStash)
       args.noStash = true;
-    if (game === "poe1" && characterName)
+    if (characterName)
       args.characterName = characterName;
     return this.callRaw(this.character, "fetch_snapshot", args, 18e4);
   }
@@ -37456,6 +37456,7 @@ function defineCopilotTools(registrar, runtime2) {
     description: "Trigger poe-character-mcp fetch_snapshot (PoE1: 40-90s or faster with noStash=true; PoE2 WeGame: ~2-4s), then re-run diagnostics and auto-reverify linked TODO items.",
     inputSchema: {
       game: gameEnum,
+      characterName: external_exports.string().optional().describe("Target character name (defaults to active character for that game)"),
       noStash: external_exports.boolean().optional().describe("PoE1 only: skip stash tabs for faster refresh"),
       goalId: external_exports.string().optional(),
       autoCloseResolved: external_exports.boolean().optional().describe("Auto-mark TODOs done if their linked gap turns green")
@@ -37463,15 +37464,18 @@ function defineCopilotTools(registrar, runtime2) {
   }, async (args) => {
     try {
       const game = args.game ?? "poe1";
+      const effectiveCharacter = args.characterName?.trim() || runtime2.activeContextByGame[game]?.characterName || void 0;
       if (game === "poe1") {
         const runner = poe1Runner();
         if (!runner.ok)
           throw new Error(runner.hint ?? "PoE1 \u6293\u53D6\u9700\u8981 PowerShell \u8FD0\u884C\u73AF\u5883\uFF0C\u672C\u673A\u672A\u627E\u5230\u3002");
       }
-      const capture = await runtime2.upstream.fetchNewSnapshot(game, Boolean(args.noStash));
+      const capture = await runtime2.upstream.fetchNewSnapshot(game, Boolean(args.noStash), effectiveCharacter);
+      const capturedSnapId = typeof capture.snapshotId === "string" && capture.snapshotId ? capture.snapshotId : void 0;
       const state = await runtime2.buildDashboardState({
         game,
         goalId: args.goalId,
+        snapshot: capturedSnapId,
         includeUpstreamHealth: false
       });
       if (args.autoCloseResolved) {
