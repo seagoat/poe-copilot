@@ -737,23 +737,29 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       inputSchema: {
         game: gameEnum,
         snapshot: z.string().optional(),
-        goalId: z.string().optional()
+        goalId: z.string().optional(),
+        mainSkill: z.string().optional().describe('Optional main skill override (CN/EN) for pob_export')
       }
     },
     async (args) => {
       try {
         const game: GameId = args.game ?? 'poe1';
-        if (game !== 'poe1') {
-          throw new Error('PoE2 暂未支持 poe-character-mcp pob_export（契约 C-02 排期中）');
-        }
         const snap = await runtime.upstream.getCharacterSnapshot(game, args.snapshot);
-        // A historical snapshot must be exported fresh: the PoB file name is the
+        const goals = runtime.loadAllGoals();
+        const resolvedGoal = selectGoalForCharacter(goals, game, snap.character.name, args.goalId);
+        const mainSkill = args.mainSkill?.trim() || resolvedGoal.mainSkill || null;
+        // A historical snapshot or explicit mainSkill must be exported fresh: the PoB file name is the
         // character's, so resolveSnapshotPobXml would happily return today's XML
         // and we would record today's numbers against an old snapshot id.
-        const explicitSnapshot = Boolean(args.snapshot && args.snapshot !== 'latest');
+        const explicitSnapshot = Boolean((args.snapshot && args.snapshot !== 'latest') || mainSkill);
         let xmlPath: string | null;
         if (explicitSnapshot) {
-          const exported = await runtime.upstream.exportCharacterPobXml(snap.snapshotId);
+          const exported = await runtime.upstream.exportCharacterPobXml(
+            snap.snapshotId,
+            game,
+            snap.character.name,
+            mainSkill
+          );
           xmlPath = exported.ok ? exported.path : null;
         } else {
           xmlPath = await runtime.resolveSnapshotPobXml(game, snap.snapshotId, true, {

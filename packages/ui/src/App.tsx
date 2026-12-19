@@ -1180,22 +1180,25 @@ export function AppView() {
     }
   };
 
-  const handleExportSnapshotPob = async () => {
-    if (!state || state.game !== 'poe1') return;
+  const handleExportSnapshotPob = async (overrideMainSkill?: string) => {
+    if (!state) return;
+    const effectiveMainSkill = overrideMainSkill ?? state.activeGoal.mainSkill ?? undefined;
     setPobExportBusy(true);
     setErrorMsg(null);
     const t0 = Date.now();
-    setBusyLabel(`正在由 poe-character-mcp 导出快照 ${state.snapshot.snapshotId} 的 PoB XML... 0s`);
+    const skillTag = effectiveMainSkill ? `（主技能：${effectiveMainSkill}）` : '';
+    setBusyLabel(`正在由 poe-character-mcp 导出快照 ${state.snapshot.snapshotId} 的 PoB XML${skillTag}... 0s`);
     const tick = setInterval(() => {
       setBusyLabel(
-        `正在由 poe-character-mcp 导出快照 ${state.snapshot.snapshotId} 的 PoB XML... ${Math.floor((Date.now() - t0) / 1000)}s`
+        `正在由 poe-character-mcp 导出快照 ${state.snapshot.snapshotId} 的 PoB XML${skillTag}... ${Math.floor((Date.now() - t0) / 1000)}s`
       );
     }, 1000);
     try {
       const started = await callServer<{ jobId: string }>('app_start_pob_export', {
-        game: 'poe1',
+        game: state.game,
         snapshotId: state.snapshot.snapshotId,
-        goalId: state.activeGoal.id
+        goalId: state.activeGoal.id,
+        ...(effectiveMainSkill ? { mainSkill: effectiveMainSkill } : {})
       });
       const deadline = Date.now() + 140_000;
       while (Date.now() < deadline) {
@@ -1710,7 +1713,52 @@ export function AppView() {
                 • [{w.mcp}] {w.message}
               </div>
             ))}
-            <div className="actions-row" style={{ marginTop: 6 }}>
+            <div className="actions-row" style={{ marginTop: 6, flexWrap: 'wrap', gap: 6 }}>
+              {(() => {
+                const outdated = state.contextWarnings.find((w) => w.code === 'SNAPSHOT_OUTDATED');
+                if (!outdated) return null;
+                const targetSnap = outdated.expected || state.history?.latestSnapshotId || undefined;
+                return (
+                  <button
+                    className="btn btn-xs btn-primary"
+                    disabled={Boolean(busyLabel)}
+                    onClick={() =>
+                      void loadState({
+                        game: state.game,
+                        goalId: state.activeGoal.id,
+                        snapshot: targetSnap
+                      })
+                    }
+                    title="立刻切换到该角色最新的本地快照"
+                  >
+                    切到最新快照{targetSnap ? ` (${targetSnap})` : ''}
+                  </button>
+                );
+              })()}
+              {(() => {
+                const skillDrift = state.contextWarnings.find((w) => w.code === 'GOAL_MAINSKILL_DRIFT');
+                if (!skillDrift) return null;
+                const wanted = skillDrift.expected || state.activeGoal.mainSkill || undefined;
+                return (
+                  <button
+                    className="btn btn-xs btn-primary"
+                    disabled={Boolean(busyLabel) || pobExportBusy}
+                    onClick={() => void handleExportSnapshotPob(wanted)}
+                    title="按参照目标主技能重新导出当前快照的 PoB XML 并刷新实算"
+                  >
+                    {pobExportBusy ? '重导出中...' : `按「${wanted ?? '参照主技能'}」重导出 PoB`}
+                  </button>
+                );
+              })()}
+              {state.contextWarnings.some((w) => w.code === 'POB_SNAPSHOT_MISSING') && (
+                <button
+                  className="btn btn-xs btn-primary"
+                  disabled={Boolean(busyLabel) || pobExportBusy}
+                  onClick={() => void handleExportSnapshotPob()}
+                >
+                  {pobExportBusy ? '导出中...' : '导出当前快照 PoB'}
+                </button>
+              )}
               {state.contextWarnings.some((w) => w.code === 'APPRAISAL_SNAPSHOT_DRIFT') && (
                 <button
                   className="btn btn-xs"

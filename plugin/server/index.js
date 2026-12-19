@@ -37835,19 +37835,20 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     inputSchema: {
       game: gameEnum,
       snapshot: external_exports.string().optional(),
-      goalId: external_exports.string().optional()
+      goalId: external_exports.string().optional(),
+      mainSkill: external_exports.string().optional().describe("Optional main skill override (CN/EN) for pob_export")
     }
   }, async (args) => {
     try {
       const game = args.game ?? "poe1";
-      if (game !== "poe1") {
-        throw new Error("PoE2 \u6682\u672A\u652F\u6301 poe-character-mcp pob_export\uFF08\u5951\u7EA6 C-02 \u6392\u671F\u4E2D\uFF09");
-      }
       const snap = await runtime2.upstream.getCharacterSnapshot(game, args.snapshot);
-      const explicitSnapshot = Boolean(args.snapshot && args.snapshot !== "latest");
+      const goals = runtime2.loadAllGoals();
+      const resolvedGoal = selectGoalForCharacter(goals, game, snap.character.name, args.goalId);
+      const mainSkill = args.mainSkill?.trim() || resolvedGoal.mainSkill || null;
+      const explicitSnapshot = Boolean(args.snapshot && args.snapshot !== "latest" || mainSkill);
       let xmlPath;
       if (explicitSnapshot) {
-        const exported = await runtime2.upstream.exportCharacterPobXml(snap.snapshotId);
+        const exported = await runtime2.upstream.exportCharacterPobXml(snap.snapshotId, game, snap.character.name, mainSkill);
         xmlPath = exported.ok ? exported.path : null;
       } else {
         xmlPath = await runtime2.resolveSnapshotPobXml(game, snap.snapshotId, true, {
