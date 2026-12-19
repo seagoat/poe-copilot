@@ -40,6 +40,8 @@ export interface CopilotTransport {
   /** Optional: cross-harness UI state (active panel, preferences). */
   loadUiState?(): Promise<{ ui?: Record<string, unknown> } | null>;
   saveUiState?(patch: Record<string, unknown>): Promise<void>;
+  /** Open an external URL via host capability (required inside sandboxed MCP App iframes). */
+  openLink?(url: string): Promise<boolean>;
   onToolInput(cb: () => void): void;
   onToolResult(cb: (raw: unknown) => void): void;
   onToolCancelled(cb: () => void): void;
@@ -110,6 +112,14 @@ export function createAntigravityTransport(): CopilotTransport {
         name: 'app_ui_state_put',
         arguments: { patch, source: 'antigravity' }
       });
+    },
+    async openLink(url) {
+      try {
+        const res = await app.openLink({ url });
+        return !res?.isError;
+      } catch {
+        return false;
+      }
     },
     onToolInput(cb) {
       onInput = cb;
@@ -225,6 +235,9 @@ export function createDshTransport(): CopilotTransport {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     },
+    async openLink(url) {
+      return Boolean(window.open(url, '_blank', 'noopener,noreferrer'));
+    },
     onToolInput() {
       // No host-driven tool lifecycle on a plain page.
     },
@@ -294,6 +307,9 @@ export function createStandaloneTransport(): CopilotTransport {
         body: JSON.stringify({ patch })
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    },
+    async openLink(url) {
+      return Boolean(window.open(url, '_blank', 'noopener,noreferrer'));
     },
     onToolInput() {
       // Plain HTTP page: tool results arrive as call responses.

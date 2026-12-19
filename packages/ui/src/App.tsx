@@ -207,6 +207,31 @@ export function AppView() {
     }, 3500);
   }, []);
 
+  const openExternalUrl = useCallback(
+    async (url: string) => {
+      if (!url) return;
+      try {
+        const opened = await transportRef.current?.openLink?.(url);
+        if (opened) return;
+      } catch {
+        // fall through to window.open / clipboard
+      }
+      try {
+        const win = window.open(url, '_blank', 'noopener,noreferrer');
+        if (win) return;
+      } catch {
+        // blocked by sandboxed iframe
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('宿主拦截了外链弹窗，已复制市集链接到剪贴板，请直接粘贴到浏览器打开');
+      } catch {
+        setErrorMsg(`无法自动打开外链，请手动复制：${url}`);
+      }
+    },
+    [showToast]
+  );
+
   useEffect(() => {
     if (!connected || !canCallServer) return;
     const transport = transportRef.current;
@@ -2874,6 +2899,7 @@ export function AppView() {
                   setTab('trade');
                   void runTradeSearch(hint);
                 }}
+                onOpenLink={(url) => void openExternalUrl(url)}
                 onShoppingListUpdated={(items) =>
                   setState((prev) => (prev ? { ...prev, shoppingList: items } : prev))
                 }
@@ -3083,16 +3109,14 @@ export function AppView() {
                                   实时刷价
                                 </button>
                                 {item.tradeUrl && (
-                                  <a
+                                  <button
+                                    type="button"
                                     className="btn btn-xs"
-                                    href={item.tradeUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    style={{ textDecoration: 'none' }}
+                                    onClick={() => void openExternalUrl(item.tradeUrl!)}
                                     title={item.tradeUrl}
                                   >
                                     直达市集 ↗
-                                  </a>
+                                  </button>
                                 )}
                                 <button
                                   className="btn btn-xs"
@@ -3150,6 +3174,7 @@ export function AppView() {
               canMessage={canMessage}
               callServer={callServer}
               onRunTradeSearch={(hint) => void runTradeSearch(hint)}
+              onOpenLink={(url) => void openExternalUrl(url)}
               onShoppingListUpdated={(items) =>
                 setState((prev) => (prev ? { ...prev, shoppingList: items } : prev))
               }
@@ -3495,7 +3520,18 @@ export function AppView() {
                         </span>
                       )}
                     </div>
-                    {canMessage && tradeResult.listings.length > 0 && (
+                    <div className="actions-row" style={{ gap: 4 }}>
+                      {tradeResult.tradeUrl && (
+                        <button
+                          type="button"
+                          className="btn btn-xs"
+                          onClick={() => void openExternalUrl(tradeResult.tradeUrl!)}
+                          title={tradeResult.tradeUrl}
+                        >
+                          直达市集 ↗
+                        </button>
+                      )}
+                      {canMessage && tradeResult.listings.length > 0 && (
                       <button
                         className="btn btn-xs btn-primary"
                         onClick={() =>
@@ -3514,7 +3550,8 @@ export function AppView() {
                       >
                         让 Copilot 评性价比
                       </button>
-                    )}
+                      )}
+                    </div>
                   </div>
                   <div className="chips">
                     {tradeResult.currencyStats.map((c) => (

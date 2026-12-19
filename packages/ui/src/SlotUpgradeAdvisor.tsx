@@ -18,6 +18,7 @@ interface SlotUpgradeAdvisorProps {
   canMessage: boolean;
   callServer: <T,>(name: string, args?: Record<string, unknown>) => Promise<T>;
   onRunTradeSearch: (hint: TradeQueryHint) => void;
+  onOpenLink: (url: string) => void;
   onShoppingListUpdated: (items: ShoppingListItem[]) => void;
   onSendChat: (text: string) => void;
   onToast: (msg: string) => void;
@@ -35,6 +36,7 @@ export function SlotUpgradeAdvisor({
   canMessage,
   callServer,
   onRunTradeSearch,
+  onOpenLink,
   onShoppingListUpdated,
   onSendChat,
   onToast,
@@ -135,7 +137,7 @@ export function SlotUpgradeAdvisor({
     const existingScout = scoutResults[advice.slot];
     onError(null);
     try {
-      const res = await callServer<{ items?: ShoppingListItem[] }>('app_manage_shopping_list', {
+      const res = await callServer<{ items?: ShoppingListItem[] }>('app_shopping_list', {
         action: 'upsert',
         game,
         characterName,
@@ -420,15 +422,14 @@ export function SlotUpgradeAdvisor({
                             存进清单
                           </button>
                           {scout.tradeUrl && (
-                            <a
+                            <button
+                              type="button"
                               className="btn btn-xs btn-primary"
-                              href={scout.tradeUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              style={{ textDecoration: 'none' }}
+                              onClick={() => onOpenLink(scout.tradeUrl!)}
+                              title={scout.tradeUrl}
                             >
                               直达市集 ↗
-                            </a>
+                            </button>
                           )}
                         </div>
                       </div>

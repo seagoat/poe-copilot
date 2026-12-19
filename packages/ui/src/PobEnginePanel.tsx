@@ -336,7 +336,7 @@ export function PobEnginePanel({
       <div className="card-header" style={{ marginBottom: 6 }}>
         <div>
           <div className="section-title" style={{ marginBottom: 2 }}>
-            ⚙ PoB1 / PoB2 实算引擎管理（pob-calc-mcp）
+            ⚙ {activeGame === 'poe2' ? 'PoB2' : 'PoB1'} 实算引擎管理（pob-calc-mcp）
           </div>
           <div className="muted" style={{ fontSize: 11 }}>
             共享配置：{envStatus?.configFile ?? '~/.poe-copilot/config.json'} · 修改路径或更新后自动热重启引擎
@@ -373,10 +373,31 @@ export function PobEnginePanel({
         </div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {renderGameCard(envStatus?.poe1, 'poe1')}
-        {renderGameCard(envStatus?.poe2, 'poe2')}
-      </div>
+      {(() => {
+        const primaryGame: GameId = activeGame;
+        const secondaryGame: GameId = activeGame === 'poe2' ? 'poe1' : 'poe2';
+        const primaryInfo = primaryGame === 'poe1' ? envStatus?.poe1 : envStatus?.poe2;
+        const secondaryInfo = secondaryGame === 'poe1' ? envStatus?.poe1 : envStatus?.poe2;
+        const secLabel = secondaryGame === 'poe1' ? 'PoB1（流放之路 1）' : 'PoB2（流放之路 2）';
+        const secMeta = !secondaryInfo
+          ? '检测中'
+          : secondaryInfo.status === 'ready'
+            ? secondaryInfo.hasUpdate
+              ? `${secondaryInfo.installedVersion ?? ''} · 有新版本 ${secondaryInfo.latestTag}`
+              : `${secondaryInfo.installedVersion ?? ''} · 已就绪`
+            : '未安装';
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {renderGameCard(primaryInfo, primaryGame)}
+            <details>
+              <summary className="muted" style={{ fontSize: 11.5, cursor: 'pointer', userSelect: 'none' }}>
+                其他游戏引擎：{secLabel}（{secMeta}）
+              </summary>
+              <div style={{ marginTop: 6 }}>{renderGameCard(secondaryInfo, secondaryGame)}</div>
+            </details>
+          </div>
+        );
+      })()}
 
       {job && (
         <div className="appraisal-box" style={{ marginTop: 8 }}>
