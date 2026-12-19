@@ -1111,7 +1111,7 @@ export function PobWorkbench(props: PobWorkbenchProps) {
       {showCalc && (
         <>
           {/* 2. PoB Engine Export Prompt (if current snapshot not exported yet) */}
-      {!pobCalc && game === 'poe1' && (
+      {!pobCalc && (
         <div className="card">
           <div className="card-header">
             <div>
