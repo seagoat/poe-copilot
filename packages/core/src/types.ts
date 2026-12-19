@@ -1045,6 +1045,8 @@ export interface CopilotDashboardState {
   pinnedBenchmark?: PinnedBenchmark | null;
   dossier?: CharacterDossier | null;
   shoppingList?: ShoppingListItem[];
+  /** Per-slot upgrade affix advisor cards (F-011), zero-network computed per snapshot. */
+  slotUpgrades?: SlotUpgradeAdvice[];
   upstream: UpstreamHealthSummary;
 }
 
@@ -1455,4 +1457,74 @@ export interface ShoppingListItem {
   priceHistory?: Array<{ fetchedAt: string; total: number; summaryText: string }>;
   createdAt: string;
   updatedAt: string;
+}
+
+export type SlotUpgradePriority = 'P0' | 'P1' | 'P2' | 'keep';
+
+export interface SlotAffixRecommendation {
+  label: string;
+  tier: 'must' | 'bonus' | 'avoid';
+  statText?: string;
+  minValue?: number;
+  reason?: string;
+}
+
+export interface SlotUpgradeAdvice {
+  slot: string;
+  slotCn: string;
+  priority: SlotUpgradePriority;
+  verdict: string;
+  archetype: 'trap' | 'minion' | 'spell' | 'attack';
+  currentItem: {
+    itemKey: string;
+    name: string;
+    typeLine: string;
+    baseType: string;
+    rarity: string;
+    ilvl: number | null;
+    corrupted: boolean;
+    links: number | null;
+    keyStats: string[];
+  } | null;
+  issues: string[];
+  recommendedBases: string[];
+  mustAffixes: SlotAffixRecommendation[];
+  bonusAffixes: SlotAffixRecommendation[];
+  avoidNotes: string[];
+  estimatedBudget: string;
+  tradeQuery: TradeQueryHint;
+  altTradeQueries?: TradeQueryHint[];
+}
+
+export interface SlotScoutCandidate {
+  rank: number;
+  listing: TradeListing;
+  score: number;
+  valueScore: number;
+  priceText: string;
+  matchedAffixes: string[];
+  warnings: string[];
+  reason: string;
+}
+
+export interface SlotScoutEliminated {
+  title: string;
+  priceText: string;
+  reason: string;
+}
+
+export interface SlotScoutResult {
+  game: GameId;
+  slot: string;
+  slotCn: string;
+  strategyLabel: string;
+  queryUsed: TradeQueryHint;
+  tradeUrl: string | null;
+  totalMatched: number;
+  returnedCount: number;
+  freshness: TradeFreshnessMeta | null;
+  currencyStats: TradeCurrencyStats[];
+  topCandidates: SlotScoutCandidate[];
+  eliminated: SlotScoutEliminated[];
+  notes: string[];
 }

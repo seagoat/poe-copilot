@@ -75,3 +75,10 @@
 - **AC-010.1（版本追踪与更新检查）**：落盘记录 PoB1 / PoB2 安装版本（优先读取 `pob-state.json`，本地注册目录回退解析 `manifest.xml`），通过 GitHub `/releases/latest` 重定向零 API 配额检查最新 tag；`install-pob.mjs` 新增 `--check-update` 与 `--update`，并修复 `--force`/`--update` 跳过已有翻译 CSV 的缺陷。
 - **AC-010.2（热重启与异步安装任务）**：`UpstreamMcpHub` 支持 `restartPobCalc()` 热重启；`packages/runtime` 暴露 `app_pob_env_status` / `app_pob_set_path` / `app_pob_start_install` / `app_pob_poll_install` / `app_pob_restart_worker`，支持长耗时下载实时进度轮询与配置变更后自动生效。
 - **AC-010.3（侧边栏 UI 入口与表现）**：顶部栏提供带状态灯的 `PoB 引擎` 入口按钮，展开后展示 PoB1/PoB2 状态、版本对比、简中翻译表状态、手动路径输入框、一键检查更新/下载更新与重启引擎按钮。
+
+### F-011：逐部位装备提升词缀指南与自动高性价比市集搜货（Slot Upgrade Advisor & Auto-Scout）✅ 已完成（2026-12-19）
+- **US-011**：作为正在调号或卡关的玩家，我希望 Copilot 直接针对我当前已穿的每一个装备部位（武器、副手、头、胸、手、鞋、项链、双戒、腰带等），结合构筑类型、血抗/精魂/移速缺口与当前身家预算，给出「留/换」优先级、推荐基底与提升词缀方向，并支持一键打开预填好的国服市集链接手动挑货，或一键自动在市集检索并本地筛除坑货、按性价比排出 Top-3 实货榜单。
+- **AC-011.1（逐部位词缀诊断引擎 · `packages/core`）**：新增游戏无关的 `buildSlotUpgradeAdvice()` 引擎，覆盖 PoE1 / PoE2 核心装备槽位，结合当前装备词缀、抗性缺口、角色等级/流派特征（陷阱/召唤/法术/攻击/精魂/移速/暴击等）与 Goal `slotChecks` / `upgradeRoadmap`，为每个部位输出：① 升级优先级（`P0 必换` / `P1 可升` / `P2 延后` / `keep 暂留`）；② 当前装备摘要与痛点诊断；③ 推荐基底、必选词缀（含目标数值区间）、加分词缀与避坑提示；④ 可直接执行的结构化 `TradeQueryHint`（含按当前流动身家估算的合理预算上限与 `ilvl` 约束，自动放宽可便宜修补的词缀）。
+- **AC-011.2（自动高性价比搜货与本地排坑 · `packages/core` + `packages/runtime`）**：新增 `scoreAndRankTradeCandidates()` 本地评分器与 MCP/App 工具 `advise_slot_upgrades` / `scout_slot_upgrade`（及 0-token `app_scout_slot_upgrade`），严格复用 `poe-trade-mcp` 单飞串行队列与 6h 价格缓存，拉回候选挂单后本地自动扣分/剔除陷阱货（已腐化不可改、需求/词缀冲突、缺核心必选词缀等），按「词缀匹配度 × 性价比（价格适配预算）」输出 Top-3 实货榜单（标价、卖家、核心命中词缀、淘汰原因、直达市集链接），支持一键存入 `ShoppingListStore`。
+- **AC-011.3（侧边栏 UI 交互 · `packages/ui`）**：在「装备与布局」与「市集速查」视图中提供「逐部位提升词缀指南」面板，逐槽位展示当前装 vs 推荐提升词缀标签（红/黄/绿状态）、推荐基底与预算；每个部位支持：①「一键打开市集手搜」（零延迟生成带预填过滤的 `poe.game.qq.com` 链接 / 填入市集速查表单）；②「自动扫性价比 Top-3」（0-token 实时/缓存搜货并内联展开 Top-3 实货卡片与淘汰摘要）；③「加入采购清单」与「发回对话深挖」。
+- **AC-011.4（质量与打包验证）**：`packages/core` 补齐 PoE1 + PoE2 真实快照单元测试，`pnpm typecheck`、`pnpm test`、`pnpm build` 与 `--selftest` 全部通过，并同步更新 Antigravity 插件目录产物。

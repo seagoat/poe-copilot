@@ -14,3 +14,4 @@ export * from './pinned-benchmark-store.js';
 export * from './dossier-store.js';
 export * from './shopping-list-store.js';
 export * from './report-html.js';
+export * from './slot-advisor.js';

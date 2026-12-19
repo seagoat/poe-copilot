@@ -27,6 +27,7 @@ import { LayoutView } from './LayoutView';
 import { PobWorkbench } from './PobWorkbench';
 import { PobEnginePanel, type PobEnvStatusPayload } from './PobEnginePanel';
 import { HistoryPanel } from './HistoryView';
+import { SlotUpgradeAdvisor } from './SlotUpgradeAdvisor';
 
 type TabKey = 'character' | 'benchmark' | 'diagnostics' | 'todos' | 'gear' | 'trade';
 
@@ -137,7 +138,7 @@ export function AppView() {
   const [newTodoPriority, setNewTodoPriority] = useState<'P0' | 'P1' | 'P2'>('P1');
 
   // Gear / Appraisal / 1:1 Layout state
-  const [gearListFilter, setGearListFilter] = useState<'all' | 'equipment' | 'inventory' | 'stash' | 'market'>('all');
+  const [gearListFilter, setGearListFilter] = useState<'all' | 'equipment' | 'inventory' | 'stash' | 'market' | 'upgrades'>('all');
   const [gearSearch, setGearSearch] = useState('');
   const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
   const [sessionStatus, setSessionStatus] = useState<SessionStatusPayload | null>(null);
@@ -2634,7 +2635,15 @@ export function AppView() {
                   ['equipment', `人物 ${gearItems.filter((x) => x.kind === 'equipment').length}`],
                   ['inventory', `背包 ${gearItems.filter((x) => x.kind === 'inventory').length}`],
                   ['stash', `仓库 ${gearItems.filter((x) => x.kind === 'stash').length}`],
-                  ['market', myMarket?.listings ? `市集在售 ${myMarket.listings.returned}` : '市集在售']
+                  ['market', myMarket?.listings ? `市集在售 ${myMarket.listings.returned}` : '市集在售'],
+                  [
+                    'upgrades',
+                    `🎯 提升词缀${
+                      (state.slotUpgrades ?? []).filter((s) => s.priority === 'P0' || s.priority === 'P1').length > 0
+                        ? ` (${(state.slotUpgrades ?? []).filter((s) => s.priority === 'P0' || s.priority === 'P1').length})`
+                        : ''
+                    }`
+                  ]
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -2668,7 +2677,7 @@ export function AppView() {
 
             {gearItems
               .filter((entry) =>
-                gearListFilter === 'market'
+                gearListFilter === 'market' || gearListFilter === 'upgrades'
                   ? false
                   : gearListFilter === 'all'
                     ? true
@@ -2802,6 +2811,30 @@ export function AppView() {
                   </div>
                 );
               })}
+
+            {gearListFilter === 'upgrades' && (
+              <SlotUpgradeAdvisor
+                game={state.game}
+                goalId={activeGoal.id}
+                snapshotId={snapshot.snapshotId}
+                characterName={snapshot.character.name}
+                slots={state.slotUpgrades ?? []}
+                canCallServer={canCallServer}
+                canMessage={canMessage}
+                callServer={callServer}
+                onRunTradeSearch={(hint) => {
+                  setTab('trade');
+                  void runTradeSearch(hint);
+                }}
+                onShoppingListUpdated={(items) =>
+                  setState((prev) => (prev ? { ...prev, shoppingList: items } : prev))
+                }
+                onSendChat={(text) => void sendChatPrompt(text)}
+                onToast={showToast}
+                onError={setErrorMsg}
+                compact
+              />
+            )}
 
             {gearListFilter === 'market' && (
               <>
@@ -3058,6 +3091,24 @@ export function AppView() {
                 </div>
               );
             })()}
+
+            <SlotUpgradeAdvisor
+              game={state.game}
+              goalId={activeGoal.id}
+              snapshotId={snapshot.snapshotId}
+              characterName={snapshot.character.name}
+              slots={state.slotUpgrades ?? []}
+              canCallServer={canCallServer}
+              canMessage={canMessage}
+              callServer={callServer}
+              onRunTradeSearch={(hint) => void runTradeSearch(hint)}
+              onShoppingListUpdated={(items) =>
+                setState((prev) => (prev ? { ...prev, shoppingList: items } : prev))
+              }
+              onSendChat={(text) => void sendChatPrompt(text)}
+              onToast={showToast}
+              onError={setErrorMsg}
+            />
 
             <form className="card" onSubmit={handleManualTradeSubmit}>
               <div className="section-title">

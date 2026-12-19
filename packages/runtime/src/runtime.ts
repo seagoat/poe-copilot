@@ -7,6 +7,7 @@ import { readSessionStatus, writeSessionCookie, readPipelineAccount, updatePipel
 import {
   AnnotationStore,
   BuildGoalSpecSchema,
+  buildSlotUpgradeAdvice,
   CharacterDossierStore,
   defaultSortByFromGoalStrategy,
   diagnoseBuild,
@@ -17,6 +18,7 @@ import {
   PinnedBenchmarkStore,
   PobSupplementStore,
   saveGoalToDir,
+  scoreAndRankTradeCandidates,
   selectGoalForCharacter,
   ShoppingListStore,
   TodoStore,
@@ -38,9 +40,13 @@ import {
   type PobCharacterSupplement,
   type PobTreeScanCacheEntry,
   type PobTreeScanSortBy,
+  type SlotScoutResult,
+  type SlotUpgradeAdvice,
   type TreeScanTriggerReason,
   type StashLayoutItem,
   type StashLayoutPayload,
+  type TradeCacheMode,
+  type TradeQueryHint,
   type WealthSummary
 } from '@poe-copilot/core';
 import type { ServerConfig } from './config.js';
@@ -921,6 +927,14 @@ export class CopilotRuntime {
     };
 
     const dossier: CharacterDossier | null = this.dossiers.get(game, snapshot.character.name);
+    const slotUpgrades: SlotUpgradeAdvice[] = buildSlotUpgradeAdvice({
+      snapshot,
+      goal: activeGoal,
+      report,
+      wealth,
+      poe2Wealth,
+      poe2KeyData
+    });
 
     return {
       game,
@@ -948,8 +962,119 @@ export class CopilotRuntime {
       referenceStatus,
       dossier,
       shoppingList: this.shoppingList.list(game, snapshot.character.name),
+      slotUpgrades,
       upstream
     };
+  }
+
+  /**
+   * Auto-scout the CN trade market for a specific gear slot using the advisor's
+   * recommended query (or an alternate strategy), then locally screen & rank Top-K
+   * cost-effective candidates.
+   */
+  async scoutSlotUpgrade(opts: {
+    game?: GameId;
+    slot: string;
+    goalId?: string;
+    snapshot?: string;
+    strategyIndex?: number;
+    maxPrice?: number;
+    currency?: string;
+    cacheMode?: TradeCacheMode;
+    maxAgeSec?: number;
+    topK?: number;
+    saveToShoppingList?: boolean;
+  }): Promise<{ advice: SlotUpgradeAdvice; scout: SlotScoutResult; shoppingList?: import('@poe-copilot/core').ShoppingListItem[] }> {
+    const game: GameId = opts.game ?? 'poe1';
+    const dashboard = await this.buildDashboardState({
+      game,
+      goalId: opts.goalId,
+      snapshot: opts.snapshot,
+      includeUpstreamHealth: false
+    });
+    const slots = dashboard.slotUpgrades ?? [];
+    const targetKey = opts.slot.trim().toLowerCase();
+    const advice = slots.find(
+      (s) => s.slot.toLowerCase() === targetKey || s.slotCn.toLowerCase() === targetKey
+    );
+    if (!advice) {
+      throw new Error(`未找到可扫描的装备部位「${opts.slot}」（可用：${slots.map((s) => s.slot).join(', ')}）`);
+    }
+
+    const strategies: TradeQueryHint[] = [advice.tradeQuery, ...(advice.altTradeQueries ?? [])];
+    const idx = Math.max(0, Math.min(strategies.length - 1, opts.strategyIndex ?? 0));
+    const baseQuery = strategies[idx];
+    const effectiveQuery: TradeQueryHint = {
+      ...baseQuery,
+      game,
+      status: baseQuery.status ?? 'securable',
+      limit: baseQuery.limit ?? 12,
+      price:
+        opts.maxPrice != null || opts.currency
+          ? {
+              ...(baseQuery.price ?? {}),
+              ...(opts.maxPrice != null ? { max: opts.maxPrice } : {}),
+              ...(opts.currency ? { currency: opts.currency } : {})
+            }
+          : baseQuery.price
+    };
+
+    const { label: _ignoreLabel, ...searchArgs } = effectiveQuery;
+    const searchResult = await this.upstream.searchTrade({
+      ...searchArgs,
+      game,
+      league: dashboard.context.league ?? undefined,
+      cacheMode: opts.cacheMode ?? 'prefer_cache',
+      maxAgeSec: opts.maxAgeSec
+    });
+
+    const scout = scoreAndRankTradeCandidates({
+      advice,
+      searchResult,
+      queryUsed: effectiveQuery,
+      characterLevel: dashboard.snapshot.character.level,
+      topK: opts.topK ?? 3
+    });
+
+    let shoppingList: import('@poe-copilot/core').ShoppingListItem[] | undefined;
+    if (opts.saveToShoppingList) {
+      const topSummary = scout.topCandidates
+        .slice(0, 2)
+        .map((c) => `#${c.rank}[${c.priceText}] ${c.listing.item.typeLine} (${c.matchedAffixes.slice(0, 3).join('/')})`)
+        .join('；');
+      const saved = this.shoppingList.upsert({
+        id: `slot-${game}-${dashboard.snapshot.character.name}-${advice.slot.toLowerCase()}-${idx}`,
+        game,
+        characterName: dashboard.snapshot.character.name,
+        title: `[${advice.priority === 'keep' ? 'P2' : advice.priority} ${advice.slotCn}] ${effectiveQuery.label}`,
+        priority: advice.priority === 'P0' ? 'P0' : advice.priority === 'P1' ? 'P1' : 'P2',
+        targetBudget: advice.estimatedBudget,
+        note: topSummary || advice.mustAffixes.map((a) => a.label).join(' / '),
+        query: searchArgs,
+        tradeUrl: scout.tradeUrl
+      });
+      if (scout.currencyStats.length > 0 || scout.totalMatched > 0) {
+        const summaryText =
+          scout.currencyStats.length > 0
+            ? scout.currencyStats
+                .slice(0, 2)
+                .map((c) => `${c.currency} 最低${c.min}/中位${c.median}`)
+                .join('；')
+            : `共 ${scout.totalMatched} 条`;
+        this.shoppingList.recordScan(saved.id, {
+          tradeUrl: scout.tradeUrl,
+          lastQuote: {
+            total: scout.totalMatched,
+            summaryText,
+            fetchedAt: scout.freshness?.fetchedAt ?? new Date().toISOString(),
+            source: scout.freshness?.source ?? 'live'
+          }
+        });
+      }
+      shoppingList = this.shoppingList.list(game, dashboard.snapshot.character.name);
+    }
+
+    return { advice, scout, shoppingList };
   }
 
   async loadStashLayout(opts: {
@@ -1276,6 +1401,19 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
     }
   }
 
+  const urgentSlots = (state.slotUpgrades ?? []).filter((s) => s.priority === 'P0' || s.priority === 'P1');
+  const slotUpgradeSection =
+    urgentSlots.length > 0
+      ? `\n## 逐部位优先提升词缀（F-011 自动分析，可用 scout_slot_upgrade 一键扫货）\n` +
+        urgentSlots
+          .slice(0, 5)
+          .map(
+            (s) =>
+              `- [${s.priority} ${s.slotCn}] 现状:${s.currentItem ? `${s.currentItem.typeLine}(iLvl${s.currentItem.ilvl ?? '?'})` : '空'} ｜ 痛点:${s.issues.slice(0, 2).join('；') || '待补强'} ｜ 推荐词缀:${s.mustAffixes.map((a) => a.label).join(' + ')} ｜ 预算:${s.estimatedBudget}`
+          )
+          .join('\n')
+      : null;
+
   return [
     `# PoE Build Copilot (${state.game.toUpperCase()}) — ${snapshot.character.name} Lv${snapshot.character.level} ${snapshot.character.className}`,
     `- 快照：\`${snapshot.snapshotId}\` | 目标：${report.goalTitle} (\`${report.goalId}\`)`,
@@ -1286,6 +1424,7 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
     historySection,
     dossierSection,
     shoppingSection,
+    slotUpgradeSection,
     supplementSection,
     equipmentAuditSection,
     topGaps ? `\n## 关键缺口\n${topGaps}` : '\n当前硬规则无红/黄灯缺口。',

@@ -3471,4 +3471,159 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       }
     }
   );
+
+  // F-011: Per-slot upgrade affix advisor + automated cost-effective market scout
+  const formatScoutSummary = (res: Awaited<ReturnType<CopilotRuntime['scoutSlotUpgrade']>>): string => {
+    const { advice, scout } = res;
+    const freshTag =
+      scout.freshness?.source === 'cache'
+        ? `[缓存命中 · ${Math.round((scout.freshness.ageSec ?? 0) / 60)}m前]`
+        : '[实时查询]';
+    const lines: string[] = [
+      `# [${advice.priority} ${advice.slotCn}] 自动扫货 Top-${scout.topCandidates.length}（${scout.strategyLabel} · ${freshTag}）`,
+      `- 匹配 ${scout.totalMatched} 件（筛查 ${scout.returnedCount} 件） | 建议预算：${advice.estimatedBudget}`,
+      scout.tradeUrl ? `- 市集直达链接：${scout.tradeUrl}` : null,
+      ...scout.notes.map((n) => `- 说明：${n}`)
+    ].filter((x): x is string => Boolean(x));
+
+    if (scout.topCandidates.length > 0) {
+      lines.push('', '## 性价比 Top 实货');
+      for (const c of scout.topCandidates) {
+        const title =
+          c.listing.item.name && c.listing.item.name !== c.listing.item.typeLine
+            ? `${c.listing.item.name}（${c.listing.item.typeLine}）`
+            : c.listing.item.typeLine || c.listing.item.baseType;
+        const seller = c.listing.seller.account ? ` · @${c.listing.seller.account}` : '';
+        const ilvl = c.listing.item.ilvl != null ? ` · iLvl ${c.listing.item.ilvl}` : '';
+        lines.push(
+          `#${c.rank} [${c.priceText}] ${title}${ilvl}${seller} | 词缀分 ${c.score} · 性价比 ${c.valueScore}`,
+          `    ${c.reason}`
+        );
+      }
+    }
+    if (scout.eliminated.length > 0) {
+      lines.push('', '## 已筛除/排在后面的候选');
+      for (const e of scout.eliminated.slice(0, 4)) {
+        lines.push(`- [${e.priceText}] ${e.title}：${e.reason}`);
+      }
+    }
+    return lines.join('\n');
+  };
+
+  registrar.registerTool(
+    'advise_slot_upgrades',
+    {
+      title: 'Per-slot gear upgrade affix recommendations (PoE1/PoE2)',
+      description:
+        'Analyze every currently equipped gear slot against character resistance/life/speed/level gaps, build archetype, ' +
+        'goal rules, and current wealth; returns priority (P0/P1/P2/keep), recommended bases, must-have & bonus affixes, ' +
+        'pitfall warnings, and ready-to-run CN market query hints for manual or automated scouting.',
+      inputSchema: {
+        game: gameEnum,
+        goalId: z.string().optional(),
+        snapshot: z.string().optional(),
+        slot: z.string().optional().describe('Optional filter to a single slot (e.g. Weapon, Belt, Ring, Boots)')
+      }
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        const state = await runtime.buildDashboardState({
+          game,
+          goalId: args.goalId,
+          snapshot: args.snapshot,
+          includeUpstreamHealth: false
+        });
+        const allSlots = state.slotUpgrades ?? [];
+        const filtered = args.slot
+          ? allSlots.filter(
+              (s) =>
+                s.slot.toLowerCase() === args.slot.trim().toLowerCase() ||
+                s.slotCn.toLowerCase() === args.slot.trim().toLowerCase()
+            )
+          : allSlots;
+        const lines = [
+          `# 逐部位装备提升词缀指南 [${game.toUpperCase()} · ${state.snapshot.character.name} Lv${state.snapshot.character.level} · 快照 ${state.snapshot.snapshotId}]`,
+          ...filtered.map((s) => {
+            const cur = s.currentItem
+              ? `${s.currentItem.typeLine}(iLvl${s.currentItem.ilvl ?? '?'} · ${s.currentItem.keyStats.join('/')})`
+              : '空槽位';
+            const must = s.mustAffixes.map((a) => a.label).join(' / ') || '按流派补强';
+            const bases = s.recommendedBases.slice(0, 2).join('、');
+            return `- [${s.priority} ${s.verdict}] **${s.slotCn}**（${s.slot}）｜ 当前：${cur}\n  推荐基底：${bases || '不限'} ｜ 必选词缀：${must} ｜ 预算：${s.estimatedBudget}${s.issues.length ? `\n  痛点：${s.issues.join('；')}` : ''}`;
+          })
+        ];
+        return okResult(lines.join('\n'), {
+          game,
+          snapshotId: state.snapshot.snapshotId,
+          characterName: state.snapshot.character.name,
+          slots: filtered
+        });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'scout_slot_upgrade',
+    {
+      title: 'Auto-scout cost-effective CN trade upgrades for a gear slot',
+      description:
+        'Execute one serial poe-trade-mcp search for the specified gear slot using the advisor recommended affix filters ' +
+        '(or an alternate strategy), locally disqualify traps (corrupted/low-match), and return a ranked Top-3 value-for-money ' +
+        'shortlist with clickable poe.game.qq.com URL. Respects CN 3 req/5s serial rate limit and 6h cache.',
+      inputSchema: {
+        game: gameEnum,
+        slot: z.string().min(1).describe('Target gear slot, e.g. Weapon, Belt, Ring, Ring2, Boots, Gloves, Helm, BodyArmour, Amulet'),
+        goalId: z.string().optional(),
+        snapshot: z.string().optional(),
+        strategyIndex: z.number().int().min(0).max(5).optional().describe('0 = primary query (default), 1+ = alternate query preset'),
+        maxPrice: z.number().positive().optional().describe('Override maximum price cap'),
+        currency: z.string().optional().describe('Override currency (exalted / chaos / divine)'),
+        cacheMode: z.enum(['prefer_cache', 'live', 'cache_only']).optional(),
+        maxAgeSec: z.number().int().min(0).optional(),
+        topK: z.number().int().min(1).max(8).optional(),
+        saveToShoppingList: z.boolean().optional().describe('Also persist the query & trade URL to shopping-list.json')
+      }
+    },
+    async (args) => {
+      try {
+        const res = await runtime.scoutSlotUpgrade(args);
+        return okResult(formatScoutSummary(res), res as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_scout_slot_upgrade',
+    {
+      title: 'App zero-token auto-scout for a gear slot upgrade',
+      description: 'Zero-token UI handler to auto-scout and rank cost-effective market listings for one gear slot.',
+      inputSchema: {
+        game: gameEnum,
+        slot: z.string().min(1),
+        goalId: z.string().optional(),
+        snapshot: z.string().optional(),
+        strategyIndex: z.number().int().min(0).max(5).optional(),
+        maxPrice: z.number().positive().optional(),
+        currency: z.string().optional(),
+        cacheMode: z.enum(['prefer_cache', 'live', 'cache_only']).optional(),
+        maxAgeSec: z.number().int().min(0).optional(),
+        topK: z.number().int().min(1).max(8).optional(),
+        saveToShoppingList: z.boolean().optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const res = await runtime.scoutSlotUpgrade(args);
+        return okResult('ok', res as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
 }
