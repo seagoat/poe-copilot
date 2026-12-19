@@ -228,6 +228,10 @@ test('buildSlotUpgradeAdvice diagnoses PoE2 trap weapon + negative fire/cold res
   assert.equal(ring1.priority, 'P0');
   assert.equal(ring1.tradeQuery.type, '红玉戒指');
   assert.equal(ring1.altTradeQueries?.[0]?.type, '蓝玉戒指');
+  assert.equal(ring1.tradeQuery.ilvl?.max, 66, 'Lv63 jewelry should auto-cap ilvl <= 66');
+
+  const boots = slots.find((s) => s.slot === 'Boots')!;
+  assert.equal(boots.tradeQuery.ilvl?.max, 64, 'Lv63 armour should auto-cap ilvl <= 64');
 
   const ring2 = slots.find((s) => s.slot === 'Ring2')!;
   assert.equal(ring2.priority, 'P2', 'Unset Ring should be deferred so user does not lose a skill slot');

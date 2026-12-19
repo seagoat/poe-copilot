@@ -33085,7 +33085,7 @@ function buildSlotUpgradeAdvice(input) {
         limit: 12
       };
     } else if (slot === "BodyArmour") {
-      recommendedBases.push(game === "poe2" ? defenceFlavor === "ev_es" ? "\u9AD8\u95EA\u907F + \u80FD\u91CF\u62A4\u76FE\u590D\u5408\u80F8\u7532" : "\u9AD8\u95EA\u907F / \u9AD8\u62A4\u7532\u80F8\u7532" : "\u9AD8\u5E95\u5B50 6L \u80F8\u7532");
+      recommendedBases.push(game === "poe2" ? defenceFlavor === "ev_es" ? "\u6E05\u7B97\u5916\u8863\uFF08\u6F5C\u884C\u5C3E\u6D41\uFF09 / \u730E\u9E70\u5E08\u5916\u8863\uFF085%\u79FB\u901F\uFF09 / \u6F2B\u6B65\u8005\u5916\u8863\uFF08\u6DF7\u6C8C\u6297\uFF09 / \u523A\u5BA2\u675F\u8863" : "\u5C42\u53E0\u9501\u7532\uFF0819%\u51B7\u5374\uFF09 / \u730E\u9E70\u5E08\u5916\u8863\uFF085%\u79FB\u901F\uFF09 / \u523A\u5BA2\u675F\u8863" : "\u9AD8\u5E95\u5B50 6L \u80F8\u7532");
       mustAffixes.push({
         label: `${lifeStatText} \u2265 +${Math.max(100, minLifeFloor + 20)}\uFF08\u6216\u9AD8\u62A4\u76FE/\u95EA\u907F\u5E95\u5B50\uFF09`,
         tier: "must",
@@ -33096,7 +33096,7 @@ function buildSlotUpgradeAdvice(input) {
         bonusAffixes.push({ label: `${topRes1.label} \u2265 +${targetResFloor}%`, tier: "bonus", statText: topRes1.statText, minValue: targetResFloor });
       }
       bonusAffixes.push({
-        label: game === "poe2" ? "\u7CBE\u9B42\u4E0A\u9650 (+30~60) / \u51B7\u5374\u56DE\u590D\u901F\u5EA6 / \u53CC\u6297" : "\u989D\u5916\u7269\u7406\u51CF\u4F24 / \u6DF7\u6C8C\u6297\u6027 / \u6CD5\u672F\u538B\u5236",
+        label: game === "poe2" ? "\u95EA\u907F\u4E0E\u80FD\u91CF\u62A4\u76FE\u63D0\u9AD8 % / \u95EA\u907F\u504F\u8F6C\u503C (Deflection) / \u53CC\u6297\uFF08\u7CBE\u9B42\u4EC5\u56DB\u5F00 120+ \u65F6\u624D\u9700\u5360\u524D\u7F00\uFF09" : "\u989D\u5916\u7269\u7406\u51CF\u4F24 / \u6DF7\u6C8C\u6297\u6027 / \u6CD5\u672F\u538B\u5236",
         tier: "bonus"
       });
       if (item && !facts.isUnique) {
@@ -33123,6 +33123,25 @@ function buildSlotUpgradeAdvice(input) {
         links: game === "poe1" && level >= 75 ? 6 : void 0,
         limit: 12
       };
+      if (game === "poe2") {
+        const evEsStats = [
+          { text: "\u95EA\u907F\u4E0E\u80FD\u91CF\u62A4\u76FE\u63D0\u9AD8", min: level >= 72 ? 90 : 70 },
+          { text: lifeStatText, min: Math.max(90, minLifeFloor + 10) }
+        ];
+        if (topRes1)
+          evEsStats.push({ text: topRes1.statText, min: Math.max(22, targetResFloor - 5) });
+        altTradeQueries.push({
+          label: `\u9AD8\u95EA\u907F\u62A4\u76FE+\u8840${topRes1 ? `+${topRes1.label.slice(0, 2)}\u6297` : ""}\uFF08\u4E0D\u5360\u7CBE\u9B42\u524D\u7F00\uFF09`,
+          game: "poe2",
+          category: "armour.chest",
+          rarity: "rare",
+          status: "securable",
+          price: { currency: budget.currency, max: budget.armourMax },
+          stats: evEsStats,
+          corrupted: false,
+          limit: 12
+        });
+      }
     } else if (slot === "Amulet") {
       recommendedBases.push(game === "poe2" ? "\u661F\u8F89\u9879\u94FE\uFF08\u5168\u5C5E\u6027\uFF09 / \u592A\u9633\u9879\u94FE\uFF08\u7CBE\u9B42\uFF09" : "\u9ED1\u66DC\u62A4\u8EAB\u7B26 / \u739B\u7459\u62A4\u8EAB\u7B26");
       if (archetype === "trap" && game === "poe2") {
@@ -33204,7 +33223,29 @@ function buildSlotUpgradeAdvice(input) {
       P2: "\u53EF\u4F18\u5316",
       keep: "\u6682\u7559"
     };
-    const budgetMax = slot === "Weapon" ? budget.weaponMax : slot === "Ring" || slot === "Ring2" || slot === "Belt" || slot === "Amulet" ? budget.jewelryMax : budget.armourMax;
+    const isJewelrySlot = slot === "Ring" || slot === "Ring2" || slot === "Belt" || slot === "Amulet";
+    const levelGateThreshold = game === "poe2" ? 78 : 70;
+    const slotIlvlCap = level < levelGateThreshold ? Math.min(levelGateThreshold, level + (isJewelrySlot ? 3 : 1)) : void 0;
+    const withLevelCap = (q) => {
+      if (slotIlvlCap == null)
+        return q;
+      const existingMax = q.ilvl?.max;
+      const maxVal = existingMax != null ? Math.min(existingMax, slotIlvlCap) : slotIlvlCap;
+      const minVal = q.ilvl?.min != null ? Math.min(q.ilvl.min, Math.max(1, maxVal - 4)) : void 0;
+      return {
+        ...q,
+        ilvl: {
+          ...minVal != null ? { min: minVal } : {},
+          max: maxVal
+        }
+      };
+    };
+    const cappedTradeQuery = withLevelCap(tradeQuery);
+    const cappedAltQueries = altTradeQueries.map(withLevelCap);
+    if (slotIlvlCap != null && !avoidNotes.some((n) => /需求等级|限制物等/.test(n))) {
+      avoidNotes.push(`\u5DF2\u6309\u5F53\u524D Lv${level} \u81EA\u52A8\u9650\u5236\u7269\u7B49 \u2264 ${slotIlvlCap}\uFF08\u9632\u4E70\u5230\u7A7F\u4E0D\u4E86\u7684\u9AD8\u7B49\u7EA7\u5E95\u5B50\uFF09`);
+    }
+    const budgetMax = slot === "Weapon" ? budget.weaponMax : isJewelrySlot ? budget.jewelryMax : budget.armourMax;
     adviceList.push({
       slot,
       slotCn,
@@ -33228,8 +33269,8 @@ function buildSlotUpgradeAdvice(input) {
       bonusAffixes,
       avoidNotes,
       estimatedBudget: goalRoadmap?.estimatedCost ?? formatBudgetRange(budgetMax, budget.currencyCn),
-      tradeQuery,
-      altTradeQueries: altTradeQueries.length > 0 ? altTradeQueries : void 0
+      tradeQuery: cappedTradeQuery,
+      altTradeQueries: cappedAltQueries.length > 0 ? cappedAltQueries : void 0
     });
   }
   return adviceList.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority));
@@ -33426,7 +33467,9 @@ function scoreAndRankTradeCandidates(opts) {
         matched.push(openParts.join("/"));
       }
     }
-    if (listing.item.ilvl != null && characterLevel < 72 && listing.item.ilvl > characterLevel + 6) {
+    const highLevelRiskThreshold = game === "poe2" ? 78 : 70;
+    if (listing.item.ilvl != null && characterLevel < highLevelRiskThreshold && listing.item.ilvl > characterLevel + 5) {
+      score -= 15;
       warnings.push(`iLvl ${listing.item.ilvl}\uFF0C\u4E70\u524D\u6838\u5BF9\u9700\u6C42\u7B49\u7EA7 \u2264 ${characterLevel}`);
     }
     if ((listing.item.craftedMods?.length ?? 0) > 0) {

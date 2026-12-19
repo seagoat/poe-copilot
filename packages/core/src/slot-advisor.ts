@@ -1073,8 +1073,8 @@ export function buildSlotUpgradeAdvice(input: BuildSlotAdviceInput): SlotUpgrade
       recommendedBases.push(
         game === 'poe2'
           ? defenceFlavor === 'ev_es'
-            ? '高闪避 + 能量护盾复合胸甲'
-            : '高闪避 / 高护甲胸甲'
+            ? '清算外衣（潜行尾流） / 猎鹰师外衣（5%移速） / 漫步者外衣（混沌抗） / 刺客束衣'
+            : '层叠锁甲（19%冷却） / 猎鹰师外衣（5%移速） / 刺客束衣'
           : '高底子 6L 胸甲'
       );
       mustAffixes.push({
@@ -1087,7 +1087,7 @@ export function buildSlotUpgradeAdvice(input: BuildSlotAdviceInput): SlotUpgrade
         bonusAffixes.push({ label: `${topRes1.label} ≥ +${targetResFloor}%`, tier: 'bonus', statText: topRes1.statText, minValue: targetResFloor });
       }
       bonusAffixes.push({
-        label: game === 'poe2' ? '精魂上限 (+30~60) / 冷却回复速度 / 双抗' : '额外物理减伤 / 混沌抗性 / 法术压制',
+        label: game === 'poe2' ? '闪避与能量护盾提高 % / 闪避偏转值 (Deflection) / 双抗（精魂仅四开 120+ 时才需占前缀）' : '额外物理减伤 / 混沌抗性 / 法术压制',
         tier: 'bonus'
       });
       if (item && !facts.isUnique) {
@@ -1113,6 +1113,24 @@ export function buildSlotUpgradeAdvice(input: BuildSlotAdviceInput): SlotUpgrade
         links: game === 'poe1' && level >= 75 ? 6 : undefined,
         limit: 12
       };
+      if (game === 'poe2') {
+        const evEsStats: NonNullable<TradeQueryHint['stats']> = [
+          { text: '闪避与能量护盾提高', min: level >= 72 ? 90 : 70 },
+          { text: lifeStatText, min: Math.max(90, minLifeFloor + 10) }
+        ];
+        if (topRes1) evEsStats.push({ text: topRes1.statText, min: Math.max(22, targetResFloor - 5) });
+        altTradeQueries.push({
+          label: `高闪避护盾+血${topRes1 ? `+${topRes1.label.slice(0, 2)}抗` : ''}（不占精魂前缀）`,
+          game: 'poe2',
+          category: 'armour.chest',
+          rarity: 'rare',
+          status: 'securable',
+          price: { currency: budget.currency, max: budget.armourMax },
+          stats: evEsStats,
+          corrupted: false,
+          limit: 12
+        });
+      }
     } else if (slot === 'Amulet') {
       recommendedBases.push(game === 'poe2' ? '星辉项链（全属性） / 太阳项链（精魂）' : '黑曜护身符 / 玛瑙护身符');
       if (archetype === 'trap' && game === 'poe2') {
@@ -1198,10 +1216,35 @@ export function buildSlotUpgradeAdvice(input: BuildSlotAdviceInput): SlotUpgrade
       keep: '暂留'
     };
 
+    const isJewelrySlot = slot === 'Ring' || slot === 'Ring2' || slot === 'Belt' || slot === 'Amulet';
+    const levelGateThreshold = game === 'poe2' ? 78 : 70;
+    const slotIlvlCap =
+      level < levelGateThreshold
+        ? Math.min(levelGateThreshold, level + (isJewelrySlot ? 3 : 1))
+        : undefined;
+    const withLevelCap = (q: TradeQueryHint): TradeQueryHint => {
+      if (slotIlvlCap == null) return q;
+      const existingMax = q.ilvl?.max;
+      const maxVal = existingMax != null ? Math.min(existingMax, slotIlvlCap) : slotIlvlCap;
+      const minVal = q.ilvl?.min != null ? Math.min(q.ilvl.min, Math.max(1, maxVal - 4)) : undefined;
+      return {
+        ...q,
+        ilvl: {
+          ...(minVal != null ? { min: minVal } : {}),
+          max: maxVal
+        }
+      };
+    };
+    const cappedTradeQuery = withLevelCap(tradeQuery);
+    const cappedAltQueries = altTradeQueries.map(withLevelCap);
+    if (slotIlvlCap != null && !avoidNotes.some((n) => /需求等级|限制物等/.test(n))) {
+      avoidNotes.push(`已按当前 Lv${level} 自动限制物等 ≤ ${slotIlvlCap}（防买到穿不了的高等级底子）`);
+    }
+
     const budgetMax =
       slot === 'Weapon'
         ? budget.weaponMax
-        : slot === 'Ring' || slot === 'Ring2' || slot === 'Belt' || slot === 'Amulet'
+        : isJewelrySlot
           ? budget.jewelryMax
           : budget.armourMax;
 
@@ -1230,8 +1273,8 @@ export function buildSlotUpgradeAdvice(input: BuildSlotAdviceInput): SlotUpgrade
       bonusAffixes,
       avoidNotes,
       estimatedBudget: goalRoadmap?.estimatedCost ?? formatBudgetRange(budgetMax, budget.currencyCn),
-      tradeQuery,
-      altTradeQueries: altTradeQueries.length > 0 ? altTradeQueries : undefined
+      tradeQuery: cappedTradeQuery,
+      altTradeQueries: cappedAltQueries.length > 0 ? cappedAltQueries : undefined
     });
   }
 
@@ -1461,7 +1504,13 @@ export function scoreAndRankTradeCandidates(opts: {
     }
 
     // Warnings (non-fatal traps to surface honestly)
-    if (listing.item.ilvl != null && characterLevel < 72 && listing.item.ilvl > characterLevel + 6) {
+    const highLevelRiskThreshold = game === 'poe2' ? 78 : 70;
+    if (
+      listing.item.ilvl != null &&
+      characterLevel < highLevelRiskThreshold &&
+      listing.item.ilvl > characterLevel + 5
+    ) {
+      score -= 15;
       warnings.push(`iLvl ${listing.item.ilvl}，买前核对需求等级 ≤ ${characterLevel}`);
     }
     if ((listing.item.craftedMods?.length ?? 0) > 0) {
