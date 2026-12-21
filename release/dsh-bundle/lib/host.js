@@ -31134,6 +31134,1383 @@ function renderShareableReportHtml(state, opts) {
 </html>`;
 }
 
+// ../core/dist/slot-advisor.js
+var SLOT_ORDER2 = [
+  "Weapon",
+  "Offhand",
+  "Helm",
+  "BodyArmour",
+  "Gloves",
+  "Boots",
+  "Amulet",
+  "Ring",
+  "Ring2",
+  "Belt"
+];
+var SLOT_LABELS_CN = {
+  Weapon: "\u4E3B\u6B66\u5668",
+  Offhand: "\u526F\u624B",
+  Helm: "\u5934\u76D4",
+  BodyArmour: "\u80F8\u7532",
+  Gloves: "\u624B\u5957",
+  Boots: "\u978B\u5B50",
+  Amulet: "\u9879\u94FE",
+  Ring: "\u6212\u6307 1",
+  Ring2: "\u6212\u6307 2",
+  Belt: "\u8170\u5E26"
+};
+var RESIST_META = {
+  fire: { label: "\u706B\u7130\u6297\u6027", statText: "\u706B\u7130\u6297\u6027", poe2RingBase: "\u7EA2\u7389\u6212\u6307" },
+  cold: { label: "\u51B0\u971C\u6297\u6027", statText: "\u51B0\u971C\u6297\u6027", poe2RingBase: "\u84DD\u7389\u6212\u6307" },
+  lightning: { label: "\u95EA\u7535\u6297\u6027", statText: "\u95EA\u7535\u6297\u6027", poe2RingBase: "\u9EC4\u7389\u6212\u6307" },
+  chaos: { label: "\u6DF7\u6C8C\u6297\u6027", statText: "\u6DF7\u6C8C\u6297\u6027", poe2RingBase: "\u7D2B\u6676\u6212\u6307" }
+};
+function parseItemFacts(item) {
+  const facts = {
+    life: 0,
+    es: 0,
+    moveSpeed: 0,
+    fireRes: 0,
+    coldRes: 0,
+    lightningRes: 0,
+    chaosRes: 0,
+    totalEleRes: 0,
+    physPct: 0,
+    hasFlatPhys: false,
+    flatPhysAvg: 0,
+    hasFlatEle: false,
+    skillLevelBonus: 0,
+    trapLevelBonus: 0,
+    minionLevelBonus: 0,
+    spellLevelBonus: 0,
+    spirit: 0,
+    cooldownRecovery: 0,
+    hasAttackFlat: false,
+    hasCrit: false,
+    hasAttackSpeed: false,
+    hasCastSpeed: false,
+    hasUnsetSlot: false,
+    emptySockets: 0,
+    isUnique: false
+  };
+  if (!item)
+    return facts;
+  facts.isUnique = /unique|传奇/i.test(item.rarity);
+  if ((item.socketCount ?? 0) > (item.socketedCount ?? 0)) {
+    facts.emptySockets = (item.socketCount ?? 0) - (item.socketedCount ?? 0);
+  }
+  if (/潜能之戒|Unset Ring/i.test(`${item.typeLine} ${item.baseType}`)) {
+    facts.hasUnsetSlot = true;
+  }
+  for (const rawMod of item.modsText) {
+    const mod = rawMod.trim();
+    if (/^羁绊：/.test(mod))
+      continue;
+    const lifeM = mod.match(/\+(\d+)\s*(?:生命上限|最大生命)/) ?? mod.match(/\+(\d+)\s*to maximum Life/i);
+    if (lifeM && !/召唤生物|图腾|Minion|Totem/i.test(mod)) {
+      facts.life += Number(lifeM[1]);
+    }
+    const esM = mod.match(/\+(\d+)\s*(?:能量护盾上限|最大能量护盾)/) ?? mod.match(/\+(\d+)\s*to maximum Energy Shield/i);
+    if (esM && !/召唤生物|Minion/i.test(mod)) {
+      facts.es += Number(esM[1]);
+    }
+    const msM = mod.match(/移动速度(?:提高|加快)\s*(\d+)%/) ?? mod.match(/(\d+)%\s*increased Movement Speed/i);
+    if (msM) {
+      facts.moveSpeed = Math.max(facts.moveSpeed, Number(msM[1]));
+    }
+    if (!/召唤生物|图腾|Minion|Totem/i.test(mod)) {
+      const allEle = mod.match(/([+-]?\d+)%\s*所有元素抗性/) ?? mod.match(/所有元素抗性\s*([+-]?\d+)%/) ?? mod.match(/([+-]?\d+)%\s*to all Elemental Resistances/i);
+      if (allEle) {
+        const v = Number(allEle[1]);
+        facts.fireRes += v;
+        facts.coldRes += v;
+        facts.lightningRes += v;
+      } else {
+        const dual = mod.match(/([+-]?\d+)%\s*(火焰|冰霜|闪电|混沌)(?:与|和)(火焰|冰霜|闪电|混沌)抗性/) ?? mod.match(/(火焰|冰霜|闪电|混沌)(?:与|和)(火焰|冰霜|闪电|混沌)抗性\s*([+-]?\d+)%/);
+        if (dual) {
+          const v = Number(/^[+-]?\d+$/.test(dual[1]) ? dual[1] : dual[3]);
+          const e1 = /^[+-]?\d+$/.test(dual[1]) ? dual[2] : dual[1];
+          const e2 = /^[+-]?\d+$/.test(dual[1]) ? dual[3] : dual[2];
+          for (const el of [e1, e2]) {
+            if (el === "\u706B\u7130")
+              facts.fireRes += v;
+            if (el === "\u51B0\u971C")
+              facts.coldRes += v;
+            if (el === "\u95EA\u7535")
+              facts.lightningRes += v;
+            if (el === "\u6DF7\u6C8C")
+              facts.chaosRes += v;
+          }
+        } else {
+          const fm = mod.match(/([+-]?\d+)%\s*火焰抗性/) ?? mod.match(/火焰抗性\s*([+-]?\d+)%/);
+          const cm = mod.match(/([+-]?\d+)%\s*冰霜抗性/) ?? mod.match(/冰霜抗性\s*([+-]?\d+)%/);
+          const lm = mod.match(/([+-]?\d+)%\s*闪电抗性/) ?? mod.match(/闪电抗性\s*([+-]?\d+)%/);
+          const chm = mod.match(/([+-]?\d+)%\s*混沌抗性/) ?? mod.match(/混沌抗性\s*([+-]?\d+)%/);
+          if (fm)
+            facts.fireRes += Number(fm[1]);
+          if (cm)
+            facts.coldRes += Number(cm[1]);
+          if (lm)
+            facts.lightningRes += Number(lm[1]);
+          if (chm && !/每个镶嵌/.test(mod))
+            facts.chaosRes += Number(chm[1]);
+        }
+      }
+    }
+    const physPctM = mod.match(/物理伤害提高\s*(\d+)%/) ?? mod.match(/(\d+)%\s*increased Physical Damage/i);
+    if (physPctM) {
+      facts.physPct += Number(physPctM[1]);
+    }
+    const flatPhysM = mod.match(/附加\s*(\d+)\s*[-至到~]\s*(\d+)\s*(?:基础)?物理伤害/);
+    if (flatPhysM) {
+      facts.hasFlatPhys = true;
+      facts.flatPhysAvg += (Number(flatPhysM[1]) + Number(flatPhysM[2])) / 2;
+      if (/攻击/.test(mod))
+        facts.hasAttackFlat = true;
+    }
+    if (/附加\s*\d+\s*[-至到~]\s*\d+\s*(?:基础)?(?:火焰|冰霜|闪电|混沌)伤害/.test(mod)) {
+      facts.hasFlatEle = true;
+      if (/攻击/.test(mod))
+        facts.hasAttackFlat = true;
+    }
+    const lvlM = mod.match(/\+(\d+)\s*所有([^等级]{1,12})技能(?:宝石)?等级/);
+    if (lvlM) {
+      const n = Number(lvlM[1]);
+      const kind = lvlM[2];
+      facts.skillLevelBonus = Math.max(facts.skillLevelBonus, n);
+      if (/陷阱/.test(kind))
+        facts.trapLevelBonus = Math.max(facts.trapLevelBonus, n);
+      if (/召唤/.test(kind))
+        facts.minionLevelBonus = Math.max(facts.minionLevelBonus, n);
+      if (/法术|冰霜|火焰|闪电|混沌|物理/.test(kind))
+        facts.spellLevelBonus = Math.max(facts.spellLevelBonus, n);
+    }
+    const spiritM = mod.match(/\+(\d+)\s*精魂/);
+    if (spiritM && !/每个镶嵌/.test(mod)) {
+      facts.spirit += Number(spiritM[1]);
+    }
+    const cdrM = mod.match(/冷却回复速度提高\s*(\d+)%/);
+    if (cdrM) {
+      facts.cooldownRecovery += Number(cdrM[1]);
+    }
+    if (/暴击率|暴击伤害/.test(mod))
+      facts.hasCrit = true;
+    if (/攻击速度/.test(mod))
+      facts.hasAttackSpeed = true;
+    if (/施法速度/.test(mod))
+      facts.hasCastSpeed = true;
+    if (/获得\s*1\s*个额外技能栏位/.test(mod))
+      facts.hasUnsetSlot = true;
+  }
+  facts.totalEleRes = facts.fireRes + facts.coldRes + facts.lightningRes;
+  return facts;
+}
+function detectArchetype(snapshot, goal, report) {
+  const weapon = snapshot.equipment.find((i) => i.slot === "Weapon");
+  const weaponText = weapon ? `${weapon.typeLine} ${weapon.baseType} ${weapon.modsText.join(" ")}` : "";
+  const skillText = [
+    goal.mainSkill ?? "",
+    goal.archetype ?? "",
+    goal.title ?? "",
+    ...snapshot.skills.filter((s) => !s.support).map((s) => s.name)
+  ].join(" ");
+  if (/陷阱|Trap/i.test(weaponText) || /陷阱|Trap/i.test(goal.mainSkill ?? "") || /陷阱|Trap/i.test(goal.archetype ?? "")) {
+    return "trap";
+  }
+  if (report.pobCalc?.metrics.isMinion || /召唤|幻化武器|灵体|魔像|僵尸|骷髅|Minion|Spectre|Necromancer|死灵/i.test(skillText)) {
+    return "minion";
+  }
+  if (/法杖|长杖|短杖|Wand|Staff|Sceptre|法术|Spell|爆破|电球|冰霜新星/i.test(`${weaponText} ${goal.archetype}`)) {
+    return "spell";
+  }
+  return "attack";
+}
+function detectDefenceFlavor(snapshot, report) {
+  const pm = report.pobCalc?.metrics.defence;
+  if (pm) {
+    if (pm.energyShield >= pm.life * 0.8 && pm.evasion < pm.energyShield)
+      return "es";
+    if (pm.evasion > pm.armour * 1.5 && pm.energyShield > 400)
+      return "ev_es";
+    if (pm.evasion > pm.armour * 1.8)
+      return "evasion";
+    if (pm.armour > pm.evasion * 1.8)
+      return "armour";
+    return "hybrid";
+  }
+  const armourText = snapshot.equipment.filter((i) => i.slot && ["Helm", "BodyArmour", "Gloves", "Boots"].includes(i.slot)).map((i) => `${i.typeLine} ${i.modsText.join(" ")}`).join(" ");
+  const hasEv = /闪避/.test(armourText);
+  const hasEs = /能量护盾/.test(armourText);
+  const hasAr = /护甲/.test(armourText);
+  if (hasEv && hasEs)
+    return "ev_es";
+  if (hasEs && !hasAr)
+    return "es";
+  if (hasEv && !hasAr)
+    return "evasion";
+  if (hasAr && !hasEv)
+    return "armour";
+  return "hybrid";
+}
+function resolveResistDeficits(snapshot, report, poe2KeyData) {
+  const deficits = [];
+  const capFor = (el) => el === "chaos" ? snapshot.character.level >= 75 ? 50 : 25 : 75;
+  if (snapshot.game === "poe2" && poe2KeyData?.resistances) {
+    const r = poe2KeyData.resistances;
+    const entries = [
+      ["fire", r.fire],
+      ["cold", r.cold],
+      ["lightning", r.lightning],
+      ["chaos", r.chaos]
+    ];
+    for (const [el, cur] of entries) {
+      if (typeof cur !== "number")
+        continue;
+      const cap = capFor(el);
+      if (cur < cap) {
+        deficits.push({
+          element: el,
+          label: RESIST_META[el].label,
+          statText: RESIST_META[el].statText,
+          current: cur,
+          cap,
+          deficit: cap - cur
+        });
+      }
+    }
+    return deficits.sort((a, b) => {
+      const aChaos = a.element === "chaos" ? 1 : 0;
+      const bChaos = b.element === "chaos" ? 1 : 0;
+      if (aChaos !== bChaos)
+        return aChaos - bChaos;
+      return b.deficit - a.deficit;
+    });
+  }
+  for (const rs of report.resistances) {
+    if (rs.delta < 0) {
+      deficits.push({
+        element: rs.element,
+        label: RESIST_META[rs.element].label,
+        statText: RESIST_META[rs.element].statText,
+        current: rs.current,
+        cap: rs.cap,
+        deficit: Math.abs(rs.delta)
+      });
+    }
+  }
+  return deficits.sort((a, b) => {
+    const aChaos = a.element === "chaos" ? 1 : 0;
+    const bChaos = b.element === "chaos" ? 1 : 0;
+    if (aChaos !== bChaos)
+      return aChaos - bChaos;
+    return b.deficit - a.deficit;
+  });
+}
+function resolveBudgetProfile(game, level, wealth, poe2Wealth) {
+  if (game === "poe2") {
+    const div2 = poe2Wealth?.divine ?? 0;
+    const ex = poe2Wealth?.exalted ?? 0;
+    if (level < 68 || div2 <= 2 && ex <= 120) {
+      const capEx = Math.max(10, Math.min(40, Math.floor((ex || 30) * 0.6)));
+      return {
+        currency: "exalted",
+        currencyCn: "\u5D07\u9AD8\u77F3",
+        weaponMax: Math.max(15, Math.min(35, capEx)),
+        armourMax: Math.max(8, Math.min(20, Math.floor(capEx * 0.5))),
+        jewelryMax: Math.max(8, Math.min(18, Math.floor(capEx * 0.45))),
+        tierLabel: `\u5267\u60C5/\u521D\u671F\u8FC7\u6E21\uFF08\u8EAB\u5BB6 ${div2}D + ${ex}E\uFF09`
+      };
+    }
+    if (div2 < 15) {
+      return {
+        currency: "exalted",
+        currencyCn: "\u5D07\u9AD8\u77F3",
+        weaponMax: 60,
+        armourMax: 35,
+        jewelryMax: 35,
+        tierLabel: `\u5F02\u754C\u4E2D\u914D\uFF08\u8EAB\u5BB6 ${div2}D + ${ex}E\uFF09`
+      };
+    }
+    return {
+      currency: "divine",
+      currencyCn: "\u795E\u5723\u77F3",
+      weaponMax: Math.max(2, Math.min(10, Math.floor(div2 * 0.25))),
+      armourMax: Math.max(1, Math.min(5, Math.floor(div2 * 0.15))),
+      jewelryMax: Math.max(1, Math.min(5, Math.floor(div2 * 0.15))),
+      tierLabel: `\u5F02\u754C\u9AD8\u914D\uFF08\u8EAB\u5BB6 ${div2}D + ${ex}E\uFF09`
+    };
+  }
+  const div = wealth?.liquidUnbound?.divine ?? 0;
+  const chaos = wealth?.liquidUnbound?.chaos ?? 0;
+  if (div < 2) {
+    const capC = Math.max(30, Math.min(150, Math.floor((chaos || 80) * 0.6)));
+    return {
+      currency: "chaos",
+      currencyCn: "\u6DF7\u6C8C\u77F3",
+      weaponMax: capC,
+      armourMax: Math.max(20, Math.floor(capC * 0.6)),
+      jewelryMax: Math.max(20, Math.floor(capC * 0.6)),
+      tierLabel: `\u5F00\u8352/\u8FC7\u6E21\uFF08\u6D41\u52A8 ${div}D + ${chaos}C\uFF09`
+    };
+  }
+  const capD = Math.max(1, Math.min(15, Math.floor(div * 0.35)));
+  return {
+    currency: "divine",
+    currencyCn: "\u795E\u5723\u77F3",
+    weaponMax: Math.max(2, capD),
+    armourMax: Math.max(1, Math.ceil(capD * 0.6)),
+    jewelryMax: Math.max(1, Math.ceil(capD * 0.6)),
+    tierLabel: `\u5F02\u754C\u8C03\u53F7\uFF08\u6D41\u52A8 ${div}D + ${chaos}C\uFF09`
+  };
+}
+function inferWeaponCategory(game, archetype, item) {
+  const text = `${item?.typeLine ?? ""} ${item?.baseType ?? ""}`;
+  if (archetype === "trap" || /陷阱|Trap/i.test(text))
+    return "weapon.trap";
+  if (/弓|Bow/i.test(text))
+    return "weapon.bow";
+  if (/战弩|弩|Crossbow/i.test(text))
+    return "weapon.crossbow";
+  if (/法杖|Wand/i.test(text))
+    return "weapon.wand";
+  if (/短杖|权杖|Sceptre/i.test(text))
+    return "weapon.sceptre";
+  if (/节杖|Warstaff|Quarterstaff/i.test(text))
+    return game === "poe2" ? "weapon.warstaff" : "weapon.staff";
+  if (/长杖|Staff/i.test(text))
+    return "weapon.staff";
+  if (/匕首|短剑|Dagger/i.test(text))
+    return "weapon.dagger";
+  if (/爪|Claw/i.test(text))
+    return "weapon.claw";
+  if (/战矛|Spear/i.test(text))
+    return "weapon.spear";
+  if (archetype === "minion" || archetype === "spell")
+    return "weapon.wand";
+  return "weapon";
+}
+function inferOffhandCategory(game, item) {
+  const text = `${item?.typeLine ?? ""} ${item?.baseType ?? ""}`;
+  if (/箭袋|Quiver/i.test(text))
+    return "armour.quiver";
+  if (/法器|Focus/i.test(text))
+    return game === "poe2" ? "armour.focus" : "armour.shield";
+  if (/轻盾|Buckler/i.test(text))
+    return game === "poe2" ? "armour.buckler" : "armour.shield";
+  return "armour.shield";
+}
+function summarizeKeyStats(item, facts) {
+  const out = [];
+  if (facts.physPct > 0)
+    out.push(`\u7269\u4F24+${facts.physPct}%`);
+  if (facts.hasFlatPhys)
+    out.push(`\u7269\u70B9\u4F24`);
+  if (facts.trapLevelBonus > 0)
+    out.push(`+${facts.trapLevelBonus}\u9677\u9631\u7B49\u7EA7`);
+  else if (facts.minionLevelBonus > 0)
+    out.push(`+${facts.minionLevelBonus}\u53EC\u5524\u7B49\u7EA7`);
+  else if (facts.spellLevelBonus > 0)
+    out.push(`+${facts.spellLevelBonus}\u6CD5\u672F\u7B49\u7EA7`);
+  else if (facts.skillLevelBonus > 0)
+    out.push(`+${facts.skillLevelBonus}\u6280\u80FD\u7B49\u7EA7`);
+  if (facts.moveSpeed > 0)
+    out.push(`\u79FB\u901F+${facts.moveSpeed}%`);
+  if (facts.life > 0)
+    out.push(`+${facts.life}\u8840`);
+  if (facts.es > 0)
+    out.push(`+${facts.es}\u76FE`);
+  if (facts.spirit > 0)
+    out.push(`+${facts.spirit}\u7CBE\u9B42`);
+  if (facts.cooldownRecovery > 0)
+    out.push(`\u51B7\u5374+${facts.cooldownRecovery}%`);
+  if (facts.fireRes > 0)
+    out.push(`\u706B${facts.fireRes}%`);
+  if (facts.coldRes > 0)
+    out.push(`\u51B0${facts.coldRes}%`);
+  if (facts.lightningRes > 0)
+    out.push(`\u96F7${facts.lightningRes}%`);
+  if (facts.chaosRes > 0)
+    out.push(`\u6DF7${facts.chaosRes}%`);
+  if (facts.hasUnsetSlot)
+    out.push(`+1\u6280\u80FD\u680F`);
+  if (facts.emptySockets > 0)
+    out.push(`\u7A7A${facts.emptySockets}\u5B54`);
+  if (out.length === 0 && item.modsText.length > 0) {
+    out.push(...item.modsText.slice(0, 2));
+  }
+  return out.slice(0, 6);
+}
+function formatBudgetRange(maxVal, currencyCn) {
+  const low = Math.max(1, Math.floor(maxVal * 0.25));
+  return `${low}\u2013${maxVal} ${currencyCn}`;
+}
+function priorityRank(p) {
+  switch (p) {
+    case "P0":
+      return 0;
+    case "P1":
+      return 1;
+    case "P2":
+      return 2;
+    case "keep":
+      return 3;
+  }
+}
+function buildSlotUpgradeAdvice(input) {
+  const { snapshot, goal, report, wealth, poe2Wealth, poe2KeyData } = input;
+  const game = snapshot.game;
+  const level = snapshot.character.level || 60;
+  const archetype = detectArchetype(snapshot, goal, report);
+  const defenceFlavor = detectDefenceFlavor(snapshot, report);
+  const deficits = resolveResistDeficits(snapshot, report, poe2KeyData);
+  const eleDeficits = deficits.filter((d) => d.element !== "chaos");
+  const chaosDeficit = deficits.find((d) => d.element === "chaos") ?? null;
+  const topRes1 = eleDeficits[0] ?? chaosDeficit ?? null;
+  const topRes2 = eleDeficits[1] ?? (eleDeficits.length === 1 ? chaosDeficit : null);
+  const budget = resolveBudgetProfile(game, level, wealth, poe2Wealth);
+  const lifeStatText = game === "poe2" ? "\u751F\u547D\u4E0A\u9650" : "\u6700\u5927\u751F\u547D";
+  const esStatText = game === "poe2" ? "\u80FD\u91CF\u62A4\u76FE\u4E0A\u9650" : "\u6700\u5927\u80FD\u91CF\u62A4\u76FE";
+  const msStatText = game === "poe2" ? "\u79FB\u52A8\u901F\u5EA6\u63D0\u9AD8" : "\u79FB\u52A8\u901F\u5EA6";
+  const minLifeFloor = level >= 75 ? 80 : level >= 55 ? 65 : 45;
+  const targetResFloor = level >= 75 ? 30 : 25;
+  const safeIlvlMax = game === "poe2" && level < 70 ? Math.min(68, level + 4) : void 0;
+  const equipBySlot = /* @__PURE__ */ new Map();
+  for (const item of snapshot.equipment) {
+    if (!item.slot || item.slot === "Flask" || item.slot === "Weapon2" || item.slot === "Offhand2")
+      continue;
+    if (!equipBySlot.has(item.slot)) {
+      equipBySlot.set(item.slot, item);
+    }
+  }
+  const mainWeapon = equipBySlot.get("Weapon") ?? null;
+  const isTwoHandWeapon = mainWeapon != null && /陷阱|长杖|节杖|弓|战弩|双手|Trap|Staff|Bow|Crossbow/i.test(`${mainWeapon.typeLine} ${mainWeapon.baseType}`) && !equipBySlot.has("Offhand");
+  const adviceList = [];
+  for (const slot of SLOT_ORDER2) {
+    if (slot === "Offhand" && isTwoHandWeapon)
+      continue;
+    const item = equipBySlot.get(slot) ?? null;
+    const facts = parseItemFacts(item);
+    const slotCn = SLOT_LABELS_CN[slot] ?? slot;
+    const goalSlotGaps = report.gaps.filter((g) => g.slot === slot && g.severity !== "green");
+    const goalRoadmap = report.roadmap.find((r) => r.slot?.toLowerCase() === slot.toLowerCase());
+    const issues = [];
+    const recommendedBases = [];
+    const mustAffixes = [];
+    const bonusAffixes = [];
+    const avoidNotes = [];
+    let priority = "keep";
+    let tradeQuery = {
+      label: `\u641C ${slotCn}`,
+      game,
+      status: "securable",
+      rarity: "rare",
+      limit: 12
+    };
+    const altTradeQueries = [];
+    if (!item) {
+      issues.push("\u5F53\u524D\u69FD\u4F4D\u4E3A\u7A7A");
+      priority = "P0";
+    } else {
+      if (facts.emptySockets > 0 && game === "poe2") {
+        issues.push(`\u5B58\u5728 ${facts.emptySockets} \u4E2A\u672A\u63D2\u6EE1\u7B26\u6587/\u9B42\u6838\u63D2\u69FD`);
+      }
+      if (goalSlotGaps.length > 0) {
+        for (const g of goalSlotGaps) {
+          issues.push(`\u76EE\u6807\u89C4\u5219\u672A\u8FBE\u6807\uFF1A${g.title}`);
+        }
+      }
+    }
+    if (slot === "Weapon") {
+      const cat = inferWeaponCategory(game, archetype, item);
+      if (archetype === "trap" && game === "poe2") {
+        recommendedBases.push("\u53D1\u6761\u9677\u9631\uFF08+1 \u51B7\u5374\u65F6\u95F4\u6B21\u6570\uFF0C\u8282\u594F\u6700\u987A\uFF09", "\u7CBE\u5DE5\u9677\u9631\uFF08+1 \u9677\u9631\u4E0A\u9650\uFF09", "\u94C5\u94FE\u9677\u9631\uFF08100% \u81EA\u52A8\u91CD\u65B0\u6B66\u88C5\uFF09");
+        mustAffixes.push({ label: "\u9AD8 % \u7269\u7406\u4F24\u5BB3\u63D0\u9AD8 (\u226590%)", tier: "must", statText: "\u7269\u7406\u4F24\u5BB3\u63D0\u9AD8", minValue: 85, reason: "\u7269\u7406\u8F6C\u51B0/\u7A7F\u523A\u7684\u4F24\u5BB3\u6BCD\u4F53" }, { label: "\u9644\u52A0\u7269\u7406\u4F24\u5BB3\uFF08\u7269\u7406\u70B9\u4F24\uFF09\u6216 +3/+4 \u6240\u6709\u9677\u9631\u6280\u80FD\u7B49\u7EA7", tier: "must", statText: "\u9644\u52A0 # \u81F3 # \u7269\u7406\u4F24\u5BB3", minValue: 12, reason: "40E \u4EE5\u5185\u53CC\u7269\u7406\u6027\u4EF7\u6BD4\u6781\u9AD8\uFF0C\u8FDB\u5F02\u754C\u8FFD\u53CC\u7269\u7406+\u9677\u9631\u7B49\u7EA7" });
+        bonusAffixes.push({ label: "+3/+4 \u6240\u6709\u9677\u9631\u6280\u80FD\u7B49\u7EA7", tier: "bonus", statText: "\u6240\u6709\u9677\u9631\u6280\u80FD\u7B49\u7EA7", minValue: 3 }, { label: "\u653B\u51FB\u6280\u80FD\u7684\u5143\u7D20\u4F24\u5BB3\u63D0\u9AD8 (80%+)", tier: "bonus" }, { label: "\u6295\u63B7\u9677\u9631\u51B7\u5374\u56DE\u590D\u901F\u5EA6 / \u7269\u7406\u9B54\u529B\u5077\u53D6", tier: "bonus" }, { label: "\u66B4\u51FB\u7387 / \u66B4\u51FB\u4F24\u5BB3\u52A0\u6210", tier: "bonus" });
+        avoidNotes.push("\u9677\u9631\u770B\u300C\u5355\u53D1\u7269\u7406\u4F24\u5BB3\u533A\u95F4\u300D\xD7\u300C\u9677\u9631\u6280\u80FD\u7B49\u7EA7\u300D\uFF0C\u522B\u88AB\u9AD8\u653B\u901F\u865A\u9AD8\u7684 pDPS \u8BEF\u5BFC", "\u907F\u5F00\u5DF2\u8150\u5316\u65E0\u6CD5\u6253 20% \u54C1\u8D28\u548C 2 \u9897\u94C1\u7B26\u6587\u7684\u9677\u9631");
+        if (level < 70)
+          avoidNotes.push(`\u4E0B\u5355\u524D\u6838\u5BF9\u9700\u6C42\u7B49\u7EA7 \u2264 ${level}`);
+        if (item) {
+          if (item.ilvl != null && level - item.ilvl >= 12) {
+            issues.push(`\u7269\u54C1\u7B49\u7EA7\u4EC5 ${item.ilvl}\uFF08\u843D\u540E\u5F53\u524D\u7B49\u7EA7 ${level - item.ilvl} \u7EA7\uFF09\uFF0C\u57FA\u7840\u767D\u5B57\u8FC7\u4F4E`);
+          }
+          if (facts.physPct < 70) {
+            issues.push(`\u7269\u7406\u4F24\u5BB3\u63D0\u9AD8\u504F\u4F4E\uFF08\u5F53\u524D ${facts.physPct}%\uFF09`);
+          }
+          if (!facts.hasFlatPhys && facts.trapLevelBonus < 2) {
+            issues.push("\u65E2\u65E0\u7269\u7406\u70B9\u4F24\u4E5F\u65E0 +\u6240\u6709\u9677\u9631\u6280\u80FD\u7B49\u7EA7\uFF0C\u6838\u5FC3\u4F24\u5BB3\u4E58\u533A\u7F3A\u5931");
+          }
+          if (/套索陷阱/.test(item.typeLine) && level >= 55) {
+            issues.push("\u300C\u5957\u7D22\u9677\u9631\u300D\u57FA\u5E95\u6536\u76CA\u5F31\u4E8E\u53D1\u6761/\u7CBE\u5DE5/\u94C5\u94FE\u9677\u9631");
+          }
+        }
+        if (issues.length >= 2 || item?.ilvl != null && level - item.ilvl >= 14 && facts.trapLevelBonus < 2) {
+          priority = "P0";
+        } else if (issues.length === 1 || !facts.hasFlatPhys && facts.trapLevelBonus < 3) {
+          priority = "P1";
+        } else if (facts.trapLevelBonus >= 3 && facts.hasFlatPhys && facts.physPct >= 70) {
+          priority = "keep";
+        } else {
+          priority = "P2";
+        }
+        tradeQuery = {
+          label: "\u53CC\u7269\u7406\u9677\u9631\uFF08%\u7269\u7406 + \u7269\u7406\u70B9\u4F24\uFF09",
+          game: "poe2",
+          category: "weapon.trap",
+          rarity: "rare",
+          status: "securable",
+          ilvl: safeIlvlMax ? { min: Math.max(50, level - 8), max: safeIlvlMax } : { min: Math.max(55, level - 6) },
+          price: { currency: budget.currency, max: budget.weaponMax },
+          stats: [
+            { text: "\u7269\u7406\u4F24\u5BB3\u63D0\u9AD8", min: 80 },
+            { text: "\u9644\u52A0 # \u81F3 # \u7269\u7406\u4F24\u5BB3", min: 12 }
+          ],
+          corrupted: false,
+          limit: 12
+        };
+        altTradeQueries.push({
+          label: "\u6280\u80FD\u7B49\u7EA7\u9677\u9631\uFF08%\u7269\u7406 + \u9677\u9631\u7B49\u7EA7\uFF09",
+          game: "poe2",
+          category: "weapon.trap",
+          rarity: "rare",
+          status: "securable",
+          ilvl: safeIlvlMax ? { min: Math.max(52, level - 8), max: safeIlvlMax } : { min: Math.max(58, level - 5) },
+          price: { currency: budget.currency, max: budget.weaponMax },
+          stats: [
+            { text: "\u7269\u7406\u4F24\u5BB3\u63D0\u9AD8", min: 80 },
+            { text: "\u6240\u6709\u9677\u9631\u6280\u80FD\u7B49\u7EA7", min: level >= 70 ? 3 : 2 }
+          ],
+          corrupted: false,
+          limit: 12
+        });
+      } else if (archetype === "minion") {
+        recommendedBases.push(game === "poe1" ? "\u53EC\u96C6\u6CD5\u6756\uFF08\u9AD8\u57FA\u5E95\u53EC\u5524\u4F24\uFF09" : "\u54CD\u9AA8\u77ED\u6756 / \u53EC\u5524\u6CD5\u6756");
+        const minionLvlStat = game === "poe1" ? "\u6240\u6709\u53EC\u5524\u751F\u7269\u6280\u80FD\u5B9D\u77F3\u7B49\u7EA7" : "\u6240\u6709\u53EC\u5524\u751F\u7269\u6280\u80FD\u7B49\u7EA7";
+        mustAffixes.push({ label: "+1/+2 \u6240\u6709\u53EC\u5524\u751F\u7269\u6280\u80FD\u7B49\u7EA7", tier: "must", statText: minionLvlStat, minValue: 1 }, { label: "\u53EC\u5524\u751F\u7269\u4F24\u5BB3\u63D0\u9AD8 (60%+)", tier: "must", statText: "\u53EC\u5524\u751F\u7269\u4F24\u5BB3\u63D0\u9AD8", minValue: 50 });
+        bonusAffixes.push({ label: "\u53EC\u5524\u751F\u7269\u653B\u51FB\u548C\u65BD\u6CD5\u901F\u5EA6\u63D0\u9AD8", tier: "bonus" }, { label: game === "poe1" ? "\u7A7A\u540E\u7F00\uFF08\u5DE5\u827A\u53F0\u89E6\u53D1\u63D2\u69FD\u6CD5\u672F\uFF09" : "\u7CBE\u9B42\u4E0A\u9650 / \u53EC\u5524\u7269\u6297\u6027", tier: "bonus" });
+        avoidNotes.push(game === "poe1" ? "\u6CE8\u610F\u6838\u5BF9\u5DE5\u827A\u53F0\u89E6\u53D1\u540E\u7F00\u662F\u5426\u88AB\u539F\u751F/\u5DE5\u827A\u653B\u901F\u5360\u6EE1" : "\u907F\u5F00\u5DF2\u8150\u5316\u88C5\u5907");
+        if (item && facts.minionLevelBonus < 1 && !facts.isUnique) {
+          issues.push("\u7F3A\u5C11 +\u6240\u6709\u53EC\u5524\u751F\u7269\u6280\u80FD\u7B49\u7EA7");
+          priority = "P1";
+        } else if (goalSlotGaps.length > 0) {
+          priority = "P1";
+        }
+        tradeQuery = {
+          label: `\u641C\u53EC\u5524${slotCn}`,
+          game,
+          category: cat,
+          rarity: "rare",
+          status: "securable",
+          price: { currency: budget.currency, max: budget.weaponMax },
+          stats: [
+            { text: minionLvlStat, min: 1 },
+            { text: "\u53EC\u5524\u751F\u7269\u4F24\u5BB3\u63D0\u9AD8", min: 50 }
+          ],
+          corrupted: false,
+          limit: 12
+        };
+      } else if (archetype === "spell") {
+        const spellLvlStat = game === "poe1" ? "\u6240\u6709\u6CD5\u672F\u6280\u80FD\u5B9D\u77F3\u7B49\u7EA7" : "\u6240\u6709\u6CD5\u672F\u6280\u80FD\u7B49\u7EA7";
+        recommendedBases.push(game === "poe2" ? "\u9AD8\u9636\u5143\u7D20\u6CD5\u6756 / \u957F\u6756" : "\u4EB5\u6E0E\u9B54\u6756 / \u7B26\u6587\u5315\u9996");
+        mustAffixes.push({ label: `+${level >= 70 ? 2 : 1} \u6240\u6709\u6CD5\u672F/\u5BF9\u5E94\u5143\u7D20\u6280\u80FD\u7B49\u7EA7`, tier: "must", statText: spellLvlStat, minValue: level >= 70 ? 2 : 1 }, { label: "\u6CD5\u672F\u4F24\u5BB3\u63D0\u9AD8 (60%+)", tier: "must", statText: "\u6CD5\u672F\u4F24\u5BB3\u63D0\u9AD8", minValue: 55 });
+        bonusAffixes.push({ label: "\u65BD\u6CD5\u901F\u5EA6\u63D0\u9AD8 / \u989D\u5916\u83B7\u5F97\u5143\u7D20\u4F24\u5BB3", tier: "bonus" }, { label: "\u6CD5\u672F\u66B4\u51FB\u7387 / \u66B4\u51FB\u4F24\u5BB3\u52A0\u6210", tier: "bonus" });
+        avoidNotes.push("\u4F18\u5148\u672A\u8150\u5316\u4E14\u5C3D\u91CF\u7559\u7A7A\u4F4D\u65B9\u4FBF\u540E\u7EED\u8865\u9B54/\u5DE5\u827A");
+        if (item && facts.spellLevelBonus < 1 && !facts.isUnique) {
+          issues.push("\u7F3A\u5C11\u6CD5\u672F\u6280\u80FD\u7B49\u7EA7\u52A0\u6210");
+          priority = "P1";
+        }
+        tradeQuery = {
+          label: `\u641C\u6CD5\u672F${slotCn}`,
+          game,
+          category: cat,
+          rarity: "rare",
+          status: "securable",
+          price: { currency: budget.currency, max: budget.weaponMax },
+          stats: [{ text: spellLvlStat, min: 1 }],
+          corrupted: false,
+          limit: 12
+        };
+      } else {
+        recommendedBases.push(`Lv${Math.max(45, level - 8)}+ \u9AD8\u7269\u7406\u5E95\u5B50\u6B66\u5668`);
+        mustAffixes.push({ label: "\u9AD8 % \u7269\u7406\u4F24\u5BB3\u63D0\u9AD8 (\u2265100%)", tier: "must", statText: "\u7269\u7406\u4F24\u5BB3\u63D0\u9AD8", minValue: 95 }, { label: "\u9AD8\u7269\u7406\u70B9\u4F24\uFF08\u6216\u9AD8\u4E09\u5143\u7D20\u70B9\u4F24\uFF09", tier: "must", statText: "\u9644\u52A0 # \u81F3 # \u7269\u7406\u4F24\u5BB3", minValue: 15 });
+        bonusAffixes.push({ label: "\u653B\u51FB\u901F\u5EA6\u63D0\u9AD8", tier: "bonus" }, { label: "\u66B4\u51FB\u7387 / \u66B4\u51FB\u4F24\u5BB3\u52A0\u6210 / +\u653B\u51FB\u6280\u80FD\u7B49\u7EA7", tier: "bonus" });
+        if (item?.ilvl != null && level - item.ilvl >= 15 && !facts.isUnique) {
+          issues.push(`\u7269\u54C1\u7B49\u7EA7 ${item.ilvl} \u660E\u663E\u843D\u540E\u5F53\u524D\u7B49\u7EA7 Lv${level}`);
+          priority = "P0";
+        } else if (item && facts.physPct < 80 && !facts.hasFlatEle && !facts.isUnique) {
+          issues.push("\u6B66\u5668\u589E\u4F24\u4E0E\u70B9\u4F24\u504F\u5F31");
+          priority = "P1";
+        }
+        tradeQuery = {
+          label: `\u641C\u9AD8\u7269\u7406${slotCn}`,
+          game,
+          category: cat,
+          rarity: "rare",
+          status: "securable",
+          price: { currency: budget.currency, max: budget.weaponMax },
+          stats: [{ text: "\u7269\u7406\u4F24\u5BB3\u63D0\u9AD8", min: 90 }],
+          corrupted: false,
+          limit: 12
+        };
+      }
+    } else if (slot === "Belt") {
+      if (game === "poe2") {
+        recommendedBases.push("\u4E07\u7528\u8170\u5E26\uFF0820% \u836F\u5242\u7ACB\u5373\u751F\u6548\uFF0C\u6700\u6551\u547D\uFF09", "\u7CBE\u81F4\u8170\u5E26\uFF082 \u5492\u7B26\u4F4D + \u836F\u5242\u6BCF\u79D2\u5145\u80FD\uFF09", "\u5BBD\u5927/\u4E9A\u9EBB\u8170\u5E26");
+      } else {
+        recommendedBases.push("\u51A5\u6CB3\u7D27\u8EAB\u675F\u5E26\uFF08\u6DF1\u6E0A\u5B54\uFF09", "\u91CD\u9769\u8170\u5E26\uFF08\u529B\u91CF\uFF09", "\u7D20\u5E03\u8170\u5E26");
+      }
+      mustAffixes.push({
+        label: `${lifeStatText} \u2265 +${Math.max(75, minLifeFloor)}`,
+        tier: "must",
+        statText: lifeStatText,
+        minValue: Math.max(75, minLifeFloor)
+      });
+      if (topRes1) {
+        mustAffixes.push({
+          label: `${topRes1.label} \u2265 +${targetResFloor}%`,
+          tier: "must",
+          statText: topRes1.statText,
+          minValue: targetResFloor,
+          reason: `\u5F53\u524D ${topRes1.current}%\uFF08\u7F3A\u53E3 ${topRes1.deficit}%\uFF09`
+        });
+      }
+      if (topRes2) {
+        bonusAffixes.push({
+          label: `${topRes2.label} \u2265 +${Math.max(20, targetResFloor - 5)}%`,
+          tier: "bonus",
+          statText: topRes2.statText,
+          minValue: Math.max(20, targetResFloor - 5),
+          reason: `\u5F53\u524D ${topRes2.current}%\uFF08\u7F3A\u53E3 ${topRes2.deficit}%\uFF09`
+        });
+      }
+      bonusAffixes.push({ label: game === "poe2" ? "\u836F\u5242\u5145\u80FD\u83B7\u53D6 / 2 \u5492\u7B26\u4F4D / \u529B\u91CF" : "\u6DF7\u6C8C\u6297\u6027 / \u836F\u5242\u6301\u7EED\u4E0E\u5145\u80FD / \u529B\u91CF", tier: "bonus" });
+      avoidNotes.push("\u907F\u5F00\u88AB\u9AD8\u8346\u68D8/\u56DE\u84DD\u5E9F\u8BCD\u5360\u6EE1\u7684 0 \u6297\u8170\u5E26");
+      if (item && !facts.isUnique) {
+        if (facts.totalEleRes === 0 && facts.chaosRes === 0 && deficits.length > 0) {
+          issues.push(`\u8170\u5E26 0% \u6297\u6027\uFF0C\u767D\u767D\u6D6A\u8D39\u5927\u989D\u8865\u6297\u69FD\u4F4D\uFF08\u5F53\u524D\u7F3A ${deficits.slice(0, 2).map((d) => `${d.label}${d.current}%`).join("\u3001")}\uFF09`);
+          priority = eleDeficits.some((d) => d.deficit >= 25) ? "P0" : "P1";
+        }
+        if (facts.life < minLifeFloor && defenceFlavor !== "es") {
+          issues.push(`\u751F\u547D\u504F\u4F4E\uFF08\u5F53\u524D +${facts.life}\uFF09`);
+          if (priority === "keep")
+            priority = "P1";
+        }
+      }
+      const beltStats = [{ text: lifeStatText, min: Math.max(75, minLifeFloor) }];
+      if (topRes1)
+        beltStats.push({ text: topRes1.statText, min: targetResFloor });
+      tradeQuery = {
+        label: `\u641C\u9AD8\u8840${topRes1 ? `+${topRes1.label.slice(0, 2)}\u6297` : ""}\u8170\u5E26`,
+        game,
+        category: "accessory.belt",
+        rarity: "rare",
+        status: "securable",
+        price: { currency: budget.currency, max: budget.jewelryMax },
+        stats: beltStats,
+        corrupted: false,
+        limit: 12
+      };
+      if (topRes1 && topRes2) {
+        altTradeQueries.push({
+          label: `\u53CC\u6297\u8170\u5E26\uFF08${topRes1.label.slice(0, 2)}+${topRes2.label.slice(0, 2)}\u6297+\u8840\uFF09`,
+          game,
+          category: "accessory.belt",
+          rarity: "rare",
+          status: "securable",
+          price: { currency: budget.currency, max: Math.ceil(budget.jewelryMax * 1.5) },
+          stats: [
+            { text: lifeStatText, min: Math.max(65, minLifeFloor - 10) },
+            { text: topRes1.statText, min: Math.max(22, targetResFloor - 5) },
+            { text: topRes2.statText, min: Math.max(20, targetResFloor - 8) }
+          ],
+          corrupted: false,
+          limit: 12
+        });
+      }
+    } else if (slot === "Ring" || slot === "Ring2") {
+      if (topRes1 && RESIST_META[topRes1.element].poe2RingBase) {
+        recommendedBases.push(`${RESIST_META[topRes1.element].poe2RingBase}\uFF08\u57FA\u5E95\u81EA\u5E26 ${topRes1.label}\uFF09`);
+      }
+      if (topRes2 && RESIST_META[topRes2.element].poe2RingBase) {
+        recommendedBases.push(`${RESIST_META[topRes2.element].poe2RingBase}\uFF08\u57FA\u5E95\u81EA\u5E26 ${topRes2.label}\uFF09`);
+      }
+      if (game === "poe1") {
+        recommendedBases.push("\u7D2B\u6676\u6212\u6307\uFF08\u6DF7\u6C8C\u6297\u57FA\u5E95\uFF09", "\u53CC\u7389\u6212\u6307", "\u9AA8\u73AF\uFF08\u53EC\u5524\u4E13\u7528\uFF09");
+      } else {
+        recommendedBases.push("\u4E09\u76F8\u6212\u6307\uFF08\u5168\u5143\u7D20\u6297\uFF09", "\u953B\u94C1\u6212\u6307\uFF08\u7269\u7406\u70B9\u4F24\uFF09");
+      }
+      if (defenceFlavor !== "es") {
+        mustAffixes.push({
+          label: `${lifeStatText} \u2265 +${Math.max(50, minLifeFloor - 15)}`,
+          tier: "must",
+          statText: lifeStatText,
+          minValue: Math.max(50, minLifeFloor - 15)
+        });
+      }
+      if (topRes1) {
+        mustAffixes.push({
+          label: `${topRes1.label} \u2265 +${targetResFloor}%`,
+          tier: "must",
+          statText: topRes1.statText,
+          minValue: targetResFloor,
+          reason: `\u5F53\u524D ${topRes1.current}%`
+        });
+      }
+      if (topRes2) {
+        mustAffixes.push({
+          label: `${topRes2.label} \u2265 +${Math.max(20, targetResFloor - 5)}%`,
+          tier: "must",
+          statText: topRes2.statText,
+          minValue: Math.max(20, targetResFloor - 5),
+          reason: `\u5F53\u524D ${topRes2.current}%`
+        });
+      }
+      if (archetype === "trap" || archetype === "attack") {
+        bonusAffixes.push({ label: "\u653B\u51FB\u9644\u52A0\u7269\u7406 / \u51B0\u971C / \u5143\u7D20\u70B9\u4F24", tier: "bonus" });
+      } else if (archetype === "minion") {
+        bonusAffixes.push({ label: "\u53EC\u5524\u751F\u7269\u4F24\u5BB3 / \u653B\u65BD\u901F / \u6DF7\u6C8C\u6297\u6027", tier: "bonus" });
+      } else {
+        bonusAffixes.push({ label: "\u65BD\u6CD5\u901F\u5EA6 / \u9B54\u529B\u518D\u751F / \u80FD\u91CF\u62A4\u76FE", tier: "bonus" });
+      }
+      bonusAffixes.push({ label: "\u7F3A\u53E3\u5C5E\u6027\uFF08\u529B\u91CF / \u654F\u6377 / \u667A\u6167\uFF09\u6216\u9B54\u529B\u518D\u751F", tier: "bonus" });
+      if (facts.hasUnsetSlot) {
+        avoidNotes.push("\u5F53\u524D\u4F69\u6234\u6F5C\u80FD\u4E4B\u6212\uFF08+1 \u6280\u80FD\u680F\uFF09\uFF0C\u66FF\u6362\u524D\u786E\u8BA4\u662F\u5426\u4F1A\u5C11 1 \u4E2A\u6280\u80FD\u4F4D");
+      }
+      avoidNotes.push("\u4F18\u5148\u9009\u7EA2\u7389/\u84DD\u7389\u6297\u6027\u57FA\u5E95\u6212\uFF0C1\u201310E \u5373\u53EF\u7701\u51FA 50%+ \u53CC\u6297");
+      if (item && !facts.isUnique) {
+        const missingLife = facts.life < 35 && defenceFlavor !== "es";
+        const missingRes = facts.totalEleRes < 15 && facts.chaosRes < 15;
+        if (missingLife && missingRes && deficits.length > 0) {
+          issues.push(`0 \u751F\u547D + 0 \u6297\u6027\u7EAF\u8F93\u51FA\u6212\uFF08\u5F53\u524D\u6297\u6027\u7F3A\u53E3\u5927\uFF09`);
+          priority = facts.hasUnsetSlot ? "P2" : eleDeficits.some((d) => d.deficit >= 25) ? "P0" : "P1";
+        } else if (missingRes && eleDeficits.some((d) => d.deficit >= 30)) {
+          issues.push("\u7F3A\u5C11\u7F3A\u53E3\u5143\u7D20\u6297\u6027");
+          priority = facts.hasUnsetSlot ? "P2" : "P1";
+        } else if (missingLife) {
+          issues.push("\u7F3A\u5C11\u751F\u547D\u4E0A\u9650");
+          priority = "P2";
+        }
+      }
+      if (game === "poe2" && topRes1 && topRes2 && RESIST_META[topRes1.element].poe2RingBase) {
+        tradeQuery = {
+          label: `${RESIST_META[topRes1.element].poe2RingBase}\uFF08\u57FA\u5E95${topRes1.label.slice(0, 2)}\u6297+${topRes2.label.slice(0, 2)}\u6297+\u8840\uFF09`,
+          game: "poe2",
+          type: RESIST_META[topRes1.element].poe2RingBase,
+          rarity: "rare",
+          status: "securable",
+          price: { currency: budget.currency, max: budget.jewelryMax },
+          stats: [
+            { text: lifeStatText, min: Math.max(45, minLifeFloor - 20) },
+            { text: topRes2.statText, min: Math.max(20, targetResFloor - 5) }
+          ],
+          corrupted: false,
+          limit: 12
+        };
+        if (RESIST_META[topRes2.element].poe2RingBase) {
+          altTradeQueries.push({
+            label: `${RESIST_META[topRes2.element].poe2RingBase}\uFF08\u57FA\u5E95${topRes2.label.slice(0, 2)}\u6297+${topRes1.label.slice(0, 2)}\u6297+\u8840\uFF09`,
+            game: "poe2",
+            type: RESIST_META[topRes2.element].poe2RingBase,
+            rarity: "rare",
+            status: "securable",
+            price: { currency: budget.currency, max: budget.jewelryMax },
+            stats: [
+              { text: lifeStatText, min: Math.max(45, minLifeFloor - 20) },
+              { text: topRes1.statText, min: Math.max(20, targetResFloor - 5) }
+            ],
+            corrupted: false,
+            limit: 12
+          });
+        }
+      } else {
+        const ringStats = [];
+        if (defenceFlavor !== "es")
+          ringStats.push({ text: lifeStatText, min: Math.max(45, minLifeFloor - 20) });
+        if (topRes1)
+          ringStats.push({ text: topRes1.statText, min: targetResFloor });
+        if (topRes2)
+          ringStats.push({ text: topRes2.statText, min: Math.max(20, targetResFloor - 5) });
+        tradeQuery = {
+          label: `\u641C\u53CC\u6297\u751F\u547D${slotCn}`,
+          game,
+          category: "accessory.ring",
+          rarity: "rare",
+          status: "securable",
+          price: { currency: budget.currency, max: budget.jewelryMax },
+          stats: ringStats,
+          corrupted: false,
+          limit: 12
+        };
+      }
+    } else if (slot === "Boots") {
+      const targetMs = level >= 70 ? 30 : 25;
+      recommendedBases.push(defenceFlavor === "ev_es" || defenceFlavor === "es" ? "\u9AD8\u95EA\u907F/\u80FD\u91CF\u62A4\u76FE\u5E95\u5B50\u978B" : "\u9AD8\u62A4\u7532/\u95EA\u907F\u5E95\u5B50\u978B");
+      mustAffixes.push({ label: `\u79FB\u52A8\u901F\u5EA6\u63D0\u9AD8 \u2265 ${targetMs}%`, tier: "must", statText: msStatText, minValue: targetMs, reason: "\u8D70\u4F4D\u8EB2 Boss \u6280\u80FD\u521A\u9700" }, { label: `${lifeStatText} \u2265 +${minLifeFloor}`, tier: "must", statText: lifeStatText, minValue: minLifeFloor });
+      if (topRes1) {
+        bonusAffixes.push({
+          label: `${topRes1.label} \u2265 +${targetResFloor}%`,
+          tier: "bonus",
+          statText: topRes1.statText,
+          minValue: targetResFloor
+        });
+      }
+      if (topRes2) {
+        bonusAffixes.push({ label: `${topRes2.label} / \u6DF7\u6C8C\u6297\u6027`, tier: "bonus" });
+      }
+      avoidNotes.push("\u94C1\u5F8B\uFF1A\u7EDD\u4E0D\u6362\u6389\u9AD8\u79FB\u901F\u978B\u53BB\u7A7F 0 \u79FB\u901F\u9EC4\u978B");
+      if (item && !facts.isUnique) {
+        if (facts.moveSpeed < 20) {
+          issues.push(`\u79FB\u901F\u8FC7\u4F4E\uFF08\u5F53\u524D ${facts.moveSpeed}%\uFF0C\u76EE\u6807 \u2265 ${targetMs}%\uFF09`);
+          priority = "P0";
+        } else if (facts.moveSpeed < targetMs && level >= 72) {
+          issues.push(`\u79FB\u901F ${facts.moveSpeed}% \u53EF\u5347\u7EA7\u5230 ${targetMs}%`);
+          priority = "P2";
+        }
+        if (facts.life < 40 && defenceFlavor !== "es") {
+          issues.push(`\u751F\u547D\u504F\u4F4E\uFF08+${facts.life}\uFF09`);
+          if (priority === "keep")
+            priority = "P2";
+        }
+      }
+      const bootStats = [{ text: msStatText, min: targetMs }];
+      if (topRes1)
+        bootStats.push({ text: topRes1.statText, min: Math.max(20, targetResFloor - 5) });
+      tradeQuery = {
+        label: `\u641C ${targetMs}% \u79FB\u901F${topRes1 ? `+${topRes1.label.slice(0, 2)}\u6297` : ""}\u978B`,
+        game,
+        category: "armour.boots",
+        rarity: "rare",
+        status: "securable",
+        price: { currency: budget.currency, max: budget.armourMax },
+        stats: bootStats,
+        corrupted: false,
+        limit: 12
+      };
+    } else if (slot === "Gloves") {
+      recommendedBases.push(defenceFlavor === "ev_es" ? "\u95EA\u907F+\u80FD\u91CF\u62A4\u76FE\u624B\u5957" : "\u9AD8\u9632\u5FA1\u5E95\u5B50\u624B\u5957");
+      if (archetype === "trap" || archetype === "attack") {
+        mustAffixes.push({ label: "\u653B\u51FB\u9644\u52A0\u7269\u7406 / \u51B0\u971C / \u5143\u7D20\u70B9\u4F24", tier: "must" }, { label: `${lifeStatText} \u2265 +${minLifeFloor}`, tier: "must", statText: lifeStatText, minValue: minLifeFloor });
+        bonusAffixes.push({ label: "\u653B\u51FB\u901F\u5EA6\u63D0\u9AD8 / \u7F3A\u53E3\u5143\u7D20\u6297\u6027 / \u66B4\u51FB", tier: "bonus" });
+      } else {
+        mustAffixes.push({ label: `${lifeStatText} \u2265 +${minLifeFloor}`, tier: "must", statText: lifeStatText, minValue: minLifeFloor });
+        if (topRes1)
+          mustAffixes.push({ label: `${topRes1.label} \u2265 +${targetResFloor}%`, tier: "must", statText: topRes1.statText, minValue: targetResFloor });
+        bonusAffixes.push({ label: archetype === "minion" ? "\u53EC\u5524\u751F\u7269\u4F24\u5BB3 / \u547D\u4E2D / \u6DF7\u6C8C\u6297\u6027" : "\u65BD\u6CD5\u901F\u5EA6 / \u6297\u6027 / \u62A4\u76FE", tier: "bonus" });
+      }
+      if (item && !facts.isUnique) {
+        if ((archetype === "trap" || archetype === "attack") && !facts.hasAttackFlat) {
+          issues.push("\u7F3A\u5C11\u653B\u51FB\u9644\u52A0\u70B9\u4F24");
+          priority = "P1";
+        }
+        if (facts.life < 45 && defenceFlavor !== "es") {
+          issues.push(`\u751F\u547D\u504F\u4F4E\uFF08+${facts.life}\uFF09`);
+          if (priority === "keep")
+            priority = "P2";
+        }
+      }
+      const gloveStats = [{ text: lifeStatText, min: minLifeFloor }];
+      if (topRes1)
+        gloveStats.push({ text: topRes1.statText, min: Math.max(20, targetResFloor - 5) });
+      tradeQuery = {
+        label: `\u641C\u9AD8\u8840${topRes1 ? `+${topRes1.label.slice(0, 2)}\u6297` : ""}\u624B\u5957`,
+        game,
+        category: "armour.gloves",
+        rarity: "rare",
+        status: "securable",
+        price: { currency: budget.currency, max: budget.armourMax },
+        stats: gloveStats,
+        corrupted: false,
+        limit: 12
+      };
+    } else if (slot === "Helm") {
+      recommendedBases.push(defenceFlavor === "ev_es" ? "\u95EA\u907F+\u80FD\u91CF\u62A4\u76FE\u5934\u76D4" : "\u9AD8\u9632\u5FA1\u5E95\u5B50\u5934\u76D4");
+      mustAffixes.push({
+        label: defenceFlavor === "es" ? `${esStatText} \u9AD8\u76FE\u5E95\u5B50` : `${lifeStatText} \u2265 +${Math.max(80, minLifeFloor)}`,
+        tier: "must",
+        statText: defenceFlavor === "es" ? esStatText : lifeStatText,
+        minValue: Math.max(80, minLifeFloor)
+      });
+      if (topRes1) {
+        bonusAffixes.push({ label: `${topRes1.label} \u2265 +${targetResFloor}%`, tier: "bonus", statText: topRes1.statText, minValue: targetResFloor });
+      }
+      if (archetype === "minion") {
+        mustAffixes.push({ label: "+2 \u6240\u6709\u53EC\u5524\u751F\u7269\u6280\u80FD\u5B9D\u77F3\u7B49\u7EA7\uFF08\u53EC\u5524\u5934\uFF09", tier: "must" });
+      } else {
+        bonusAffixes.push({ label: "\u66B4\u51FB\u7387 / \u7F3A\u53E3\u5C5E\u6027 / \u7269\u54C1\u7A00\u6709\u5EA6 / \u53CC\u6297", tier: "bonus" });
+      }
+      if (item && !facts.isUnique) {
+        if (facts.life < minLifeFloor && facts.es < 120) {
+          issues.push(`\u8840/\u76FE\u57FA\u7EBF\u504F\u4F4E\uFF08\u8840 +${facts.life} / \u76FE +${facts.es}\uFF09`);
+          priority = "P1";
+        } else if (facts.totalEleRes === 0 && eleDeficits.length > 0 && facts.life < 180) {
+          issues.push("0 \u6297\u6027\u5934\u76D4\uFF08\u82E5\u5DF2\u63D2\u6297\u6027\u7B26\u6587\u53EF\u6682\u7559\uFF09");
+          priority = "P2";
+        }
+      }
+      const helmStats = [{ text: lifeStatText, min: Math.max(80, minLifeFloor) }];
+      if (topRes1)
+        helmStats.push({ text: topRes1.statText, min: Math.max(22, targetResFloor - 5) });
+      tradeQuery = {
+        label: `\u641C\u9AD8\u8840${topRes1 ? `+${topRes1.label.slice(0, 2)}\u6297` : ""}\u5934\u76D4`,
+        game,
+        category: "armour.helmet",
+        rarity: "rare",
+        status: "securable",
+        price: { currency: budget.currency, max: budget.armourMax },
+        stats: helmStats,
+        corrupted: false,
+        limit: 12
+      };
+    } else if (slot === "BodyArmour") {
+      recommendedBases.push(game === "poe2" ? defenceFlavor === "ev_es" ? "\u6E05\u7B97\u5916\u8863\uFF08\u6F5C\u884C\u5C3E\u6D41\uFF09 / \u730E\u9E70\u5E08\u5916\u8863\uFF085%\u79FB\u901F\uFF09 / \u6F2B\u6B65\u8005\u5916\u8863\uFF08\u6DF7\u6C8C\u6297\uFF09 / \u523A\u5BA2\u675F\u8863" : "\u5C42\u53E0\u9501\u7532\uFF0819%\u51B7\u5374\uFF09 / \u730E\u9E70\u5E08\u5916\u8863\uFF085%\u79FB\u901F\uFF09 / \u523A\u5BA2\u675F\u8863" : "\u9AD8\u5E95\u5B50 6L \u80F8\u7532");
+      mustAffixes.push({
+        label: `${lifeStatText} \u2265 +${Math.max(100, minLifeFloor + 20)}\uFF08\u6216\u9AD8\u62A4\u76FE/\u95EA\u907F\u5E95\u5B50\uFF09`,
+        tier: "must",
+        statText: lifeStatText,
+        minValue: Math.max(100, minLifeFloor + 20)
+      });
+      if (topRes1) {
+        bonusAffixes.push({ label: `${topRes1.label} \u2265 +${targetResFloor}%`, tier: "bonus", statText: topRes1.statText, minValue: targetResFloor });
+      }
+      bonusAffixes.push({
+        label: game === "poe2" ? "\u95EA\u907F\u4E0E\u80FD\u91CF\u62A4\u76FE\u63D0\u9AD8 % / \u95EA\u907F\u504F\u8F6C\u503C (Deflection) / \u53CC\u6297\uFF08\u7CBE\u9B42\u4EC5\u56DB\u5F00 120+ \u65F6\u624D\u9700\u5360\u524D\u7F00\uFF09" : "\u989D\u5916\u7269\u7406\u51CF\u4F24 / \u6DF7\u6C8C\u6297\u6027 / \u6CD5\u672F\u538B\u5236",
+        tier: "bonus"
+      });
+      if (item && !facts.isUnique) {
+        if (game === "poe1" && (item.links ?? 0) < 6 && level >= 75) {
+          issues.push(`\u80F8\u7532\u975E 6L\uFF08\u5F53\u524D ${item.links ?? "?"}L\uFF09`);
+          priority = "P0";
+        } else if (facts.life < 90 && facts.es < 250 && facts.cooldownRecovery === 0 && facts.spirit === 0) {
+          issues.push("\u80F8\u7532\u8840\u76FE\u9632\u5FA1\u4E0E\u529F\u80FD\u8BCD\u7F00\u504F\u5F31");
+          priority = "P1";
+        }
+      }
+      const chestStats = [{ text: lifeStatText, min: Math.max(95, minLifeFloor + 15) }];
+      if (topRes1)
+        chestStats.push({ text: topRes1.statText, min: Math.max(25, targetResFloor - 5) });
+      tradeQuery = {
+        label: `\u641C\u9AD8\u8840${topRes1 ? `+${topRes1.label.slice(0, 2)}\u6297` : ""}\u80F8\u7532`,
+        game,
+        category: "armour.chest",
+        rarity: "rare",
+        status: "securable",
+        price: { currency: budget.currency, max: budget.armourMax },
+        stats: chestStats,
+        corrupted: false,
+        links: game === "poe1" && level >= 75 ? 6 : void 0,
+        limit: 12
+      };
+      if (game === "poe2") {
+        const evEsStats = [
+          { text: "\u95EA\u907F\u4E0E\u80FD\u91CF\u62A4\u76FE\u63D0\u9AD8", min: level >= 72 ? 90 : 70 },
+          { text: lifeStatText, min: Math.max(90, minLifeFloor + 10) }
+        ];
+        if (topRes1)
+          evEsStats.push({ text: topRes1.statText, min: Math.max(22, targetResFloor - 5) });
+        altTradeQueries.push({
+          label: `\u9AD8\u95EA\u907F\u62A4\u76FE+\u8840${topRes1 ? `+${topRes1.label.slice(0, 2)}\u6297` : ""}\uFF08\u4E0D\u5360\u7CBE\u9B42\u524D\u7F00\uFF09`,
+          game: "poe2",
+          category: "armour.chest",
+          rarity: "rare",
+          status: "securable",
+          price: { currency: budget.currency, max: budget.armourMax },
+          stats: evEsStats,
+          corrupted: false,
+          limit: 12
+        });
+      }
+    } else if (slot === "Amulet") {
+      recommendedBases.push(game === "poe2" ? "\u661F\u8F89\u9879\u94FE\uFF08\u5168\u5C5E\u6027\uFF09 / \u592A\u9633\u9879\u94FE\uFF08\u7CBE\u9B42\uFF09" : "\u9ED1\u66DC\u62A4\u8EAB\u7B26 / \u739B\u7459\u62A4\u8EAB\u7B26");
+      if (archetype === "trap" && game === "poe2") {
+        mustAffixes.push({ label: "+2/+3 \u6240\u6709\u9677\u9631\u6280\u80FD\u7B49\u7EA7", tier: "must", statText: "\u6240\u6709\u9677\u9631\u6280\u80FD\u7B49\u7EA7", minValue: 2 });
+      } else if (archetype === "minion") {
+        mustAffixes.push({ label: "+1/+2 \u5168\u90E8\u6280\u80FD\u6216\u53EC\u5524\u6280\u80FD\u7B49\u7EA7", tier: "must" });
+      } else if (archetype === "spell") {
+        mustAffixes.push({ label: "+2/+3 \u6240\u6709\u6CD5\u672F\u6280\u80FD\u7B49\u7EA7", tier: "must" });
+      } else {
+        mustAffixes.push({ label: "+\u6280\u80FD\u7B49\u7EA7 / \u66B4\u51FB / \u653B\u51FB\u70B9\u4F24", tier: "must" });
+      }
+      bonusAffixes.push({ label: game === "poe2" ? "\u7CBE\u9B42\u4E0A\u9650 (+30~50)" : "\u6D82\u6CB9\u5927\u70B9 / \u9B54\u529B\u4FDD\u7559\u6548\u7387", tier: "bonus" }, { label: `${lifeStatText} + \u7F3A\u53E3\u6297\u6027 + \u5C5E\u6027`, tier: "bonus" });
+      if (item && !facts.isUnique) {
+        if (archetype === "trap" && facts.trapLevelBonus >= 2) {
+          if (level >= 78 && facts.life < 50 && facts.spirit === 0) {
+            issues.push("\u5DF2\u6709 +\u9677\u9631\u7B49\u7EA7\uFF0C\u540E\u671F\u53EF\u6362\u5E26\u751F\u547D/\u7CBE\u9B42/\u6297\u6027\u7684\u9AD8\u914D\u7248");
+            priority = "P2";
+          }
+        } else if (facts.skillLevelBonus === 0 && level >= 60) {
+          issues.push("\u9879\u94FE\u7F3A\u5C11 +\u6280\u80FD\u7B49\u7EA7\u6838\u5FC3\u8BCD\u7F00");
+          priority = "P1";
+        }
+      }
+      const ammyStats = [];
+      if (archetype === "trap" && game === "poe2") {
+        ammyStats.push({ text: "\u6240\u6709\u9677\u9631\u6280\u80FD\u7B49\u7EA7", min: 2 });
+      } else if (topRes1) {
+        ammyStats.push({ text: topRes1.statText, min: targetResFloor });
+      }
+      if (defenceFlavor !== "es")
+        ammyStats.push({ text: lifeStatText, min: 45 });
+      tradeQuery = {
+        label: `\u641C\u6838\u5FC3${slotCn}`,
+        game,
+        category: "accessory.amulet",
+        rarity: "rare",
+        status: "securable",
+        price: { currency: budget.currency, max: budget.jewelryMax },
+        stats: ammyStats,
+        corrupted: false,
+        limit: 12
+      };
+    } else if (slot === "Offhand") {
+      const cat = inferOffhandCategory(game, item);
+      recommendedBases.push(cat === "armour.quiver" ? "\u9AD8\u70B9\u4F24\u7BAD\u888B" : cat === "armour.focus" ? "\u9AD8\u62A4\u76FE+\u6280\u80FD\u7B49\u7EA7\u6CD5\u5668" : "\u9AD8\u683C\u6321\u76FE\u724C");
+      mustAffixes.push({ label: `${lifeStatText} / ${esStatText}`, tier: "must", statText: lifeStatText, minValue: minLifeFloor });
+      if (topRes1)
+        mustAffixes.push({ label: `${topRes1.label} \u2265 +${targetResFloor}%`, tier: "must", statText: topRes1.statText, minValue: targetResFloor });
+      bonusAffixes.push({ label: "\u683C\u6321\u51E0\u7387 / \u6280\u80FD\u7B49\u7EA7 / \u66B4\u51FB / \u6DF7\u6C8C\u6297\u6027", tier: "bonus" });
+      if (item && !facts.isUnique && facts.life < 40 && facts.es < 120 && facts.totalEleRes < 20) {
+        issues.push("\u526F\u624B\u8840\u76FE\u4E0E\u6297\u6027\u504F\u5F31");
+        priority = "P1";
+      }
+      tradeQuery = {
+        label: `\u641C\u5347\u7EA7${slotCn}`,
+        game,
+        category: cat,
+        rarity: "rare",
+        status: "securable",
+        price: { currency: budget.currency, max: budget.armourMax },
+        stats: topRes1 ? [{ text: topRes1.statText, min: Math.max(20, targetResFloor - 5) }] : [],
+        corrupted: false,
+        limit: 12
+      };
+    }
+    if (goalRoadmap) {
+      if (goalRoadmap.priority === "P0" && priority !== "P0")
+        priority = "P0";
+      else if (goalRoadmap.priority === "P1" && priority === "keep")
+        priority = "P1";
+      issues.push(`\u5927\u4EF6\u8DEF\u7EBF #${goalRoadmap.order}\uFF1A${goalRoadmap.title}\uFF08${goalRoadmap.estimatedCost}\uFF09`);
+      if (goalRoadmap.tradeHint) {
+        altTradeQueries.unshift(goalRoadmap.tradeHint);
+      }
+    }
+    const verdictMap = {
+      P0: "\u5FC5\u6362",
+      P1: "\u4F18\u5148\u5347\u7EA7",
+      P2: "\u53EF\u4F18\u5316",
+      keep: "\u6682\u7559"
+    };
+    const isJewelrySlot = slot === "Ring" || slot === "Ring2" || slot === "Belt" || slot === "Amulet";
+    const levelGateThreshold = game === "poe2" ? 78 : 70;
+    const slotIlvlCap = level < levelGateThreshold ? Math.min(levelGateThreshold, level + (isJewelrySlot ? 3 : 1)) : void 0;
+    const withLevelCap = (q) => {
+      if (slotIlvlCap == null)
+        return q;
+      const existingMax = q.ilvl?.max;
+      const maxVal = existingMax != null ? Math.min(existingMax, slotIlvlCap) : slotIlvlCap;
+      const minVal = q.ilvl?.min != null ? Math.min(q.ilvl.min, Math.max(1, maxVal - 4)) : void 0;
+      return {
+        ...q,
+        ilvl: {
+          ...minVal != null ? { min: minVal } : {},
+          max: maxVal
+        }
+      };
+    };
+    const cappedTradeQuery = withLevelCap(tradeQuery);
+    const cappedAltQueries = altTradeQueries.map(withLevelCap);
+    if (slotIlvlCap != null && !avoidNotes.some((n) => /需求等级|限制物等/.test(n))) {
+      avoidNotes.push(`\u5DF2\u6309\u5F53\u524D Lv${level} \u81EA\u52A8\u9650\u5236\u7269\u7B49 \u2264 ${slotIlvlCap}\uFF08\u9632\u4E70\u5230\u7A7F\u4E0D\u4E86\u7684\u9AD8\u7B49\u7EA7\u5E95\u5B50\uFF09`);
+    }
+    const budgetMax = slot === "Weapon" ? budget.weaponMax : isJewelrySlot ? budget.jewelryMax : budget.armourMax;
+    adviceList.push({
+      slot,
+      slotCn,
+      priority,
+      verdict: verdictMap[priority],
+      archetype,
+      currentItem: item ? {
+        itemKey: item.itemKey,
+        name: item.name,
+        typeLine: item.typeLine,
+        baseType: item.baseType,
+        rarity: item.rarity,
+        ilvl: item.ilvl,
+        corrupted: item.corrupted,
+        links: item.links,
+        keyStats: summarizeKeyStats(item, facts)
+      } : null,
+      issues,
+      recommendedBases,
+      mustAffixes,
+      bonusAffixes,
+      avoidNotes,
+      estimatedBudget: goalRoadmap?.estimatedCost ?? formatBudgetRange(budgetMax, budget.currencyCn),
+      tradeQuery: cappedTradeQuery,
+      altTradeQueries: cappedAltQueries.length > 0 ? cappedAltQueries : void 0
+    });
+  }
+  return adviceList.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority));
+}
+function normalizePriceUnit(listing, game) {
+  const amt = listing.price?.amount;
+  const cur = (listing.price?.currency ?? "").toLowerCase();
+  if (typeof amt !== "number" || !Number.isFinite(amt) || amt <= 0)
+    return null;
+  if (cur === "divine" || cur === "\u795E\u5723\u77F3")
+    return amt * (game === "poe2" ? 80 : 120);
+  if (cur === "exalted" || cur === "\u5D07\u9AD8\u77F3")
+    return amt;
+  if (cur === "chaos" || cur === "\u6DF7\u6C8C\u77F3")
+    return game === "poe2" ? amt * 4 : amt;
+  if (cur === "alch" || cur === "regal" || cur === "vaal")
+    return amt * 0.5;
+  return amt;
+}
+function formatListingPrice(listing) {
+  if (!listing.price || listing.price.amount == null)
+    return "\u65E0\u6807\u4EF7";
+  return `${listing.price.amount} ${listing.price.currency ?? ""}`.trim();
+}
+function scoreAndRankTradeCandidates(opts) {
+  const { advice, searchResult, queryUsed, characterLevel } = opts;
+  const topK = opts.topK ?? 3;
+  const game = searchResult.game;
+  const scored = [];
+  const eliminated = [];
+  for (const listing of searchResult.listings) {
+    const title = listing.item.name && listing.item.name !== listing.item.typeLine ? `${listing.item.name}\uFF08${listing.item.typeLine}\uFF09` : listing.item.typeLine || listing.item.baseType || "\u672A\u77E5\u7269\u54C1";
+    const priceText = formatListingPrice(listing);
+    if (listing.item.corrupted && queryUsed.corrupted === false) {
+      eliminated.push({ title, priceText, reason: "\u5DF2\u8150\u5316\uFF0C\u65E0\u6CD5\u6253\u5B54/\u8865\u54C1\u8D28/\u5DE5\u827A\u53F0\u6539\u8BCD" });
+      continue;
+    }
+    const allMods = [
+      ...listing.item.implicitMods ?? [],
+      ...listing.item.fracturedMods ?? [],
+      ...listing.item.explicitMods ?? [],
+      ...listing.item.craftedMods ?? [],
+      ...listing.item.runeMods ?? []
+    ];
+    const modsToParse = allMods.length > 0 ? allMods : listing.item.modsCn;
+    const fakeItem = {
+      itemKey: listing.listingId,
+      slot: advice.slot,
+      locationKind: "trade",
+      rarity: listing.item.rarity,
+      name: listing.item.name,
+      typeLine: listing.item.typeLine,
+      baseType: listing.item.baseType,
+      ilvl: listing.item.ilvl,
+      corrupted: listing.item.corrupted,
+      links: null,
+      sockets: listing.item.sockets ?? null,
+      socketCount: null,
+      socketedCount: null,
+      icon: null,
+      modsText: modsToParse,
+      rawModsText: modsToParse
+    };
+    const facts = parseItemFacts(fakeItem);
+    let score = 20;
+    const matched = [];
+    const warnings = [];
+    if (advice.slot === "Weapon" && advice.archetype === "trap") {
+      if (facts.physPct >= 120) {
+        score += 24;
+        matched.push(`\u7269\u7406+${facts.physPct}%`);
+      } else if (facts.physPct >= 85) {
+        score += 16;
+        matched.push(`\u7269\u7406+${facts.physPct}%`);
+      }
+      if (facts.hasFlatPhys) {
+        const pts = facts.flatPhysAvg >= 22 ? 22 : 14;
+        score += pts;
+        matched.push(`\u9AD8\u7269\u7406\u70B9\u4F24(~${Math.round(facts.flatPhysAvg)})`);
+      }
+      if (facts.trapLevelBonus >= 4) {
+        score += 26;
+        matched.push(`+${facts.trapLevelBonus} \u9677\u9631\u7B49\u7EA7`);
+      } else if (facts.trapLevelBonus >= 2) {
+        score += 18;
+        matched.push(`+${facts.trapLevelBonus} \u9677\u9631\u7B49\u7EA7`);
+      }
+      if (/发条陷阱/.test(listing.item.typeLine)) {
+        score += 10;
+        matched.push("\u53D1\u6761(+1\u51B7\u5374\u6B21\u6570)");
+      } else if (/精工陷阱/.test(listing.item.typeLine)) {
+        score += 8;
+        matched.push("\u7CBE\u5DE5(+1\u9677\u9631\u4E0A\u9650)");
+      } else if (/铅链陷阱/.test(listing.item.typeLine)) {
+        score += 8;
+        matched.push("\u94C5\u94FE(\u81EA\u52A8\u91CD\u88C5)");
+      } else if (/套索陷阱/.test(listing.item.typeLine)) {
+        score -= 6;
+        warnings.push("\u5957\u7D22\u57FA\u5E95\u504F\u5F31");
+      }
+      if (modsToParse.some((m) => /攻击技能的元素伤害提高\s*(?:[89]\d|1\d\d)%/.test(m))) {
+        score += 12;
+        matched.push("\u9AD8\u653B\u51FB\u5143\u7D20\u4F24");
+      }
+      if (facts.cooldownRecovery > 0) {
+        score += 8;
+        matched.push(`\u51B7\u5374+${facts.cooldownRecovery}%`);
+      }
+      if (modsToParse.some((m) => /转化为魔力偷取/.test(m))) {
+        score += 5;
+        matched.push("\u9B54\u529B\u5077\u53D6");
+      }
+      if (facts.hasCrit) {
+        score += 5;
+        matched.push("\u66B4\u51FB\u8BCD\u7F00");
+      }
+    } else {
+      if (facts.life >= 100) {
+        score += 22;
+        matched.push(`+${facts.life} \u751F\u547D`);
+      } else if (facts.life >= 65) {
+        score += 15;
+        matched.push(`+${facts.life} \u751F\u547D`);
+      } else if (facts.life >= 40) {
+        score += 8;
+        matched.push(`+${facts.life} \u751F\u547D`);
+      }
+      if (facts.moveSpeed >= 30) {
+        score += 22;
+        matched.push(`\u79FB\u901F+${facts.moveSpeed}%`);
+      } else if (facts.moveSpeed >= 25) {
+        score += 15;
+        matched.push(`\u79FB\u901F+${facts.moveSpeed}%`);
+      }
+      const targetResTexts = [...advice.mustAffixes, ...advice.bonusAffixes].map((a) => a.statText).filter((t) => Boolean(t && /抗性/.test(t)));
+      let targetResSum = 0;
+      if (targetResTexts.includes("\u706B\u7130\u6297\u6027") && facts.fireRes > 0) {
+        targetResSum += facts.fireRes;
+        matched.push(`\u706B\u6297+${facts.fireRes}%`);
+      }
+      if (targetResTexts.includes("\u51B0\u971C\u6297\u6027") && facts.coldRes > 0) {
+        targetResSum += facts.coldRes;
+        matched.push(`\u51B0\u6297+${facts.coldRes}%`);
+      }
+      if (targetResTexts.includes("\u95EA\u7535\u6297\u6027") && facts.lightningRes > 0) {
+        targetResSum += facts.lightningRes;
+        matched.push(`\u96F7\u6297+${facts.lightningRes}%`);
+      }
+      if (targetResTexts.includes("\u6DF7\u6C8C\u6297\u6027") && facts.chaosRes > 0) {
+        targetResSum += facts.chaosRes;
+        matched.push(`\u6DF7\u6297+${facts.chaosRes}%`);
+      }
+      if (targetResSum > 0) {
+        score += Math.min(36, Math.round(targetResSum * 0.55));
+      } else if (facts.totalEleRes >= 40) {
+        score += 14;
+        matched.push(`\u5143\u7D20\u6297\u5408\u8BA1+${facts.totalEleRes}%`);
+      }
+      if (facts.skillLevelBonus > 0) {
+        score += Math.min(28, facts.skillLevelBonus * 10);
+        matched.push(`+${facts.skillLevelBonus} \u6280\u80FD\u7B49\u7EA7`);
+      }
+      if (facts.spirit > 0) {
+        score += Math.min(18, Math.round(facts.spirit * 0.4));
+        matched.push(`+${facts.spirit} \u7CBE\u9B42`);
+      }
+      if (facts.hasAttackFlat && (advice.archetype === "trap" || advice.archetype === "attack")) {
+        score += 10;
+        matched.push("\u653B\u51FB\u70B9\u4F24");
+      }
+      if (advice.slot === "Belt") {
+        if (modsToParse.some((m) => /药剂回复量立即生效/.test(m))) {
+          score += 12;
+          matched.push("20% \u836F\u5242\u77AC\u56DE");
+        }
+        if (modsToParse.some((m) => /具有\s*2\s*个.*咒符/.test(m))) {
+          score += 8;
+          matched.push("2 \u5492\u7B26\u4F4D");
+        }
+        if (modsToParse.some((m) => /药剂每秒获得/.test(m))) {
+          score += 8;
+          matched.push("\u836F\u5242\u81EA\u52A8\u5145\u80FD");
+        }
+      }
+    }
+    if (listing.item.affixes) {
+      const openTotal = listing.item.affixes.openPrefixes + listing.item.affixes.openSuffixes;
+      if (openTotal > 0) {
+        score += Math.min(8, openTotal * 4);
+        const openParts = [
+          listing.item.affixes.openPrefixes > 0 ? `\u7A7A${listing.item.affixes.openPrefixes}\u524D` : null,
+          listing.item.affixes.openSuffixes > 0 ? `\u7A7A${listing.item.affixes.openSuffixes}\u540E` : null
+        ].filter(Boolean);
+        matched.push(openParts.join("/"));
+      }
+    }
+    const highLevelRiskThreshold = game === "poe2" ? 78 : 70;
+    if (listing.item.ilvl != null && characterLevel < highLevelRiskThreshold && listing.item.ilvl > characterLevel + 5) {
+      score -= 15;
+      warnings.push(`iLvl ${listing.item.ilvl}\uFF0C\u4E70\u524D\u6838\u5BF9\u9700\u6C42\u7B49\u7EA7 \u2264 ${characterLevel}`);
+    }
+    if ((listing.item.craftedMods?.length ?? 0) > 0) {
+      warnings.push(`\u542B\u5DE5\u827A\u8BCD\u7F00\uFF08${listing.item.craftedMods.slice(0, 1).join("")}\uFF09`);
+    }
+    if (listing.item.corrupted) {
+      score -= 15;
+      warnings.push("\u5DF2\u8150\u5316\uFF08\u4E0D\u53EF\u518D\u6539\u8BCD/\u6253\u5B54\uFF09");
+    }
+    const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
+    const priceUnits = normalizePriceUnit(listing, game);
+    const affordabilityFactor = priceUnits != null ? 1 / (1 + Math.log2(Math.max(1, priceUnits)) * 0.14) : 0.7;
+    const valueScore = Math.round(clampedScore * affordabilityFactor * 10) / 10;
+    if (clampedScore < 32 && matched.length <= 1) {
+      eliminated.push({ title, priceText, reason: `\u6709\u6548\u6838\u5FC3\u8BCD\u7F00\u504F\u5C11\uFF08\u5F97\u5206 ${clampedScore}\uFF09` });
+      continue;
+    }
+    scored.push({
+      listing,
+      score: clampedScore,
+      valueScore,
+      priceText,
+      matchedAffixes: matched.slice(0, 6),
+      warnings,
+      reason: matched.length > 0 ? `\u547D\u4E2D ${matched.slice(0, 4).join(" + ")}${warnings.length ? `\uFF08\u7559\u610F\uFF1A${warnings[0]}\uFF09` : ""}` : `\u57FA\u7840\u8BCD\u7F00\u53EF\u7528\uFF08\u5F97\u5206 ${clampedScore}\uFF09`
+    });
+  }
+  scored.sort((a, b) => b.valueScore - a.valueScore || b.score - a.score);
+  const topCandidates = scored.slice(0, topK).map((entry, idx) => ({
+    rank: idx + 1,
+    ...entry
+  }));
+  if (eliminated.length < 3 && scored.length > topK) {
+    for (const extra of scored.slice(topK, topK + (3 - eliminated.length))) {
+      const title = extra.listing.item.name && extra.listing.item.name !== extra.listing.item.typeLine ? `${extra.listing.item.name}\uFF08${extra.listing.item.typeLine}\uFF09` : extra.listing.item.typeLine || extra.listing.item.baseType || "\u5019\u9009";
+      eliminated.push({
+        title,
+        priceText: extra.priceText,
+        reason: `\u6027\u4EF7\u6BD4\u4F4E\u4E8E Top-${topK}\uFF08\u8BCD\u7F00\u5206 ${extra.score} / \u6027\u4EF7\u6BD4 ${extra.valueScore}\uFF09`
+      });
+    }
+  }
+  const notes = [];
+  if (searchResult.total === 0) {
+    notes.push("\u5F53\u524D\u8FC7\u6EE4\u6761\u4EF6\u547D\u4E2D 0 \u4EF6\uFF0C\u53EF\u70B9\u51FB\u300C\u586B\u5165\u5E02\u96C6\u624B\u641C\u300D\u653E\u5BBD 1 \u6761\u8BCD\u7F00\u6216\u9884\u7B97\u4E0A\u9650\u518D\u8BD5\u3002");
+  } else if (topCandidates.length === 0) {
+    notes.push(`\u5E02\u96C6\u8FD4\u56DE ${searchResult.returned} \u4EF6\uFF0C\u4F46\u5168\u90E8\u56E0\u8150\u5316/\u8BCD\u7F00\u4E0D\u8DB3\u88AB\u7B5B\u9664\uFF0C\u5EFA\u8BAE\u653E\u5BBD\u6761\u4EF6\u6216\u6362\u5907\u9009\u65B9\u6848\u3002`);
+  }
+  return {
+    game,
+    slot: advice.slot,
+    slotCn: advice.slotCn,
+    strategyLabel: queryUsed.label,
+    queryUsed,
+    tradeUrl: searchResult.tradeUrl ?? null,
+    totalMatched: searchResult.total,
+    returnedCount: searchResult.returned,
+    freshness: searchResult.freshness ?? null,
+    currencyStats: searchResult.currencyStats,
+    topCandidates,
+    eliminated: eliminated.slice(0, 5),
+    notes
+  };
+}
+
 // ../runtime/dist/upstream.js
 var UpstreamToolError = class extends Error {
   detail;
@@ -31547,7 +32924,7 @@ var UpstreamMcpHub = class {
     const args = { game };
     if (game === "poe1" && noStash)
       args.noStash = true;
-    if (game === "poe1" && characterName)
+    if (characterName)
       args.characterName = characterName;
     return this.callRaw(this.character, "fetch_snapshot", args, 18e4);
   }
@@ -32979,7 +34356,8 @@ var GAMES = {
     label: "PoB2",
     repo: "PathOfBuildingCommunity/PathOfBuilding-PoE2",
     configKey: "pob2Dir",
-    treePrefix: "0",
+    // PoE2 moved from 0_1..0_5 to 1_0 on release; match any major_minor dir.
+    treePrefix: "\\d+",
     envKeys: ["POB2_ROOT", "POB2_DIR"]
   }
 };
@@ -34518,6 +35896,14 @@ var CopilotRuntime = class {
       warnings: referenceWarnings
     };
     const dossier = this.dossiers.get(game, snapshot.character.name);
+    const slotUpgrades = buildSlotUpgradeAdvice({
+      snapshot,
+      goal: activeGoal,
+      report,
+      wealth,
+      poe2Wealth,
+      poe2KeyData
+    });
     return {
       game,
       context,
@@ -34544,8 +35930,87 @@ var CopilotRuntime = class {
       referenceStatus,
       dossier,
       shoppingList: this.shoppingList.list(game, snapshot.character.name),
+      slotUpgrades,
       upstream
     };
+  }
+  /**
+   * Auto-scout the CN trade market for a specific gear slot using the advisor's
+   * recommended query (or an alternate strategy), then locally screen & rank Top-K
+   * cost-effective candidates.
+   */
+  async scoutSlotUpgrade(opts) {
+    const game = opts.game ?? "poe1";
+    const dashboard = await this.buildDashboardState({
+      game,
+      goalId: opts.goalId,
+      snapshot: opts.snapshot,
+      includeUpstreamHealth: false
+    });
+    const slots = dashboard.slotUpgrades ?? [];
+    const targetKey = opts.slot.trim().toLowerCase();
+    const advice = slots.find((s) => s.slot.toLowerCase() === targetKey || s.slotCn.toLowerCase() === targetKey);
+    if (!advice) {
+      throw new Error(`\u672A\u627E\u5230\u53EF\u626B\u63CF\u7684\u88C5\u5907\u90E8\u4F4D\u300C${opts.slot}\u300D\uFF08\u53EF\u7528\uFF1A${slots.map((s) => s.slot).join(", ")}\uFF09`);
+    }
+    const strategies = [advice.tradeQuery, ...advice.altTradeQueries ?? []];
+    const idx = Math.max(0, Math.min(strategies.length - 1, opts.strategyIndex ?? 0));
+    const baseQuery = strategies[idx];
+    const effectiveQuery = {
+      ...baseQuery,
+      game,
+      status: baseQuery.status ?? "securable",
+      limit: baseQuery.limit ?? 12,
+      price: opts.maxPrice != null || opts.currency ? {
+        ...baseQuery.price ?? {},
+        ...opts.maxPrice != null ? { max: opts.maxPrice } : {},
+        ...opts.currency ? { currency: opts.currency } : {}
+      } : baseQuery.price
+    };
+    const { label: _ignoreLabel, ...searchArgs } = effectiveQuery;
+    const searchResult = await this.upstream.searchTrade({
+      ...searchArgs,
+      game,
+      league: dashboard.context.league ?? void 0,
+      cacheMode: opts.cacheMode ?? "prefer_cache",
+      maxAgeSec: opts.maxAgeSec
+    });
+    const scout = scoreAndRankTradeCandidates({
+      advice,
+      searchResult,
+      queryUsed: effectiveQuery,
+      characterLevel: dashboard.snapshot.character.level,
+      topK: opts.topK ?? 3
+    });
+    let shoppingList;
+    if (opts.saveToShoppingList) {
+      const topSummary = scout.topCandidates.slice(0, 2).map((c) => `#${c.rank}[${c.priceText}] ${c.listing.item.typeLine} (${c.matchedAffixes.slice(0, 3).join("/")})`).join("\uFF1B");
+      const saved = this.shoppingList.upsert({
+        id: `slot-${game}-${dashboard.snapshot.character.name}-${advice.slot.toLowerCase()}-${idx}`,
+        game,
+        characterName: dashboard.snapshot.character.name,
+        title: `[${advice.priority === "keep" ? "P2" : advice.priority} ${advice.slotCn}] ${effectiveQuery.label}`,
+        priority: advice.priority === "P0" ? "P0" : advice.priority === "P1" ? "P1" : "P2",
+        targetBudget: advice.estimatedBudget,
+        note: topSummary || advice.mustAffixes.map((a) => a.label).join(" / "),
+        query: searchArgs,
+        tradeUrl: scout.tradeUrl
+      });
+      if (scout.currencyStats.length > 0 || scout.totalMatched > 0) {
+        const summaryText = scout.currencyStats.length > 0 ? scout.currencyStats.slice(0, 2).map((c) => `${c.currency} \u6700\u4F4E${c.min}/\u4E2D\u4F4D${c.median}`).join("\uFF1B") : `\u5171 ${scout.totalMatched} \u6761`;
+        this.shoppingList.recordScan(saved.id, {
+          tradeUrl: scout.tradeUrl,
+          lastQuote: {
+            total: scout.totalMatched,
+            summaryText,
+            fetchedAt: scout.freshness?.fetchedAt ?? (/* @__PURE__ */ new Date()).toISOString(),
+            source: scout.freshness?.source ?? "live"
+          }
+        });
+      }
+      shoppingList = this.shoppingList.list(game, dashboard.snapshot.character.name);
+    }
+    return { advice, scout, shoppingList };
   }
   async loadStashLayout(opts = {}) {
     const game = opts.game ?? "poe1";
@@ -34774,6 +36239,44 @@ ${lines.join("\n")}`;
 ## \u5FEB\u7167\u5386\u53F2\u4E0E\u53D8\u66F4\uFF08character-mcp \u65F6\u95F4\u7EBF\uFF09
 ${lines.join("\n")}`;
   }
+  let equipmentAuditSection = null;
+  {
+    const auditLines = [];
+    const flasks = (snapshot.equipment ?? []).filter((e) => e.slot === "Flask");
+    if (flasks.length > 0) {
+      const flaskSummaries = flasks.map((f) => {
+        const qMatch = f.pobText?.match(/^Quality:\s*\+?(\d+)/m);
+        const q = qMatch ? `Q${qMatch[1]}` : f.pobText ? "Q0" : f.typeLine?.includes("\u7CBE\u826F") || f.typeLine?.includes("Superior") ? "Q>0" : "Q\u672A\u63D0\u4F9B";
+        const mods = (f.modsText ?? []).slice(0, 3).join(" / ");
+        return `${f.baseType || f.typeLine}(${q}${mods ? `, ${mods}` : ""})`;
+      });
+      auditLines.push(`- \u836F\u5242 (${flasks.length})\uFF1A${flaskSummaries.join(" \uFF5C ")}`);
+    }
+    const belt = (snapshot.equipment ?? []).find((e) => e.slot === "Belt");
+    const beltMods = belt ? (belt.modsText ?? []).join(" / ") : "";
+    const treeJewels = snapshot.jewels ?? [];
+    if (belt || treeJewels.length > 0) {
+      if (belt) {
+        auditLines.push(`- \u8170\u5E26\uFF1A${belt.name ? `${belt.name}\uFF08${belt.typeLine}\uFF09` : belt.typeLine}${beltMods ? ` \xB7 ${beltMods}` : ""}`);
+      }
+      if (treeJewels.length > 0) {
+        const jSummaries = treeJewels.slice(0, 10).map((j) => {
+          const mods = (j.modsText ?? []).slice(0, 4).join(" / ");
+          return `${j.name || j.baseType}${mods ? `(${mods})` : ""}`;
+        });
+        auditLines.push(`- \u5929\u8D4B\u6811\u73E0\u5B9D (${treeJewels.length})\uFF1A${jSummaries.join(" \uFF1B ")}`);
+      }
+    }
+    if (auditLines.length > 0) {
+      equipmentAuditSection = `
+## \u836F\u5242\u4E0E\u73E0\u5B9D\u5B9E\u51B5\uFF08\u5FEB\u7167\u76F4\u8BFB\uFF0C\u4E25\u7981\u76F2\u731C\u54C1\u8D28/\u8BCD\u7F00\uFF09
+${auditLines.join("\n")}`;
+    }
+  }
+  const urgentSlots = (state.slotUpgrades ?? []).filter((s) => s.priority === "P0" || s.priority === "P1");
+  const slotUpgradeSection = urgentSlots.length > 0 ? `
+## \u9010\u90E8\u4F4D\u4F18\u5148\u63D0\u5347\u8BCD\u7F00\uFF08F-011 \u81EA\u52A8\u5206\u6790\uFF0C\u53EF\u7528 scout_slot_upgrade \u4E00\u952E\u626B\u8D27\uFF09
+` + urgentSlots.slice(0, 5).map((s) => `- [${s.priority} ${s.slotCn}] \u73B0\u72B6:${s.currentItem ? `${s.currentItem.typeLine}(iLvl${s.currentItem.ilvl ?? "?"})` : "\u7A7A"} \uFF5C \u75DB\u70B9:${s.issues.slice(0, 2).join("\uFF1B") || "\u5F85\u8865\u5F3A"} \uFF5C \u63A8\u8350\u8BCD\u7F00:${s.mustAffixes.map((a) => a.label).join(" + ")} \uFF5C \u9884\u7B97:${s.estimatedBudget}`).join("\n") : null;
   return [
     `# PoE Build Copilot (${state.game.toUpperCase()}) \u2014 ${snapshot.character.name} Lv${snapshot.character.level} ${snapshot.character.className}`,
     `- \u5FEB\u7167\uFF1A\`${snapshot.snapshotId}\` | \u76EE\u6807\uFF1A${report.goalTitle} (\`${report.goalId}\`)`,
@@ -34784,7 +36287,9 @@ ${lines.join("\n")}`;
     historySection,
     dossierSection,
     shoppingSection,
+    slotUpgradeSection,
     supplementSection,
+    equipmentAuditSection,
     topGaps ? `
 ## \u5173\u952E\u7F3A\u53E3
 ${topGaps}` : "\n\u5F53\u524D\u786C\u89C4\u5219\u65E0\u7EA2/\u9EC4\u706F\u7F3A\u53E3\u3002",
@@ -34971,6 +36476,7 @@ function defineCopilotTools(registrar, runtime) {
     description: "Trigger poe-character-mcp fetch_snapshot (PoE1: 40-90s or faster with noStash=true; PoE2 WeGame: ~2-4s), then re-run diagnostics and auto-reverify linked TODO items.",
     inputSchema: {
       game: gameEnum,
+      characterName: external_exports.string().optional().describe("Target character name (defaults to active character for that game)"),
       noStash: external_exports.boolean().optional().describe("PoE1 only: skip stash tabs for faster refresh"),
       goalId: external_exports.string().optional(),
       autoCloseResolved: external_exports.boolean().optional().describe("Auto-mark TODOs done if their linked gap turns green")
@@ -34978,15 +36484,18 @@ function defineCopilotTools(registrar, runtime) {
   }, async (args) => {
     try {
       const game = args.game ?? "poe1";
+      const effectiveCharacter = args.characterName?.trim() || runtime.activeContextByGame[game]?.characterName || void 0;
       if (game === "poe1") {
         const runner = poe1Runner();
         if (!runner.ok)
           throw new Error(runner.hint ?? "PoE1 \u6293\u53D6\u9700\u8981 PowerShell \u8FD0\u884C\u73AF\u5883\uFF0C\u672C\u673A\u672A\u627E\u5230\u3002");
       }
-      const capture = await runtime.upstream.fetchNewSnapshot(game, Boolean(args.noStash));
+      const capture = await runtime.upstream.fetchNewSnapshot(game, Boolean(args.noStash), effectiveCharacter);
+      const capturedSnapId = typeof capture.snapshotId === "string" && capture.snapshotId ? capture.snapshotId : void 0;
       const state = await runtime.buildDashboardState({
         game,
         goalId: args.goalId,
+        snapshot: capturedSnapId,
         includeUpstreamHealth: false
       });
       if (args.autoCloseResolved) {
@@ -35346,19 +36855,20 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     inputSchema: {
       game: gameEnum,
       snapshot: external_exports.string().optional(),
-      goalId: external_exports.string().optional()
+      goalId: external_exports.string().optional(),
+      mainSkill: external_exports.string().optional().describe("Optional main skill override (CN/EN) for pob_export")
     }
   }, async (args) => {
     try {
       const game = args.game ?? "poe1";
-      if (game !== "poe1") {
-        throw new Error("PoE2 \u6682\u672A\u652F\u6301 poe-character-mcp pob_export\uFF08\u5951\u7EA6 C-02 \u6392\u671F\u4E2D\uFF09");
-      }
       const snap = await runtime.upstream.getCharacterSnapshot(game, args.snapshot);
-      const explicitSnapshot = Boolean(args.snapshot && args.snapshot !== "latest");
+      const goals = runtime.loadAllGoals();
+      const resolvedGoal = selectGoalForCharacter(goals, game, snap.character.name, args.goalId);
+      const mainSkill = args.mainSkill?.trim() || resolvedGoal.mainSkill || null;
+      const explicitSnapshot = Boolean(args.snapshot && args.snapshot !== "latest" || mainSkill);
       let xmlPath;
       if (explicitSnapshot) {
-        const exported = await runtime.upstream.exportCharacterPobXml(snap.snapshotId);
+        const exported = await runtime.upstream.exportCharacterPobXml(snap.snapshotId, game, snap.character.name, mainSkill);
         xmlPath = exported.ok ? exported.path : null;
       } else {
         xmlPath = await runtime.resolveSnapshotPobXml(game, snap.snapshotId, true, {
@@ -37506,6 +39016,122 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         ok: true,
         envStatus
       });
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  const formatScoutSummary = (res) => {
+    const { advice, scout } = res;
+    const freshTag = scout.freshness?.source === "cache" ? `[\u7F13\u5B58\u547D\u4E2D \xB7 ${Math.round((scout.freshness.ageSec ?? 0) / 60)}m\u524D]` : "[\u5B9E\u65F6\u67E5\u8BE2]";
+    const lines = [
+      `# [${advice.priority} ${advice.slotCn}] \u81EA\u52A8\u626B\u8D27 Top-${scout.topCandidates.length}\uFF08${scout.strategyLabel} \xB7 ${freshTag}\uFF09`,
+      `- \u5339\u914D ${scout.totalMatched} \u4EF6\uFF08\u7B5B\u67E5 ${scout.returnedCount} \u4EF6\uFF09 | \u5EFA\u8BAE\u9884\u7B97\uFF1A${advice.estimatedBudget}`,
+      scout.tradeUrl ? `- \u5E02\u96C6\u76F4\u8FBE\u94FE\u63A5\uFF1A${scout.tradeUrl}` : null,
+      ...scout.notes.map((n) => `- \u8BF4\u660E\uFF1A${n}`)
+    ].filter((x) => Boolean(x));
+    if (scout.topCandidates.length > 0) {
+      lines.push("", "## \u6027\u4EF7\u6BD4 Top \u5B9E\u8D27");
+      for (const c of scout.topCandidates) {
+        const title = c.listing.item.name && c.listing.item.name !== c.listing.item.typeLine ? `${c.listing.item.name}\uFF08${c.listing.item.typeLine}\uFF09` : c.listing.item.typeLine || c.listing.item.baseType;
+        const seller = c.listing.seller.account ? ` \xB7 @${c.listing.seller.account}` : "";
+        const ilvl = c.listing.item.ilvl != null ? ` \xB7 iLvl ${c.listing.item.ilvl}` : "";
+        lines.push(`#${c.rank} [${c.priceText}] ${title}${ilvl}${seller} | \u8BCD\u7F00\u5206 ${c.score} \xB7 \u6027\u4EF7\u6BD4 ${c.valueScore}`, `    ${c.reason}`);
+      }
+    }
+    if (scout.eliminated.length > 0) {
+      lines.push("", "## \u5DF2\u7B5B\u9664/\u6392\u5728\u540E\u9762\u7684\u5019\u9009");
+      for (const e of scout.eliminated.slice(0, 4)) {
+        lines.push(`- [${e.priceText}] ${e.title}\uFF1A${e.reason}`);
+      }
+    }
+    return lines.join("\n");
+  };
+  registrar.registerTool("advise_slot_upgrades", {
+    title: "Per-slot gear upgrade affix recommendations (PoE1/PoE2)",
+    description: "Analyze every currently equipped gear slot against character resistance/life/speed/level gaps, build archetype, goal rules, and current wealth; returns priority (P0/P1/P2/keep), recommended bases, must-have & bonus affixes, pitfall warnings, and ready-to-run CN market query hints for manual or automated scouting.",
+    inputSchema: {
+      game: gameEnum,
+      goalId: external_exports.string().optional(),
+      snapshot: external_exports.string().optional(),
+      slot: external_exports.string().optional().describe("Optional filter to a single slot (e.g. Weapon, Belt, Ring, Boots)")
+    }
+  }, async (args) => {
+    try {
+      const game = args.game ?? "poe1";
+      const state = await runtime.buildDashboardState({
+        game,
+        goalId: args.goalId,
+        snapshot: args.snapshot,
+        includeUpstreamHealth: false
+      });
+      const allSlots = state.slotUpgrades ?? [];
+      const filtered = args.slot ? allSlots.filter((s) => s.slot.toLowerCase() === args.slot.trim().toLowerCase() || s.slotCn.toLowerCase() === args.slot.trim().toLowerCase()) : allSlots;
+      const lines = [
+        `# \u9010\u90E8\u4F4D\u88C5\u5907\u63D0\u5347\u8BCD\u7F00\u6307\u5357 [${game.toUpperCase()} \xB7 ${state.snapshot.character.name} Lv${state.snapshot.character.level} \xB7 \u5FEB\u7167 ${state.snapshot.snapshotId}]`,
+        ...filtered.map((s) => {
+          const cur = s.currentItem ? `${s.currentItem.typeLine}(iLvl${s.currentItem.ilvl ?? "?"} \xB7 ${s.currentItem.keyStats.join("/")})` : "\u7A7A\u69FD\u4F4D";
+          const must = s.mustAffixes.map((a) => a.label).join(" / ") || "\u6309\u6D41\u6D3E\u8865\u5F3A";
+          const bases = s.recommendedBases.slice(0, 2).join("\u3001");
+          return `- [${s.priority} ${s.verdict}] **${s.slotCn}**\uFF08${s.slot}\uFF09\uFF5C \u5F53\u524D\uFF1A${cur}
+  \u63A8\u8350\u57FA\u5E95\uFF1A${bases || "\u4E0D\u9650"} \uFF5C \u5FC5\u9009\u8BCD\u7F00\uFF1A${must} \uFF5C \u9884\u7B97\uFF1A${s.estimatedBudget}${s.issues.length ? `
+  \u75DB\u70B9\uFF1A${s.issues.join("\uFF1B")}` : ""}`;
+        })
+      ];
+      return okResult(lines.join("\n"), {
+        game,
+        snapshotId: state.snapshot.snapshotId,
+        characterName: state.snapshot.character.name,
+        slots: filtered
+      });
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("scout_slot_upgrade", {
+    title: "Auto-scout cost-effective CN trade upgrades for a gear slot",
+    description: "Execute one serial poe-trade-mcp search for the specified gear slot using the advisor recommended affix filters (or an alternate strategy), locally disqualify traps (corrupted/low-match), and return a ranked Top-3 value-for-money shortlist with clickable poe.game.qq.com URL. Respects CN 3 req/5s serial rate limit and 6h cache.",
+    inputSchema: {
+      game: gameEnum,
+      slot: external_exports.string().min(1).describe("Target gear slot, e.g. Weapon, Belt, Ring, Ring2, Boots, Gloves, Helm, BodyArmour, Amulet"),
+      goalId: external_exports.string().optional(),
+      snapshot: external_exports.string().optional(),
+      strategyIndex: external_exports.number().int().min(0).max(5).optional().describe("0 = primary query (default), 1+ = alternate query preset"),
+      maxPrice: external_exports.number().positive().optional().describe("Override maximum price cap"),
+      currency: external_exports.string().optional().describe("Override currency (exalted / chaos / divine)"),
+      cacheMode: external_exports.enum(["prefer_cache", "live", "cache_only"]).optional(),
+      maxAgeSec: external_exports.number().int().min(0).optional(),
+      topK: external_exports.number().int().min(1).max(8).optional(),
+      saveToShoppingList: external_exports.boolean().optional().describe("Also persist the query & trade URL to shopping-list.json")
+    }
+  }, async (args) => {
+    try {
+      const res = await runtime.scoutSlotUpgrade(args);
+      return okResult(formatScoutSummary(res), res);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_scout_slot_upgrade", {
+    title: "App zero-token auto-scout for a gear slot upgrade",
+    description: "Zero-token UI handler to auto-scout and rank cost-effective market listings for one gear slot.",
+    inputSchema: {
+      game: gameEnum,
+      slot: external_exports.string().min(1),
+      goalId: external_exports.string().optional(),
+      snapshot: external_exports.string().optional(),
+      strategyIndex: external_exports.number().int().min(0).max(5).optional(),
+      maxPrice: external_exports.number().positive().optional(),
+      currency: external_exports.string().optional(),
+      cacheMode: external_exports.enum(["prefer_cache", "live", "cache_only"]).optional(),
+      maxAgeSec: external_exports.number().int().min(0).optional(),
+      topK: external_exports.number().int().min(1).max(8).optional(),
+      saveToShoppingList: external_exports.boolean().optional()
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const res = await runtime.scoutSlotUpgrade(args);
+      return okResult("ok", res);
     } catch (error2) {
       return errResult(error2);
     }
