@@ -65,7 +65,7 @@ Linux / macOS 想用 PoB 实算只有两条路：wine/Lutris 跑 Windows 版，�
 
 | 宿主 | 安装方式 |
 |---|---|
-| **DSH** | 本仓库同时是一个 **DSH 插件包**（`packages/dsh-bundle`，含 `dsh.bundle.patch` 与 `dsh.client` 声明，发布名 `poe-copilot-dsh`）：Plugins → Install from local directory → 选 `packages/dsh-bundle`；或在 Settings 添加插件市场索引 `https://raw.githubusercontent.com/seagoat/poe-copilot/main/market/index.json`（Discover 里一键安装 `poe-copilot-dsh`） |
+| **DSH** | 本仓库同时是一个 **DSH 插件包**（`packages/dsh-bundle`，含 `dsh.bundle.patch` 与 `dsh.client` 声明，发布名 `poe-copilot-dsh`）：Plugins → Install from local directory → 选 `packages/dsh-bundle`；或在 Settings 添加插件市场索引 `https://raw.githubusercontent.com/seagoat/poe-copilot/main/market/index.json`（Discover 里一键安装 `poe-copilot-dsh`）。新版 DSH 自带 Computer Use（`cua_run_code`）时，插件会注册运行时技能 **`poe-desktop-operator`**：可配合 PoE 工具操作市集网页/摊位/游戏界面做只读核对；发 whisper、改价、交易等需逐次确认，禁止自动化刷图/按键脚本 |
 | **Antigravity** | `node scripts/install-antigravity-plugin.mjs --install`，或 `/plugin` → Install from local directory → 选 `plugin/` |
 | **独立网页** | `pnpm start:standalone` → <http://127.0.0.1:4719/> |
 

@@ -502,6 +502,40 @@ setTimeout(() => {
     return result;
   };
 
+  // ── Computer Use bridge (DSH's new built-in cua_run_code) ──────────────────
+  // DSH ships `cua_run_code` to standard agents, so the plugin does not need to
+  // call the desktop itself: it contributes a model-invocable runtime skill that
+  // teaches how to combine the PoE tools with Computer Use (trade site, market
+  // stall, read-only in-game checks) and where the safety boundaries are
+  // (confirm whispers/trades, never automate gameplay). Registered through
+  // ctx.skills; skipped transparently on hosts without the skill service.
+  ctx.inject(['skills'], (skillCtx: any) => {
+    try {
+      const skillFile = path.join(PACKAGE_DIR, 'docs', 'skills', 'poe-desktop-operator.md');
+      if (!fs.existsSync(skillFile)) return;
+      const content = fs
+        .readFileSync(skillFile, 'utf8')
+        .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+        .trim();
+      if (!content) return;
+      const register = () =>
+        skillCtx.skills.register({
+          name: 'poe-desktop-operator',
+          description:
+            '用 DSH 的 Computer Use（cua_run_code）配合 PoE Copilot 工具操作市集网页、个人摊位与游戏界面：打开交易链接、核对挂单/物价、读取仓库与角色面板、在用户确认后发私聊或改价。涉及点击/截图/浏览器/游戏窗口时先读本技能。',
+          source: 'runtime',
+          provider: 'poe-copilot-dsh',
+          content
+        });
+      if (typeof skillCtx.effect === 'function') skillCtx.effect(register);
+      else register();
+    } catch (error) {
+      process.stderr.write(
+        `[poe-copilot] poe-desktop-operator skill skipped: ${error instanceof Error ? error.message : String(error)}\n`
+      );
+    }
+  });
+
   // ── Native DSH tools ───────────────────────────────────────────────────────
   if (typeof ctx.tools?.register === 'function') {
     for (const [modelName, tableName] of NATIVE_TOOLS) {

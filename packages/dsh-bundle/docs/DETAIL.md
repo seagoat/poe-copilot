@@ -55,6 +55,15 @@ PoE1 + PoE2 的构筑副驾，装在 **DSH 右侧栏**里：抓取本地快照�
 3. **诊断缺口**：用 PoB 换装模拟和天赋扫描量化「差多少」。
 4. **待办**：只做 Δ收益/成本比最高的几条，做完勾掉，下次快照自动复核。
 
+## 配合 DSH Computer Use 操作市集 / 游戏
+
+新版 DSH 给标准 Agent 内置了 `cua_run_code`（Computer Use：读窗口、截图、点击、输入）。插件不自己实现桌面控制，而是注册一个运行时技能 **`poe-desktop-operator`**，把 PoE 工具与 Computer Use 接起来：
+
+- **先工具、后 UI**：查价/挂单/摊位/仓库坐标先用 `poe_search_trade`、`poe_my_market`、`poe_appraise_item`、`get_stash_layout` 等结构化工具；只有要「打开网页 / 点一下 / 游戏里看一下 / 发私聊」时才用 `cua_run_code`。
+- **市集网页**：用工具生成交易页 URL → Computer Use 在**自己开的浏览器窗口**打开 → 读页面/截图核对 → 发 whisper 前**每次确认**（收件人 + 物品 + 原文）→ 支付/交易确认不代替用户。
+- **游戏界面**：只读核对（角色面板、仓库页、市集摊位、tooltip）为主；移动/上架/改价/购买/交易等逐步确认；**禁止**自动化刷图/按键宏/自动交易等机器人行为（游戏规则 + 封号风险）。
+- 依赖：DSH 版本带 Computer Use（标准预设自带 `cua_run_code`；内置 chat 预设没有）。没有 `cua_run_code` 的环境（独立网页 4719 / Antigravity）只给可点击链接与手动步骤，不会假装操作电脑。
+
 ## How it is wired
 
 | Part | Where |

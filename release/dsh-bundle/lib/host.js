@@ -3268,8 +3268,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path20) {
-      let input = path20;
+    function removeDotSegments(path21) {
+      let input = path21;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3343,11 +3343,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path20) {
-      if (path20 === "" || path20[0] === "/") {
-        return removeDotSegments(path20);
+    function removeDotSegmentsRelative(path21) {
+      if (path21 === "" || path21[0] === "/") {
+        return removeDotSegments(path21);
       }
-      const segments = path20.split("/");
+      const segments = path21.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3710,8 +3710,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path20 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path20 && path20 !== "/" ? path20 : void 0;
+        const path21 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path21 && path21 !== "/" ? path21 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -3849,7 +3849,7 @@ var require_schemes = __commonJS({
       wsIsSecure,
       SCHEMES,
       isValidSchemeName,
-      getSchemeHandler
+      getSchemeHandle
     };
   }
 });
@@ -4400,7 +4400,7 @@ var require_core = __commonJS({
         validateFormats: (_y = o.validateFormats) !== null && _y !== void 0 ? _y : true,
         unicodeRegExp: (_z = o.unicodeRegExp) !== null && _z !== void 0 ? _z : true,
         int32range: (_0 = o.int32range) !== null && _0 !== void 0 ? _0 : true,
-        uriResolver
+        uriResolve
       };
     }
     var Ajv2 = class {
@@ -5531,7 +5531,7 @@ var require_validation = __commonJS({
     var const_1 = require_const();
     var enum_1 = require_enum();
     var validation = [
-      // number
+      // numbe
       limitNumber_1.default,
       multipleOf_1.default,
       // string
@@ -5893,7 +5893,7 @@ var require_dependencies = __commonJS({
             cxt.mergeValidEvaluated(schCxt, valid);
           },
           () => gen.var(valid, true)
-          // TODO var
+          // TODO va
         );
         cxt.ok(valid);
       }
@@ -6035,7 +6035,7 @@ var require_additionalProperties = __commonJS({
           const subschema = {
             keyword: "additionalProperties",
             dataProp: key,
-            dataPropType: util_1.Type.Str
+            dataPropType: util_1.Type.St
           };
           if (errors === false) {
             Object.assign(subschema, {
@@ -6167,7 +6167,7 @@ var require_patternProperties = __commonJS({
                   keyword: "patternProperties",
                   schemaProp: pat,
                   dataProp: key,
-                  dataPropType: util_2.Type.Str
+                  dataPropType: util_2.Type.St
                 }, valid);
               }
               if (it.opts.unevaluated && props !== true) {
@@ -6987,9 +6987,9 @@ var require_formats = __commonJS({
       // the following formats are used by the openapi specification: https://spec.openapis.org/oas/v3.0.0#data-types
       // byte: https://github.com/miguelmota/is-base64
       byte,
-      // signed 32 bit integer
+      // signed 32 bit intege
       int32: { type: "number", validate: validateInt32 },
-      // signed 64 bit integer
+      // signed 64 bit intege
       int64: { type: "number", validate: validateInt64 },
       // C-type float
       float: { type: "number", validate: validateNumber },
@@ -7248,12 +7248,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name2}"`);
       return f;
     };
-    function addFormats(ajv, list, fs20, exportName) {
+    function addFormats(ajv, list, fs21, exportName) {
       var _a;
       var _b;
       (_a = (_b = ajv.opts.code).formats) !== null && _a !== void 0 ? _a : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs20[f]);
+        ajv.addFormat(f, fs21[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -7266,8 +7266,8 @@ var require_windows = __commonJS({
   "../../node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/windows.js"(exports, module) {
     module.exports = isexe;
     isexe.sync = sync;
-    var fs20 = __require("fs");
-    function checkPathExt(path20, options) {
+    var fs21 = __require("fs");
+    function checkPathExt(path21, options) {
       var pathext = options.pathExt !== void 0 ? options.pathExt : process.env.PATHEXT;
       if (!pathext) {
         return true;
@@ -7278,25 +7278,25 @@ var require_windows = __commonJS({
       }
       for (var i = 0; i < pathext.length; i++) {
         var p = pathext[i].toLowerCase();
-        if (p && path20.substr(-p.length).toLowerCase() === p) {
+        if (p && path21.substr(-p.length).toLowerCase() === p) {
           return true;
         }
       }
       return false;
     }
-    function checkStat(stat, path20, options) {
+    function checkStat(stat, path21, options) {
       if (!stat.isSymbolicLink() && !stat.isFile()) {
         return false;
       }
-      return checkPathExt(path20, options);
+      return checkPathExt(path21, options);
     }
-    function isexe(path20, options, cb) {
-      fs20.stat(path20, function(er, stat) {
-        cb(er, er ? false : checkStat(stat, path20, options));
+    function isexe(path21, options, cb) {
+      fs21.stat(path21, function(er, stat) {
+        cb(er, er ? false : checkStat(stat, path21, options));
       });
     }
-    function sync(path20, options) {
-      return checkStat(fs20.statSync(path20), path20, options);
+    function sync(path21, options) {
+      return checkStat(fs21.statSync(path21), path21, options);
     }
   }
 });
@@ -7306,14 +7306,14 @@ var require_mode = __commonJS({
   "../../node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/mode.js"(exports, module) {
     module.exports = isexe;
     isexe.sync = sync;
-    var fs20 = __require("fs");
-    function isexe(path20, options, cb) {
-      fs20.stat(path20, function(er, stat) {
+    var fs21 = __require("fs");
+    function isexe(path21, options, cb) {
+      fs21.stat(path21, function(er, stat) {
         cb(er, er ? false : checkStat(stat, options));
       });
     }
-    function sync(path20, options) {
-      return checkStat(fs20.statSync(path20), options);
+    function sync(path21, options) {
+      return checkStat(fs21.statSync(path21), options);
     }
     function checkStat(stat, options) {
       return stat.isFile() && checkMode(stat, options);
@@ -7337,7 +7337,7 @@ var require_mode = __commonJS({
 // ../../node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/index.js
 var require_isexe = __commonJS({
   "../../node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/index.js"(exports, module) {
-    var fs20 = __require("fs");
+    var fs21 = __require("fs");
     var core;
     if (process.platform === "win32" || global.TESTING_WINDOWS) {
       core = require_windows();
@@ -7346,7 +7346,7 @@ var require_isexe = __commonJS({
     }
     module.exports = isexe;
     isexe.sync = sync;
-    function isexe(path20, options, cb) {
+    function isexe(path21, options, cb) {
       if (typeof options === "function") {
         cb = options;
         options = {};
@@ -7356,7 +7356,7 @@ var require_isexe = __commonJS({
           throw new TypeError("callback not provided");
         }
         return new Promise(function(resolve, reject) {
-          isexe(path20, options || {}, function(er, is) {
+          isexe(path21, options || {}, function(er, is) {
             if (er) {
               reject(er);
             } else {
@@ -7365,7 +7365,7 @@ var require_isexe = __commonJS({
           });
         });
       }
-      core(path20, options || {}, function(er, is) {
+      core(path21, options || {}, function(er, is) {
         if (er) {
           if (er.code === "EACCES" || options && options.ignoreErrors) {
             er = null;
@@ -7375,9 +7375,9 @@ var require_isexe = __commonJS({
         cb(er, is);
       });
     }
-    function sync(path20, options) {
+    function sync(path21, options) {
       try {
-        return core.sync(path20, options || {});
+        return core.sync(path21, options || {});
       } catch (er) {
         if (options && options.ignoreErrors || er.code === "EACCES") {
           return false;
@@ -7393,7 +7393,7 @@ var require_isexe = __commonJS({
 var require_which = __commonJS({
   "../../node_modules/.pnpm/which@2.0.2/node_modules/which/which.js"(exports, module) {
     var isWindows = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
-    var path20 = __require("path");
+    var path21 = __require("path");
     var COLON = isWindows ? ";" : ":";
     var isexe = require_isexe();
     var getNotFoundError = (cmd) => Object.assign(new Error(`not found: ${cmd}`), { code: "ENOENT" });
@@ -7431,7 +7431,7 @@ var require_which = __commonJS({
           return opt.all && found.length ? resolve(found) : reject(getNotFoundError(cmd));
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path20.join(pathPart, cmd);
+        const pCmd = path21.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
         resolve(subStep(p, i, 0));
       });
@@ -7458,7 +7458,7 @@ var require_which = __commonJS({
       for (let i = 0; i < pathEnv.length; i++) {
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path20.join(pathPart, cmd);
+        const pCmd = path21.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
         for (let j = 0; j < pathExt.length; j++) {
           const cur = p + pathExt[j];
@@ -7506,7 +7506,7 @@ var require_path_key = __commonJS({
 var require_resolveCommand = __commonJS({
   "../../node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/resolveCommand.js"(exports, module) {
     "use strict";
-    var path20 = __require("path");
+    var path21 = __require("path");
     var which = require_which();
     var getPathKey = require_path_key();
     function getPathExt(env) {
@@ -7528,7 +7528,7 @@ var require_resolveCommand = __commonJS({
       try {
         resolved = which.sync(parsed.command, {
           path: env[getPathKey({ env })],
-          pathExt: withoutPathExt ? path20.delimiter : getPathExt(env)
+          pathExt: withoutPathExt ? path21.delimiter : getPathExt(env)
         });
       } catch (e) {
       } finally {
@@ -7537,7 +7537,7 @@ var require_resolveCommand = __commonJS({
         }
       }
       if (resolved) {
-        resolved = path20.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
+        resolved = path21.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
       }
       return resolved;
     }
@@ -7624,8 +7624,8 @@ var require_shebang_command = __commonJS({
       if (!match) {
         return null;
       }
-      const [path20, argument] = match[0].replace(/#! ?/, "").split(" ");
-      const binary = path20.split("/").pop();
+      const [path21, argument] = match[0].replace(/#! ?/, "").split(" ");
+      const binary = path21.split("/").pop();
       if (binary === "env") {
         return argument;
       }
@@ -7638,20 +7638,20 @@ var require_shebang_command = __commonJS({
 var require_readShebang = __commonJS({
   "../../node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/readShebang.js"(exports, module) {
     "use strict";
-    var fs20 = __require("fs");
+    var fs21 = __require("fs");
     var shebangCommand = require_shebang_command();
     function readShebang(command) {
       const size = 150;
       const buffer = Buffer.alloc(size);
       let fd;
       try {
-        fd = fs20.openSync(command, "r");
-        fs20.readSync(fd, buffer, 0, size, 0);
+        fd = fs21.openSync(command, "r");
+        fs21.readSync(fd, buffer, 0, size, 0);
       } catch (e) {
       } finally {
         if (fd !== void 0) {
           try {
-            fs20.closeSync(fd);
+            fs21.closeSync(fd);
           } catch (e) {
           }
         }
@@ -7666,7 +7666,7 @@ var require_readShebang = __commonJS({
 var require_parse = __commonJS({
   "../../node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/parse.js"(exports, module) {
     "use strict";
-    var path20 = __require("path");
+    var path21 = __require("path");
     var resolveCommand = require_resolveCommand();
     var escape2 = require_escape();
     var readShebang = require_readShebang();
@@ -7700,9 +7700,9 @@ var require_parse = __commonJS({
       const commandFile = detectShebang(parsed);
       const needsShell = !isExecutableRegExp.test(commandFile);
       if (parsed.options.forceShell || needsShell) {
-        parsed.command = path20.normalize(parsed.command);
+        parsed.command = path21.normalize(parsed.command);
         if (isBatchFile(parsed, commandFile)) {
-          parsed.command = escape2.batchCommand(commandFile ? path20.normalize(commandFile) : parsed.command);
+          parsed.command = escape2.batchCommand(commandFile ? path21.normalize(commandFile) : parsed.command);
           parsed.args = parsed.args.map((arg) => escape2.batchArgument(arg));
         } else {
           parsed.command = escape2.command(parsed.command);
@@ -7783,7 +7783,7 @@ var require_enoent = __commonJS({
       hookChildProcess,
       verifyENOENT,
       verifyENOENTSync,
-      notFoundError
+      notFoundErro
     };
   }
 });
@@ -7892,17 +7892,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path20) {
-      const ctrl = callVisitor(key, node, visitor, path20);
+    function visit_(key, node, visitor, path21) {
+      const ctrl = callVisitor(key, node, visitor, path21);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path20, ctrl);
-        return visit_(key, ctrl, visitor, path20);
+        replaceNode(key, path21, ctrl);
+        return visit_(key, ctrl, visitor, path21);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path20 = Object.freeze(path20.concat(node));
+          path21 = Object.freeze(path21.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path20);
+            const ci = visit_(i, node.items[i], visitor, path21);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -7913,13 +7913,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path20 = Object.freeze(path20.concat(node));
-          const ck = visit_("key", node.key, visitor, path20);
+          path21 = Object.freeze(path21.concat(node));
+          const ck = visit_("key", node.key, visitor, path21);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path20);
+          const cv = visit_("value", node.value, visitor, path21);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -7940,17 +7940,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path20) {
-      const ctrl = await callVisitor(key, node, visitor, path20);
+    async function visitAsync_(key, node, visitor, path21) {
+      const ctrl = await callVisitor(key, node, visitor, path21);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path20, ctrl);
-        return visitAsync_(key, ctrl, visitor, path20);
+        replaceNode(key, path21, ctrl);
+        return visitAsync_(key, ctrl, visitor, path21);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path20 = Object.freeze(path20.concat(node));
+          path21 = Object.freeze(path21.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path20);
+            const ci = await visitAsync_(i, node.items[i], visitor, path21);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -7961,13 +7961,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path20 = Object.freeze(path20.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path20);
+          path21 = Object.freeze(path21.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path21);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path20);
+          const cv = await visitAsync_("value", node.value, visitor, path21);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -7994,23 +7994,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path20) {
+    function callVisitor(key, node, visitor, path21) {
       if (typeof visitor === "function")
-        return visitor(key, node, path20);
+        return visitor(key, node, path21);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path20);
+        return visitor.Map?.(key, node, path21);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path20);
+        return visitor.Seq?.(key, node, path21);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path20);
+        return visitor.Pair?.(key, node, path21);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path20);
+        return visitor.Scalar?.(key, node, path21);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path20);
+        return visitor.Alias?.(key, node, path21);
       return void 0;
     }
-    function replaceNode(key, path20, node) {
-      const parent = path20[path20.length - 1];
+    function replaceNode(key, path21, node) {
+      const parent = path21[path21.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -8622,10 +8622,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path20, value) {
+    function collectionFromPath(schema, path21, value) {
       let v = value;
-      for (let i = path20.length - 1; i >= 0; --i) {
-        const k = path20[i];
+      for (let i = path21.length - 1; i >= 0; --i) {
+        const k = path21[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -8644,7 +8644,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path20) => path20 == null || typeof path20 === "object" && !!path20[Symbol.iterator]().next().done;
+    var isEmptyPath = (path21) => path21 == null || typeof path21 === "object" && !!path21[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -8674,11 +8674,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path20, value) {
-        if (isEmptyPath(path20))
+      addIn(path21, value) {
+        if (isEmptyPath(path21))
           this.add(value);
         else {
-          const [key, ...rest] = path20;
+          const [key, ...rest] = path21;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -8692,8 +8692,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path20) {
-        const [key, ...rest] = path20;
+      deleteIn(path21) {
+        const [key, ...rest] = path21;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -8707,8 +8707,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path20, keepScalar) {
-        const [key, ...rest] = path20;
+      getIn(path21, keepScalar) {
+        const [key, ...rest] = path21;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -8726,8 +8726,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path20) {
-        const [key, ...rest] = path20;
+      hasIn(path21) {
+        const [key, ...rest] = path21;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -8737,8 +8737,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path20, value) {
-        const [key, ...rest] = path20;
+      setIn(path21, value) {
+        const [key, ...rest] = path21;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -10123,7 +10123,7 @@ var require_null = __commonJS({
       tag: "tag:yaml.org,2002:null",
       test: /^(?:~|[Nn]ull|NULL)?$/,
       resolve: () => new Scalar.Scalar(null),
-      stringify: ({ source }, ctx) => typeof source === "string" && nullTag.test.test(source) ? source : ctx.options.nullStr
+      stringify: ({ source }, ctx) => typeof source === "string" && nullTag.test.test(source) ? source : ctx.options.nullSt
     };
     exports.nullTag = nullTag;
   }
@@ -10192,7 +10192,7 @@ var require_float = __commonJS({
       tag: "tag:yaml.org,2002:float",
       test: /^(?:[-+]?\.(?:inf|Inf|INF)|\.nan|\.NaN|\.NAN)$/,
       resolve: (str) => str.slice(-3).toLowerCase() === "nan" ? NaN : str[0] === "-" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY,
-      stringify: stringifyNumber.stringifyNumber
+      stringify: stringifyNumber.stringifyNumbe
     };
     var floatExp = {
       identify: (value) => typeof value === "number",
@@ -10218,7 +10218,7 @@ var require_float = __commonJS({
           node.minFractionDigits = str.length - dot - 1;
         return node;
       },
-      stringify: stringifyNumber.stringifyNumber
+      stringify: stringifyNumber.stringifyNumbe
     };
     exports.float = float;
     exports.floatExp = floatExp;
@@ -10254,7 +10254,7 @@ var require_int = __commonJS({
       tag: "tag:yaml.org,2002:int",
       test: /^[-+]?[0-9]+$/,
       resolve: (str, _onError, opt) => intResolve(str, 0, 10, opt),
-      stringify: stringifyNumber.stringifyNumber
+      stringify: stringifyNumber.stringifyNumbe
     };
     var intHex = {
       identify: (value) => intIdentify(value) && value >= 0,
@@ -10632,7 +10632,7 @@ var require_float2 = __commonJS({
       tag: "tag:yaml.org,2002:float",
       test: /^(?:[-+]?\.(?:inf|Inf|INF)|\.nan|\.NaN|\.NAN)$/,
       resolve: (str) => str.slice(-3).toLowerCase() === "nan" ? NaN : str[0] === "-" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY,
-      stringify: stringifyNumber.stringifyNumber
+      stringify: stringifyNumber.stringifyNumbe
     };
     var floatExp = {
       identify: (value) => typeof value === "number",
@@ -10661,7 +10661,7 @@ var require_float2 = __commonJS({
         }
         return node;
       },
-      stringify: stringifyNumber.stringifyNumber
+      stringify: stringifyNumber.stringifyNumbe
     };
     exports.float = float;
     exports.floatExp = floatExp;
@@ -10730,7 +10730,7 @@ var require_int2 = __commonJS({
       tag: "tag:yaml.org,2002:int",
       test: /^[-+]?[0-9][0-9_]*$/,
       resolve: (str, _onError, opt) => intResolve(str, 0, 10, opt),
-      stringify: stringifyNumber.stringifyNumber
+      stringify: stringifyNumber.stringifyNumbe
     };
     var intHex = {
       identify: intIdentify,
@@ -11253,9 +11253,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path20, value) {
+      addIn(path21, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path20, value);
+          this.contents.addIn(path21, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -11330,14 +11330,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path20) {
-        if (Collection.isEmptyPath(path20)) {
+      deleteIn(path21) {
+        if (Collection.isEmptyPath(path21)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path20) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path21) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -11352,10 +11352,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path20, keepScalar) {
-        if (Collection.isEmptyPath(path20))
+      getIn(path21, keepScalar) {
+        if (Collection.isEmptyPath(path21))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path20, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path21, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -11366,10 +11366,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path20) {
-        if (Collection.isEmptyPath(path20))
+      hasIn(path21) {
+        if (Collection.isEmptyPath(path21))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path20) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path21) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -11386,13 +11386,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path20, value) {
-        if (Collection.isEmptyPath(path20)) {
+      setIn(path21, value) {
+        if (Collection.isEmptyPath(path21)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path20), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path21), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path20, value);
+          this.contents.setIn(path21, value);
         }
       }
       /**
@@ -11458,7 +11458,7 @@ var require_Document = __commonJS({
       /**
        * A JSON representation of the document `contents`.
        *
-       * @param jsonArg Used by `JSON.stringify` to indicate the array index or
+       * @param jsonArg Used by `JSON.stringify` to indicate the array index o
        *   property name.
        */
       toJSON(jsonArg, onAnchor) {
@@ -12577,13 +12577,13 @@ var require_resolve_flow_scalar = __commonJS({
     }
     var escapeCodes = {
       "0": "\0",
-      // null character
+      // null characte
       a: "\x07",
-      // bell character
+      // bell characte
       b: "\b",
       // backspace
       e: "\x1B",
-      // escape character
+      // escape characte
       f: "\f",
       // form feed
       n: "\n",
@@ -12599,9 +12599,9 @@ var require_resolve_flow_scalar = __commonJS({
       _: "\xA0",
       // Unicode non-breaking space
       L: "\u2028",
-      // Unicode line separator
+      // Unicode line separato
       P: "\u2029",
-      // Unicode paragraph separator
+      // Unicode paragraph separato
       " ": " ",
       '"': '"',
       "/": "/",
@@ -13353,9 +13353,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path20) => {
+    visit.itemAtPath = (cst, path21) => {
       let item = cst;
-      for (const [field, index] of path20) {
+      for (const [field, index] of path21) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -13364,23 +13364,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path20) => {
-      const parent = visit.itemAtPath(cst, path20.slice(0, -1));
-      const field = path20[path20.length - 1][0];
+    visit.parentCollection = (cst, path21) => {
+      const parent = visit.itemAtPath(cst, path21.slice(0, -1));
+      const field = path21[path21.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path20, item, visitor) {
-      let ctrl = visitor(item, path20);
+    function _visit(path21, item, visitor) {
+      let ctrl = visitor(item, path21);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path20.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path21.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -13391,10 +13391,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path20);
+            ctrl = ctrl(item, path21);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path20) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path21) : ctrl;
     }
     exports.visit = visit;
   }
@@ -14015,7 +14015,7 @@ var require_lexer = __commonJS({
               n += yield* this.pushSpaces(true);
               continue loop;
             case "-":
-            // this is an error
+            // this is an erro
             case "?":
             // this is an error outside flow collections
             case ":": {
@@ -14696,14 +14696,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs20 = this.flowScalar(this.type);
+              const fs21 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs20, sep: [] });
+                map.items.push({ start, key: fs21, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs20);
+                this.stack.push(fs21);
               } else {
-                Object.assign(it, { key: fs20, sep: [] });
+                Object.assign(it, { key: fs21, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -14831,13 +14831,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs20 = this.flowScalar(this.type);
+              const fs21 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs20, sep: [] });
+                fc.items.push({ start: [], key: fs21, sep: [] });
               else if (it.sep)
-                this.stack.push(fs20);
+                this.stack.push(fs21);
               else
-                Object.assign(it, { key: fs20, sep: [] });
+                Object.assign(it, { key: fs21, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -15146,9 +15146,9 @@ var require_dist2 = __commonJS({
 });
 
 // src/host.ts
-import fs19 from "node:fs";
+import fs20 from "node:fs";
 import os4 from "node:os";
-import path19 from "node:path";
+import path20 from "node:path";
 import { createRequire } from "node:module";
 import { spawn as spawn2, spawnSync as spawnSync3 } from "node:child_process";
 
@@ -15228,7 +15228,7 @@ var SerialMarketQueue = class {
       minIntervalMs: this.minIntervalMs,
       nextAvailableAt: cooldownRemainingMs > 0 ? new Date(this.nextAllowedAtMs).toISOString() : null,
       cooldownRemainingMs,
-      lastError: this.lastError
+      lastError: this.lastErro
     };
   }
   recordCooldown(retryAfterMs, reason) {
@@ -15278,8 +15278,8 @@ var SerialMarketQueue = class {
 };
 
 // ../runtime/dist/upstream.js
-import fs12 from "node:fs";
-import path12 from "node:path";
+import fs13 from "node:fs";
+import path13 from "node:path";
 
 // ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/external.js
 var external_exports = {};
@@ -15759,8 +15759,8 @@ function getErrorMap() {
 
 // ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path20, errorMaps, issueData } = params;
-  const fullPath = [...path20, ...issueData.path || []];
+  const { data, path: path21, errorMaps, issueData } = params;
+  const fullPath = [...path21, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -15876,11 +15876,11 @@ var errorUtil;
 
 // ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path20, key) {
+  constructor(parent, value, path21, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path20;
+    this._path = path21;
     this._key = key;
   }
   get path() {
@@ -17763,10 +17763,10 @@ var ZodObject = class _ZodObject extends ZodType {
           const defaultError = this._def.errorMap?.(issue2, ctx).message ?? ctx.defaultError;
           if (issue2.code === "unrecognized_keys")
             return {
-              message: errorUtil.errToObj(message).message ?? defaultError
+              message: errorUtil.errToObj(message).message ?? defaultErro
             };
           return {
-            message: defaultError
+            message: defaultErro
           };
         }
       } : {}
@@ -19518,10 +19518,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path20) {
-  if (!path20)
+function getElementAtPath(obj, path21) {
+  if (!path21)
     return obj;
-  return path20.reduce((acc, key) => acc?.[key], obj);
+  return path21.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -19841,11 +19841,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path20, issues) {
+function prefixIssues(path21, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path20);
+    iss.path.unshift(path21);
     return iss;
   });
 }
@@ -22494,7 +22494,7 @@ var initializer2 = (inst, issues) => {
 };
 var ZodError2 = $constructor("ZodError", initializer2);
 var ZodRealError = $constructor("ZodError", initializer2, {
-  Parent: Error
+  Parent: Erro
 });
 
 // ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v4/classic/parse.js
@@ -24069,7 +24069,7 @@ var CallToolResultSchema = ResultSchema.extend({
    * If not set, this is assumed to be false (the call was successful).
    *
    * Any errors that originate from the tool SHOULD be reported inside the result
-   * object, with `isError` set to true, _not_ as an MCP protocol-level error
+   * object, with `isError` set to true, _not_ as an MCP protocol-level erro
    * response. Otherwise, the LLM would not be able to see that an error occurred
    * and self-correct.
    *
@@ -25259,18 +25259,18 @@ function stringifyRegExpWithFlags(regex, refs) {
     }
     if (flags.m) {
       if (source[i] === "^") {
-        pattern += `(^|(?<=[\r
+        pattern += `(^|(?<=[\
 ]))`;
         continue;
       } else if (source[i] === "$") {
-        pattern += `($|(?=[\r
+        pattern += `($|(?=[\
 ]))`;
         continue;
       }
     }
     if (flags.s && source[i] === ".") {
-      pattern += inCharGroup ? `${source[i]}\r
-` : `[${source[i]}\r
+      pattern += inCharGroup ? `${source[i]}\
+` : `[${source[i]}\
 ]`;
       continue;
     }
@@ -26776,7 +26776,7 @@ var Protocol = class {
    * @throws Error if taskStore is not configured or if enqueue fails (e.g., queue overflow)
    *
    * Note: If enqueue fails, it's the TaskMessageQueue implementation's responsibility to handle
-   * the error appropriately (e.g., by failing the task, logging, etc.). The Protocol layer
+   * the error appropriately (e.g., by failing the task, logging, etc.). The Protocol laye
    * simply propagates the error.
    */
   async _enqueueTaskMessage(taskId, message, sessionId) {
@@ -26811,7 +26811,7 @@ var Protocol = class {
   /**
    * Waits for a task update (new messages or status change) with abort signal support.
    * Uses polling to check for updates at the task's configured poll interval.
-   * @param taskId The task ID to wait for
+   * @param taskId The task ID to wait fo
    * @param signal Abort signal to cancel the wait
    * @param sessionId Session of the request that waits, passed to the task store
    * @returns Promise that resolves when an update occurs or rejects if aborted
@@ -26939,7 +26939,7 @@ function createDefaultAjvInstance() {
 }
 var AjvJsonSchemaValidator = class {
   /**
-   * Create an AJV validator
+   * Create an AJV validato
    *
    * @param ajv - Optional pre-configured AJV instance. If not provided, a default instance will be created.
    *
@@ -27081,7 +27081,7 @@ var ExperimentalClientTasks = class {
   /**
    * Gets the current status of a task.
    *
-   * @param taskId - The task identifier
+   * @param taskId - The task identifie
    * @param options - Optional request options
    * @returns The task status
    *
@@ -27093,7 +27093,7 @@ var ExperimentalClientTasks = class {
   /**
    * Retrieves the result of a completed task.
    *
-   * @param taskId - The task identifier
+   * @param taskId - The task identifie
    * @param resultSchema - Zod schema for validating the result
    * @param options - Optional request options
    * @returns The task result
@@ -27106,9 +27106,9 @@ var ExperimentalClientTasks = class {
   /**
    * Lists tasks with optional pagination.
    *
-   * @param cursor - Optional pagination cursor
+   * @param cursor - Optional pagination curso
    * @param options - Optional request options
-   * @returns List of tasks with optional next cursor
+   * @returns List of tasks with optional next curso
    *
    * @experimental
    */
@@ -27118,7 +27118,7 @@ var ExperimentalClientTasks = class {
   /**
    * Cancels a running task.
    *
-   * @param taskId - The task identifier
+   * @param taskId - The task identifie
    * @param options - Optional request options
    *
    * @experimental
@@ -28559,6 +28559,27 @@ var GoalInitialTodoSchema = external_exports.object({
   category: external_exports.string(),
   gapCode: external_exports.string().optional()
 });
+var MilestoneItemSpecSchema = external_exports.object({
+  id: external_exports.string().min(1),
+  name: external_exports.string().min(1),
+  slot: external_exports.string().optional(),
+  quantity: external_exports.number().int().min(1).max(99).optional(),
+  owned: external_exports.boolean().optional(),
+  alertMaxDivine: external_exports.number().positive().optional(),
+  fallbackPriceDivine: external_exports.number().nonnegative().optional(),
+  note: external_exports.string().optional(),
+  query: TradeQueryHintSchema.omit({ label: true })
+});
+var BuildMilestoneSpecSchema = external_exports.object({
+  id: external_exports.string().min(1),
+  title: external_exports.string().min(1),
+  stage: external_exports.string().optional(),
+  color: external_exports.string().optional(),
+  minLevel: external_exports.number().int().min(1).max(100).optional(),
+  requirements: external_exports.array(external_exports.string()).optional(),
+  notes: external_exports.string().optional(),
+  items: external_exports.array(MilestoneItemSpecSchema).default([])
+});
 var BuildGoalSpecSchema = external_exports.object({
   id: external_exports.string().min(1),
   game: external_exports.enum(["poe1", "poe2"]),
@@ -28595,6 +28616,7 @@ var BuildGoalSpecSchema = external_exports.object({
     minSkillLevel: external_exports.number().optional()
   }).optional(),
   upgradeRoadmap: external_exports.array(UpgradeRoadmapItemSchema).default([]),
+  milestones: external_exports.array(BuildMilestoneSpecSchema).default([]),
   reservedStash: external_exports.array(ReservedStashItemSchema).default([]),
   mechanicsNotes: external_exports.array(external_exports.string()).default([]),
   initialTodos: external_exports.array(GoalInitialTodoSchema).default([])
@@ -28658,6 +28680,7 @@ function createDefaultFallbackGoal(game, characterName, league) {
     flaskRules: game === "poe1" ? { checkUtilityOverlap: true, requireAutoUseEnchant: true } : void 0,
     poe2Rules: game === "poe2" ? { checkAugmentSockets: true, minSkillLevel: 18 } : void 0,
     upgradeRoadmap: [],
+    milestones: [],
     reservedStash: [],
     mechanicsNotes: [],
     initialTodos: []
@@ -29152,11 +29175,99 @@ function evaluatePoe2Rules(snapshot, goal, totals) {
   }
   return gaps;
 }
+function detectWeaponKind(weapon) {
+  if (!weapon)
+    return null;
+  const text = `${weapon.typeLine} ${weapon.baseType} ${weapon.name}`.toLowerCase();
+  if (/陷阱|\btrap\b/.test(text))
+    return "trap";
+  if (/战弩|弩|crossbow/.test(text))
+    return "crossbow";
+  if (/弓|\bbow\b/.test(text))
+    return "bow";
+  if (/匕首|短剑|小刀|利刃|刺刃|dagger|dirk/.test(text))
+    return "dagger";
+  if (/法杖|长杖|权杖|节杖|wand|staff|sceptre/.test(text))
+    return "wand";
+  return "other";
+}
+function detectGoalWeaponIntent(goal) {
+  const hay = `${goal.title} ${goal.mainSkill ?? ""} ${goal.archetype}`.toLowerCase();
+  if (/未定标|默认构筑基线/.test(hay))
+    return null;
+  const hasBow = /瓦斯之箭|毒气箭|闪电箭|龙卷射击|弓|gas arrow|lightning arrow|\bbow\b/.test(hay);
+  const hasTrap = /冻结陷阱|震荡陷阱|破片陷阱|集束陷阱|虚空陷阱|陷阱流|陷阱开荒|\btrap\b/.test(hay);
+  const hasDagger = /回旋之刃|蝮蛇打击|匕首流|双持匕首|whirling blades|\bdagger\b/.test(hay);
+  const hasCrossbow = /战弩|crossbow/.test(hay);
+  const hits = [hasBow && "bow", hasTrap && "trap", hasDagger && "dagger", hasCrossbow && "crossbow"].filter(Boolean);
+  if (hits.length === 1)
+    return hits[0];
+  if (goal.mainSkill) {
+    const ms = goal.mainSkill.toLowerCase();
+    if (/箭|弓|arrow|shot|bow/.test(ms))
+      return "bow";
+    if (/陷阱|trap/.test(ms))
+      return "trap";
+    if (/匕首|回旋之刃|蝮蛇|dagger|whirling/.test(ms))
+      return "dagger";
+  }
+  return null;
+}
+function evaluateBuildDrift(snapshot, goal) {
+  const gaps = [];
+  const activeSkills = snapshot.skills.filter((s) => !s.support && (s.name || s.typeLine));
+  const goalMain = goal.mainSkill?.trim() || null;
+  let mainSkillMissing = false;
+  if (goalMain && activeSkills.length >= 2) {
+    const norm = (s) => s.toLowerCase().replace(/\s+/g, "");
+    const target = norm(goalMain);
+    const matched = activeSkills.some((s) => {
+      const n1 = norm(s.name || "");
+      const n2 = norm(s.typeLine || "");
+      return n1 && (n1.includes(target) || target.includes(n1)) || n2 && (n2.includes(target) || target.includes(n2));
+    });
+    if (!matched) {
+      mainSkillMissing = true;
+    }
+  }
+  const mainWeapon = snapshot.equipment.find((it) => it.slot === "Weapon");
+  const actualKind = detectWeaponKind(mainWeapon);
+  const expectedKind = detectGoalWeaponIntent(goal);
+  const weaponDrift = Boolean(expectedKind && actualKind && actualKind !== "other" && actualKind !== expectedKind);
+  if (mainSkillMissing || weaponDrift) {
+    const kindCn = {
+      bow: "\u5F13\u7C7B",
+      trap: "\u9677\u9631",
+      dagger: "\u5315\u9996",
+      crossbow: "\u6218\u5F29",
+      wand: "\u6CD5\u6756/\u6743\u6756"
+    };
+    const evidence = [];
+    if (mainSkillMissing && goalMain) {
+      evidence.push(`\u76EE\u6807\u4E3B\u6280\u80FD\uFF1A${goalMain}\uFF08\u5F53\u524D\u5FEB\u7167\u672A\u88C5\u5907\u8BE5\u4E3B\u52A8\u6280\u80FD\uFF09`);
+      evidence.push(`\u5F53\u524D\u5FEB\u7167\u4E3B\u52A8\u6280\u80FD\uFF1A${activeSkills.slice(0, 8).map((s) => s.name || s.typeLine).join("\u3001")}`);
+    }
+    if (weaponDrift && expectedKind && actualKind) {
+      evidence.push(`\u76EE\u6807\u6D41\u6D3E\u6B66\u5668\u503E\u5411\uFF1A${kindCn[expectedKind] ?? expectedKind}\uFF08${goal.title}\uFF09 vs \u5F53\u524D\u4E3B\u624B\uFF1A${mainWeapon?.name || mainWeapon?.typeLine || "?"}\uFF08${kindCn[actualKind] ?? actualKind}\uFF09`);
+    }
+    gaps.push({
+      code: mainSkillMissing && weaponDrift ? "BUILD_DRIFT_ARCHETYPE" : "BUILD_DRIFT_MAIN_SKILL",
+      severity: mainSkillMissing && weaponDrift ? "red" : "yellow",
+      category: "system",
+      title: `\u6D41\u6D3E\u76EE\u6807\u53EF\u80FD\u5DF2\u8FC7\u65F6\uFF08${goal.title}\uFF09`,
+      summary: weaponDrift ? "\u5F53\u524D\u4E3B\u624B\u6B66\u5668\u4E0E\u76EE\u6807\u6784\u7B51\u6D41\u6D3E\u4E0D\u4E00\u81F4\uFF0C\u8BF4\u660E\u89D2\u8272\u53EF\u80FD\u5DF2\u8F6C\u578B\u4F46\u672A\u540C\u6B65 build-goal.yaml \u4E0E\u5F85\u529E\u3002" : `\u5F53\u524D\u5FEB\u7167\u672A\u627E\u5230\u76EE\u6807\u4E3B\u6280\u80FD\u300C${goalMain}\u300D\uFF0C\u76EE\u6807\u914D\u7F6E\u4E0E\u9010\u90E8\u4F4D\u8BCD\u7F00\u5EFA\u8BAE\u53EF\u80FD\u5DF2\u504F\u79BB\u5B9E\u6218\u65B9\u6848\u3002`,
+      evidence,
+      suggestedAction: "\u5728\u5BF9\u8BDD\u4E2D\u8BA9 Copilot \u6267\u884C\u300C\u56DB\u8868\u540C\u6B65\u300D\uFF1A\u66F4\u65B0 build-goal.yaml\uFF08\u4E3B\u6280\u80FD/\u7B56\u7565/\u5347\u7EA7\u8DEF\u7EBF/\u91CC\u7A0B\u7891\uFF09\u3001\u5F52\u6863\u65E7\u9636\u6BB5\u5F85\u529E\u5E76\u5237\u65B0 dossier\u3002"
+    });
+  }
+  return gaps;
+}
 var SEVERITY_RANK = { red: 0, yellow: 1, green: 2 };
 function diagnoseBuild(snapshot, goal, pobCalc) {
   const totals = sumGearResistances(snapshot);
   const { statuses: resistances, gaps: resGaps } = evaluateResistances(snapshot, goal, totals, pobCalc);
   const gaps = [
+    ...evaluateBuildDrift(snapshot, goal),
     ...resGaps,
     ...evaluateSlotChecks(snapshot, goal),
     ...evaluateGemTargets(snapshot, goal),
@@ -29400,7 +29511,7 @@ var TodoStore = class {
   }
   /**
    * Serializes one read-modify-write against another harness's process.
-   * `todos.json` is whole-file, so an unlocked writer would drop the other
+   * `todos.json` is whole-file, so an unlocked writer would drop the othe
    * side's concurrent edit.
    */
   mutate(fn) {
@@ -30502,6 +30613,206 @@ var ShoppingListStore = class {
   }
 };
 
+// ../core/dist/milestone-store.js
+import fs12 from "node:fs";
+import path12 from "node:path";
+var MAX_POINTS_PER_SERIES = 120;
+function milestoneSeriesKey(game, characterName, goalId) {
+  return `${game}:${characterName.trim().toLowerCase()}:${goalId.trim().toLowerCase()}`;
+}
+function round2(v) {
+  return Math.round(v * 100) / 100;
+}
+function normalizePriceToDivine(amount, currency, rates) {
+  if (amount == null || !Number.isFinite(amount) || amount < 0)
+    return null;
+  if (amount === 0)
+    return 0;
+  const cur = (currency ?? "").trim().toLowerCase();
+  if (!cur)
+    return null;
+  if (cur === "divine" || cur === "d" || cur.includes("\u795E\u5723")) {
+    return round2(amount);
+  }
+  if (cur === "exalted" || cur === "exalt" || cur === "e" || cur.includes("\u5D07\u9AD8")) {
+    if (rates.divineToExalted && rates.divineToExalted > 0) {
+      return round2(amount / rates.divineToExalted);
+    }
+    return null;
+  }
+  if (cur === "chaos" || cur === "c" || cur.includes("\u6DF7\u6C8C")) {
+    if (rates.divineToChaos && rates.divineToChaos > 0) {
+      return round2(amount / rates.divineToChaos);
+    }
+    if (rates.divineToExalted && rates.divineToExalted > 0 && rates.chaosToExalted && rates.chaosToExalted > 0) {
+      return round2(amount * rates.chaosToExalted / rates.divineToExalted);
+    }
+    return null;
+  }
+  if (cur === "mirror" || cur.includes("\u5361\u5170\u5FB7\u7684\u9B54\u955C") || cur.includes("\u9B54\u955C")) {
+    return null;
+  }
+  return null;
+}
+function parseExchangeRateFromTradeResult(result, queriedTerm) {
+  if (!result)
+    return {};
+  const out = {};
+  const joinedNotes = (result.notes ?? []).join(" ");
+  const dToE = joinedNotes.match(/1\s*D\s*[≈=~]\s*(\d+(?:\.\d+)?)\s*E/i);
+  if (dToE)
+    out.divineToExalted = Number(dToE[1]);
+  const dToC = joinedNotes.match(/1\s*D\s*[≈=~]\s*(\d+(?:\.\d+)?)\s*C/i);
+  if (dToC)
+    out.divineToChaos = Number(dToC[1]);
+  const term = (queriedTerm ?? "").trim();
+  if (result.currencyStats && result.currencyStats.length > 0) {
+    for (const stat of result.currencyStats) {
+      const c = stat.currency.toLowerCase();
+      const val = stat.median > 0 ? stat.median : stat.min;
+      if (!val || !Number.isFinite(val))
+        continue;
+      if (/神圣/.test(term)) {
+        if ((c === "exalted" || c.includes("\u5D07\u9AD8")) && !out.divineToExalted) {
+          out.divineToExalted = val;
+        }
+        if ((c === "chaos" || c.includes("\u6DF7\u6C8C")) && !out.divineToChaos) {
+          out.divineToChaos = val;
+        }
+      } else if (/混沌/.test(term)) {
+        if ((c === "exalted" || c.includes("\u5D07\u9AD8")) && !out.chaosToExalted) {
+          out.chaosToExalted = val;
+        }
+        if ((c === "divine" || c.includes("\u795E\u5723")) && val > 0 && !out.divineToChaos) {
+          out.divineToChaos = round2(1 / val);
+        }
+      }
+    }
+  }
+  return out;
+}
+function detectItemDip(opts) {
+  const { unitPriceDivine, itemId, milestoneId, priorPoints, alertMaxDivine } = opts;
+  if (unitPriceDivine == null || !Number.isFinite(unitPriceDivine) || unitPriceDivine <= 0) {
+    return { avg7dDivine: null, deltaVs7dPct: null, dipAlert: false, dipReason: null };
+  }
+  const nowMs = opts.nowMs ?? Date.now();
+  const sevenDaysMs = 7 * 24 * 36e5;
+  const samples = [];
+  for (const pt of priorPoints) {
+    const ts = Date.parse(pt.recordedAt);
+    if (!Number.isFinite(ts) || nowMs - ts > sevenDaysMs || ts > nowMs)
+      continue;
+    const ms = pt.milestones.find((m) => m.milestoneId === milestoneId);
+    const it = ms?.items.find((x) => x.itemId === itemId);
+    if (it && it.unitPriceDivine != null && it.unitPriceDivine > 0 && it.source !== "owned") {
+      samples.push(it.unitPriceDivine);
+    }
+  }
+  const avg7dDivine = samples.length > 0 ? round2(samples.reduce((sum, v) => sum + v, 0) / samples.length) : null;
+  const deltaVs7dPct = avg7dDivine && avg7dDivine > 0 ? round2((unitPriceDivine - avg7dDivine) / avg7dDivine * 100) : null;
+  const reasons = [];
+  if (alertMaxDivine != null && unitPriceDivine <= alertMaxDivine) {
+    reasons.push(`\u4F4E\u4E8E\u6284\u5E95\u9884\u8B66\u7EBF (${unitPriceDivine}D <= ${alertMaxDivine}D)`);
+  }
+  if (samples.length >= 2 && deltaVs7dPct != null && deltaVs7dPct <= -15) {
+    reasons.push(`\u4F4E\u4E8E 7 \u65E5\u5747\u4EF7 ${Math.abs(deltaVs7dPct)}% (\u5747\u4EF7 ${avg7dDivine}D)`);
+  }
+  return {
+    avg7dDivine,
+    deltaVs7dPct,
+    dipAlert: reasons.length > 0,
+    dipReason: reasons.length > 0 ? reasons.join("\uFF1B") : null
+  };
+}
+var MilestoneHistoryStore = class {
+  filePath;
+  constructor(dataDir) {
+    this.filePath = path12.join(dataDir, "milestone-history.json");
+  }
+  readFile() {
+    if (!fs12.existsSync(this.filePath)) {
+      return { version: 1, updatedAt: (/* @__PURE__ */ new Date()).toISOString(), series: {} };
+    }
+    try {
+      const parsed = JSON.parse(fs12.readFileSync(this.filePath, "utf8"));
+      if (parsed && typeof parsed === "object" && parsed.series && typeof parsed.series === "object") {
+        return parsed;
+      }
+    } catch {
+    }
+    return { version: 1, updatedAt: (/* @__PURE__ */ new Date()).toISOString(), series: {} };
+  }
+  writeFile(data) {
+    fs12.mkdirSync(path12.dirname(this.filePath), { recursive: true });
+    data.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    const tmp = `${this.filePath}.tmp-${process.pid}-${Date.now()}`;
+    fs12.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
+    fs12.renameSync(tmp, this.filePath);
+  }
+  getHistory(game, characterName, goalId) {
+    const file = this.readFile();
+    const key = milestoneSeriesKey(game, characterName, goalId);
+    const entry = file.series[key];
+    return Array.isArray(entry?.points) ? entry.points : [];
+  }
+  getLatestPoint(game, characterName, goalId) {
+    const pts = this.getHistory(game, characterName, goalId);
+    return pts.length > 0 ? pts[pts.length - 1] : null;
+  }
+  recordPoint(game, characterName, goalId, point) {
+    return withFileLock(this.filePath, () => {
+      const file = this.readFile();
+      const key = milestoneSeriesKey(game, characterName, goalId);
+      const prev = file.series[key]?.points ?? [];
+      const last = prev[prev.length - 1];
+      const sameRecentWindow = last != null && Math.abs(Date.parse(point.recordedAt) - Date.parse(last.recordedAt)) < 30 * 6e4;
+      const nextPoints = sameRecentWindow ? [...prev.slice(0, -1), point] : [...prev, point].slice(-MAX_POINTS_PER_SERIES);
+      file.series[key] = {
+        game,
+        characterName: characterName.trim(),
+        goalId: goalId.trim(),
+        points: nextPoints,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      this.writeFile(file);
+      return nextPoints;
+    });
+  }
+  buildTrackingPayload(game, characterName, goalId, specs) {
+    const history = this.getHistory(game, characterName, goalId);
+    const latest = history.length > 0 ? history[history.length - 1] : null;
+    const dipAlerts = [];
+    if (latest) {
+      for (const ms of latest.milestones) {
+        for (const it of ms.items) {
+          if (it.dipAlert && !it.owned && it.unitPriceDivine != null) {
+            dipAlerts.push({
+              milestoneId: ms.milestoneId,
+              milestoneTitle: ms.title,
+              itemId: it.itemId,
+              itemName: it.name,
+              unitPriceDivine: it.unitPriceDivine,
+              rawSummary: it.rawSummary,
+              reason: it.dipReason ?? "\u4F4E\u4F4D\u9884\u8B66",
+              tradeUrl: it.tradeUrl
+            });
+          }
+        }
+      }
+    }
+    return {
+      game,
+      characterName,
+      goalId,
+      specs,
+      latest,
+      history,
+      dipAlerts
+    };
+  }
+};
+
 // ../core/dist/report-html.js
 function esc2(value) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -31374,7 +31685,7 @@ function resolveResistDeficits(snapshot, report, poe2KeyData) {
           statText: RESIST_META[el].statText,
           current: cur,
           cap,
-          deficit: cap - cur
+          deficit: cap - cu
         });
       }
     }
@@ -31950,7 +32261,7 @@ function buildSlotUpgradeAdvice(input) {
           label: `${topRes1.label} \u2265 +${targetResFloor}%`,
           tier: "bonus",
           statText: topRes1.statText,
-          minValue: targetResFloor
+          minValue: targetResFloo
         });
       }
       if (topRes2) {
@@ -32582,7 +32893,7 @@ var UpstreamMcpHub = class {
     if (slot.connecting)
       return slot.connecting;
     slot.connecting = (async () => {
-      if (!fs12.existsSync(slot.entryPath)) {
+      if (!fs13.existsSync(slot.entryPath)) {
         throw new UpstreamToolError({
           code: "UPSTREAM_UNAVAILABLE",
           message: `Upstream entry script not found: ${slot.entryPath}`,
@@ -32592,7 +32903,7 @@ var UpstreamMcpHub = class {
       const transport = new StdioClientTransport({
         command: this.cfg.nodeExecutable,
         args: ["--no-warnings", slot.entryPath],
-        cwd: path12.dirname(slot.entryPath),
+        cwd: path13.dirname(slot.entryPath),
         env: buildChildEnv(),
         stderr: "pipe"
       });
@@ -33079,18 +33390,18 @@ var UpstreamMcpHub = class {
     const game = opts?.game ?? "poe1";
     const cacheKey = `${game}:${snapshotId}`;
     const cached3 = this.exportedXmlBySnapshot.get(cacheKey);
-    if (cached3 && fs12.existsSync(cached3))
+    if (cached3 && fs13.existsSync(cached3))
       return cached3;
     if (game === "poe2") {
       try {
-        const poe2Root = path12.resolve(path12.dirname(this.cfg.characterMcpEntry), "..", "..", "poe2_cn");
-        const snapPobDir = path12.join(poe2Root, "data", "snapshots", snapshotId, "pob");
-        if (fs12.existsSync(snapPobDir)) {
-          const files = fs12.readdirSync(snapPobDir).filter((f) => /\.xml$/i.test(f));
+        const poe2Root = path13.resolve(path13.dirname(this.cfg.characterMcpEntry), "..", "..", "poe2_cn");
+        const snapPobDir = path13.join(poe2Root, "data", "snapshots", snapshotId, "pob");
+        if (fs13.existsSync(snapPobDir)) {
+          const files = fs13.readdirSync(snapPobDir).filter((f) => /\.xml$/i.test(f));
           const charName = opts?.characterName?.trim();
           const preferred = charName && files.find((f) => f.toLowerCase() === `${charName}.xml`.toLowerCase()) || files[0];
           if (preferred) {
-            const fullPath = path12.join(snapPobDir, preferred);
+            const fullPath = path13.join(snapPobDir, preferred);
             this.exportedXmlBySnapshot.set(cacheKey, fullPath);
             return fullPath;
           }
@@ -33609,8 +33920,8 @@ var UpstreamMcpHub = class {
 };
 
 // ../runtime/dist/pob-catalog.js
-import fs13 from "node:fs";
-import path13 from "node:path";
+import fs14 from "node:fs";
+import path14 from "node:path";
 var CORPSE_FAMILY_CN = {
   "Guardian Turtle": {
     cnBase: "\u5B88\u536B\u5DE8\u9F9F",
@@ -34112,13 +34423,13 @@ function loadVisceraCatalog() {
     process.env.POE_TRADE_ITEMS_JSON ?? null,
     "E:/worksrc/poe-trade-mcp/cache/catalog/poe1/items.json"
   ];
-  const filePath = candidates.find((c) => c && fs13.existsSync(c));
+  const filePath = candidates.find((c) => c && fs14.existsSync(c));
   if (!filePath) {
     cachedViscera = [];
     return cachedViscera;
   }
   try {
-    const parsed = JSON.parse(fs13.readFileSync(filePath, "utf8"));
+    const parsed = JSON.parse(fs14.readFileSync(filePath, "utf8"));
     const cats = parsed.data?.result ?? parsed.result ?? [];
     const cat = cats.find((c) => c.id === "viscera");
     const names = Array.from(new Set((cat?.entries ?? []).map((e) => typeof e.type === "string" ? e.type.trim() : "").filter(Boolean))).sort((a, b) => a.localeCompare(b, "zh-CN"));
@@ -34131,11 +34442,11 @@ function loadVisceraCatalog() {
 }
 function resolvePob1SpectresPath() {
   const candidates = [
-    process.env.POB1_ROOT ? path13.join(process.env.POB1_ROOT, "src", "Data", "Spectres.lua") : null,
+    process.env.POB1_ROOT ? path14.join(process.env.POB1_ROOT, "src", "Data", "Spectres.lua") : null,
     "E:/worksrc/PathOfBuildingCommunity/PathOfBuilding/src/Data/Spectres.lua"
   ];
   for (const c of candidates) {
-    if (c && fs13.existsSync(c))
+    if (c && fs14.existsSync(c))
       return c;
   }
   return null;
@@ -34146,11 +34457,11 @@ function loadPoeCharmMonstersCsv() {
     process.env.POECHARM_MONSTERS_CSV ?? null,
     "D:/PoeCharm/Data/Translate/zh-rCN/Monsters.csv"
   ];
-  const csvPath = candidates.find((c) => c && fs13.existsSync(c));
+  const csvPath = candidates.find((c) => c && fs14.existsSync(c));
   if (!csvPath)
     return map;
   try {
-    const lines = fs13.readFileSync(csvPath, "utf8").split(/\r?\n/);
+    const lines = fs14.readFileSync(csvPath, "utf8").split(/\r?\n/);
     for (const rawLine of lines) {
       const line = rawLine.trim();
       if (!line)
@@ -34201,7 +34512,7 @@ function loadSpectreCatalog() {
   const poeCharmCn = loadPoeCharmMonstersCsv();
   if (luaPath) {
     try {
-      const txt = fs13.readFileSync(luaPath, "utf8");
+      const txt = fs14.readFileSync(luaPath, "utf8");
       const rx = /minions\["([^"]+)"\]\s*=\s*\{\s*\r?\n\s*name\s*=\s*"([^"]+)"/g;
       let m;
       while ((m = rx.exec(txt)) !== null) {
@@ -34227,7 +34538,7 @@ function loadSpectreCatalog() {
           cnName,
           aliases: aliases.length > 0 ? Array.from(new Set(aliases)) : void 0,
           buffNote,
-          popular
+          popula
         });
       }
     } catch {
@@ -34340,9 +34651,9 @@ function getPobCatalog(query, limit = 80, game = "poe1") {
 }
 
 // ../runtime/dist/pob-manager.js
-import fs14 from "node:fs";
+import fs15 from "node:fs";
 import os2 from "node:os";
-import path14 from "node:path";
+import path15 from "node:path";
 import { spawnSync } from "node:child_process";
 var GAMES = {
   poe1: {
@@ -34438,28 +34749,28 @@ var IS_WINDOWS = process.platform === "win32";
 var installJobs = /* @__PURE__ */ new Map();
 function exists(p) {
   try {
-    return fs14.existsSync(p);
+    return fs15.existsSync(p);
   } catch {
     return false;
   }
 }
 function readJsonObj(file) {
   try {
-    const parsed = JSON.parse(fs14.readFileSync(file, "utf8"));
+    const parsed = JSON.parse(fs15.readFileSync(file, "utf8"));
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
   }
 }
 function writeJsonObj(file, data) {
-  fs14.mkdirSync(path14.dirname(file), { recursive: true });
-  fs14.writeFileSync(file, JSON.stringify(data, null, 2) + "\n", "utf8");
+  fs15.mkdirSync(path15.dirname(file), { recursive: true });
+  fs15.writeFileSync(file, JSON.stringify(data, null, 2) + "\n", "utf8");
 }
 function stateFilePath() {
-  return path14.join(poeCopilotHome(), "pob-state.json");
+  return path15.join(poeCopilotHome(), "pob-state.json");
 }
 function configFilePath() {
-  return path14.join(poeCopilotHome(), "config.json");
+  return path15.join(poeCopilotHome(), "config.json");
 }
 function readPobState() {
   const raw = readJsonObj(stateFilePath());
@@ -34474,8 +34785,8 @@ function writePobState(next) {
   writeJsonObj(stateFilePath(), next);
 }
 function isHeadlessPobDir(root) {
-  const wrapper = path14.join(root, "src", "HeadlessWrapper.lua");
-  const lua = IS_WINDOWS ? path14.join(root, "runtime", "lua51.dll") : path14.join(root, "runtime");
+  const wrapper = path15.join(root, "src", "HeadlessWrapper.lua");
+  const lua = IS_WINDOWS ? path15.join(root, "runtime", "lua51.dll") : path15.join(root, "runtime");
   return exists(wrapper) && exists(lua);
 }
 function findPobRootInTree(dir, depth = 0) {
@@ -34485,45 +34796,45 @@ function findPobRootInTree(dir, depth = 0) {
     return dir;
   let entries;
   try {
-    entries = fs14.readdirSync(dir, { withFileTypes: true });
+    entries = fs15.readdirSync(dir, { withFileTypes: true });
   } catch {
     return null;
   }
   for (const entry of entries) {
     if (!entry.isDirectory())
       continue;
-    const found = findPobRootInTree(path14.join(dir, entry.name), depth + 1);
+    const found = findPobRootInTree(path15.join(dir, entry.name), depth + 1);
     if (found)
       return found;
   }
   return null;
 }
 function newestTreeDir(root, prefix) {
-  const bases = [path14.join(root, "TreeData"), path14.join(root, "src", "TreeData")];
+  const bases = [path15.join(root, "TreeData"), path15.join(root, "src", "TreeData")];
   let best = null;
   for (const base of bases) {
     if (!exists(base))
       continue;
-    for (const name2 of fs14.readdirSync(base)) {
+    for (const name2 of fs15.readdirSync(base)) {
       if (!new RegExp(`^${prefix}_\\d+`).test(name2))
         continue;
       const numeric = name2.split("_").slice(0, 2).map((n) => Number.parseInt(n, 10));
       if (numeric.some((n) => Number.isNaN(n)))
         continue;
       if (!best || numeric[0] > best.numeric[0] || numeric[0] === best.numeric[0] && numeric[1] > best.numeric[1]) {
-        best = { numeric, dir: path14.join(base, name2) };
+        best = { numeric, dir: path15.join(base, name2) };
       }
     }
   }
   return best ? best.dir : null;
 }
 function readManifestVersion(root) {
-  const candidates = [path14.join(root, "manifest.xml"), path14.join(root, "src", "manifest.xml")];
+  const candidates = [path15.join(root, "manifest.xml"), path15.join(root, "src", "manifest.xml")];
   for (const file of candidates) {
     if (!exists(file))
       continue;
     try {
-      const xml = fs14.readFileSync(file, "utf8");
+      const xml = fs15.readFileSync(file, "utf8");
       const m = xml.match(/<Version\b[^>]*\bnumber="([^"]+)"/i);
       if (m && m[1]) {
         const ver = m[1].trim();
@@ -34594,19 +34905,19 @@ function resolveCandidateForGame(game, config2) {
       dir: typeof config2[spec.configKey] === "string" ? config2[spec.configKey] : void 0,
       source: "config"
     },
-    { dir: path14.join(home, "pob", game), source: "default" }
+    { dir: path15.join(home, "pob", game), source: "default" }
   ];
   if (game === "poe1") {
-    candidates.push({ dir: "D:/PoeCharm/PathOfBuildingCommunity-Portable", source: "legacy" }, { dir: path14.join(os2.homedir(), "PoeCharm/PathOfBuildingCommunity-Portable"), source: "legacy" });
+    candidates.push({ dir: "D:/PoeCharm/PathOfBuildingCommunity-Portable", source: "legacy" }, { dir: path15.join(os2.homedir(), "PoeCharm/PathOfBuildingCommunity-Portable"), source: "legacy" });
   }
   for (const c of candidates) {
     if (c.dir && isHeadlessPobDir(c.dir)) {
-      return { root: path14.resolve(c.dir), source: c.source };
+      return { root: path15.resolve(c.dir), source: c.source };
     }
   }
   for (const c of candidates) {
     if (c.dir && c.source !== "default" && c.source !== "legacy") {
-      return { root: path14.resolve(c.dir), source: c.source };
+      return { root: path15.resolve(c.dir), source: c.source };
     }
   }
   return { root: null, source: "none" };
@@ -34617,8 +34928,8 @@ function inspectTranslateStatus(config2, state) {
   const candidates = [
     process.env.POB_TRANSLATE_ZH_DIR,
     typeof config2.translateZhDir === "string" ? config2.translateZhDir : void 0,
-    homePob ? path14.join(homePob, "Data", "Translate", "zh-rCN") : void 0,
-    path14.join(home, "translate", "zh-rCN"),
+    homePob ? path15.join(homePob, "Data", "Translate", "zh-rCN") : void 0,
+    path15.join(home, "translate", "zh-rCN"),
     "D:/PoeCharm/Data/Translate/zh-rCN"
   ];
   for (const dir of candidates) {
@@ -34626,10 +34937,10 @@ function inspectTranslateStatus(config2, state) {
       continue;
     let count = 0;
     for (const f of POB_TRANSLATE_FILES) {
-      const full = path14.join(dir, f);
+      const full = path15.join(dir, f);
       if (exists(full)) {
         try {
-          if (fs14.statSync(full).size > 0)
+          if (fs15.statSync(full).size > 0)
             count += 1;
         } catch {
         }
@@ -34637,10 +34948,10 @@ function inspectTranslateStatus(config2, state) {
     }
     if (count > 0) {
       return {
-        dir: path14.resolve(dir),
+        dir: path15.resolve(dir),
         presentCount: count,
         expectedCount: POB_TRANSLATE_FILES.length,
-        ready: exists(path14.join(dir, "Items_Weapons.txt.csv")) && exists(path14.join(dir, "tree_dn.csv")),
+        ready: exists(path15.join(dir, "Items_Weapons.txt.csv")) && exists(path15.join(dir, "tree_dn.csv")),
         updatedAt: state.translateUpdatedAt ?? null
       };
     }
@@ -34723,14 +35034,14 @@ async function getPobEnvStatus(options = {}) {
     poe2: buildGameStatus("poe2"),
     translate: inspectTranslateStatus(config2, state),
     checkedRemote: Boolean(options.checkRemote),
-    remoteError
+    remoteErro
   };
 }
 async function setPobLocalPath(params) {
   const rawDir = params.dir.trim();
   if (!rawDir)
     throw new Error("\u8BF7\u586B\u5199\u672C\u5730 PoB \u76EE\u5F55\u8DEF\u5F84");
-  const resolvedInput = path14.resolve(rawDir);
+  const resolvedInput = path15.resolve(rawDir);
   if (!exists(resolvedInput)) {
     throw new Error(`\u8DEF\u5F84\u4E0D\u5B58\u5728\uFF1A${resolvedInput}`);
   }
@@ -34747,8 +35058,8 @@ async function setPobLocalPath(params) {
   if (params.game === "poe1") {
     if (tree)
       next.treeDataDir = tree;
-    const bundledTranslate = path14.join(found, "Data", "Translate", "zh-rCN");
-    if (exists(path14.join(bundledTranslate, "Items_Weapons.txt.csv"))) {
+    const bundledTranslate = path15.join(found, "Data", "Translate", "zh-rCN");
+    if (exists(path15.join(bundledTranslate, "Items_Weapons.txt.csv"))) {
       next.translateZhDir = bundledTranslate;
     }
   } else if (tree) {
@@ -34774,8 +35085,8 @@ function fmtSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 function extractZipArchive(zip, dest) {
-  fs14.rmSync(dest, { recursive: true, force: true });
-  fs14.mkdirSync(dest, { recursive: true });
+  fs15.rmSync(dest, { recursive: true, force: true });
+  fs15.mkdirSync(dest, { recursive: true });
   const attempts = [
     ["python3", ["-c", "import sys,zipfile;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])", zip, dest]],
     ["python", ["-c", "import sys,zipfile;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])", zip, dest]],
@@ -34792,26 +35103,26 @@ function extractZipArchive(zip, dest) {
   throw new Error("\u672A\u627E\u5230\u53EF\u7528\u89E3\u538B\u5DE5\u5177\uFF08python / python3 / tar \u5747\u4E0D\u53EF\u7528\uFF09");
 }
 function moveDirSafe(from, to) {
-  fs14.rmSync(to, { recursive: true, force: true });
-  fs14.mkdirSync(path14.dirname(to), { recursive: true });
+  fs15.rmSync(to, { recursive: true, force: true });
+  fs15.mkdirSync(path15.dirname(to), { recursive: true });
   try {
-    fs14.renameSync(from, to);
+    fs15.renameSync(from, to);
   } catch {
-    fs14.cpSync(from, to, { recursive: true });
-    fs14.rmSync(from, { recursive: true, force: true });
+    fs15.cpSync(from, to, { recursive: true });
+    fs15.rmSync(from, { recursive: true, force: true });
   }
 }
 async function downloadFileWithProgress(url, dest, onProgress) {
-  fs14.mkdirSync(path14.dirname(dest), { recursive: true });
+  fs15.mkdirSync(path15.dirname(dest), { recursive: true });
   const tmp = `${dest}.part`;
-  fs14.rmSync(tmp, { force: true });
+  fs15.rmSync(tmp, { force: true });
   const res = await fetch(url, { headers: { "user-agent": "poe-copilot-pob-manager" }, redirect: "follow" });
   if (!res.ok || !res.body)
     throw new Error(`\u4E0B\u8F7D\u5931\u8D25 HTTP ${res.status}: ${url}`);
   const total = Number(res.headers.get("content-length")) || 0;
   let received = 0;
   let lastTick = 0;
-  const out = fs14.createWriteStream(tmp);
+  const out = fs15.createWriteStream(tmp);
   const reader = res.body.getReader();
   try {
     while (true) {
@@ -34833,19 +35144,19 @@ async function downloadFileWithProgress(url, dest, onProgress) {
   }
   await new Promise((resolve, reject) => out.end((err) => err ? reject(err) : resolve()));
   onProgress(received, total);
-  fs14.rmSync(dest, { force: true });
-  fs14.renameSync(tmp, dest);
+  fs15.rmSync(dest, { force: true });
+  fs15.renameSync(tmp, dest);
   return dest;
 }
 async function syncTranslateTables(forceOverwrite, pushLog) {
-  const translateDir = path14.join(poeCopilotHome(), "translate", "zh-rCN");
-  fs14.mkdirSync(translateDir, { recursive: true });
+  const translateDir = path15.join(poeCopilotHome(), "translate", "zh-rCN");
+  fs15.mkdirSync(translateDir, { recursive: true });
   const base = `https://raw.githubusercontent.com/${TRANSLATE_REPO}/main/Data/Translate/zh-rCN`;
   let done = 0;
   let skipped = 0;
   for (const name2 of POB_TRANSLATE_FILES) {
-    const dest = path14.join(translateDir, name2);
-    if (!forceOverwrite && exists(dest) && fs14.statSync(dest).size > 0) {
+    const dest = path15.join(translateDir, name2);
+    if (!forceOverwrite && exists(dest) && fs15.statSync(dest).size > 0) {
       done += 1;
       continue;
     }
@@ -34854,7 +35165,7 @@ async function syncTranslateTables(forceOverwrite, pushLog) {
       skipped += 1;
       continue;
     }
-    fs14.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+    fs15.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
     done += 1;
   }
   pushLog(`\u7B80\u4E2D\u7FFB\u8BD1\u8868\u540C\u6B65\u5B8C\u6210\uFF1A${done}/${POB_TRANSLATE_FILES.length} CSV${skipped ? `\uFF08\u8DF3\u8FC7 ${skipped}\uFF09` : ""}`);
@@ -34891,7 +35202,7 @@ function startPobInstallJob(params) {
       }
       const games = params.game === "all" ? ["poe1", "poe2"] : [params.game];
       const home = poeCopilotHome();
-      const downloads = path14.join(home, "downloads");
+      const downloads = path15.join(home, "downloads");
       const configFile = configFilePath();
       const config2 = readJsonObj(configFile);
       const nextConfig = { version: 1, ...config2 };
@@ -34900,7 +35211,7 @@ function startPobInstallJob(params) {
       for (let idx = 0; idx < games.length; idx++) {
         const game = games[idx];
         const spec = GAMES[game];
-        const target = path14.join(home, "pob", game);
+        const target = path15.join(home, "pob", game);
         const alreadyInstalled = isHeadlessPobDir(target);
         job.stage = `[${spec.label}] \u6B63\u5728\u67E5\u8BE2 GitHub \u6700\u65B0\u7248\u672C...`;
         pushLog(`\u67E5\u8BE2 ${spec.repo} \u6700\u65B0 release tag...`);
@@ -34921,7 +35232,7 @@ function startPobInstallJob(params) {
         }
         const url = `https://codeload.github.com/${spec.repo}/zip/refs/tags/${latestTag}`;
         const zipName = `${spec.repo.split("/")[1]}-${latestTag}.zip`;
-        const zipPath = path14.join(downloads, zipName);
+        const zipPath = path15.join(downloads, zipName);
         job.stage = `[${spec.label}] \u6B63\u5728\u4E0B\u8F7D ${latestTag}...`;
         pushLog(`\u5F00\u59CB\u4E0B\u8F7D ${spec.label} ${latestTag}...`);
         await downloadFileWithProgress(url, zipPath, (received, total) => {
@@ -34931,14 +35242,14 @@ function startPobInstallJob(params) {
         });
         job.stage = `[${spec.label}] \u6B63\u5728\u89E3\u538B\u5E76\u6821\u9A8C HeadlessWrapper.lua...`;
         job.percent = 88;
-        const tmpExtract = path14.join(downloads, `extract-${game}`);
+        const tmpExtract = path15.join(downloads, `extract-${game}`);
         extractZipArchive(zipPath, tmpExtract);
         const found = findPobRootInTree(tmpExtract);
         if (!found) {
           throw new Error(`${spec.label} \u538B\u7F29\u5305\u4E2D\u672A\u627E\u5230 src/HeadlessWrapper.lua`);
         }
         moveDirSafe(found, target);
-        fs14.rmSync(tmpExtract, { recursive: true, force: true });
+        fs15.rmSync(tmpExtract, { recursive: true, force: true });
         if (!isHeadlessPobDir(target)) {
           throw new Error(`${spec.label} \u89E3\u538B\u6821\u9A8C\u5931\u8D25\uFF1A\u7F3A\u5C11 runtime/lua51.dll`);
         }
@@ -35042,23 +35353,23 @@ function errResult(error2) {
 }
 
 // ../runtime/dist/session.js
-import fs15 from "node:fs";
-import path15 from "node:path";
+import fs16 from "node:fs";
+import path16 from "node:path";
 function resolvePipelineRoot(cfg) {
   if (cfg.pipelineRoot)
     return cfg.pipelineRoot;
   if (process.env.POE_PIPELINE_ROOT)
     return process.env.POE_PIPELINE_ROOT;
   if (cfg.repoRoot) {
-    const sibling = path15.resolve(cfg.repoRoot, "..", "PathOfBuildingCommunity", "_bdanalysis", "poe1_cn");
-    if (fs15.existsSync(sibling))
+    const sibling = path16.resolve(cfg.repoRoot, "..", "PathOfBuildingCommunity", "_bdanalysis", "poe1_cn");
+    if (fs16.existsSync(sibling))
       return sibling;
   }
   return null;
 }
 function readPipelineConfig(pipelineRoot) {
   try {
-    return JSON.parse(fs15.readFileSync(path15.join(pipelineRoot, "config.json"), "utf8"));
+    return JSON.parse(fs16.readFileSync(path16.join(pipelineRoot, "config.json"), "utf8"));
   } catch {
     return {};
   }
@@ -35066,25 +35377,25 @@ function readPipelineConfig(pipelineRoot) {
 function resolveSessionFile(pipelineRoot) {
   const raw = readPipelineConfig(pipelineRoot);
   if (typeof raw.sessionFile === "string" && raw.sessionFile) {
-    return path15.join(pipelineRoot, raw.sessionFile);
+    return path16.join(pipelineRoot, raw.sessionFile);
   }
-  return path15.join(pipelineRoot, "session.txt");
+  return path16.join(pipelineRoot, "session.txt");
 }
 function normaliseName(value) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 function latestSnapshotIdentity(pipelineRoot) {
   const empty = { accountName: null, characterName: null };
-  const dataDir = path15.join(pipelineRoot, "data");
+  const dataDir = path16.join(pipelineRoot, "data");
   const candidates = [];
   try {
-    const latest = fs15.readFileSync(path15.join(dataDir, "latest.txt"), "utf8").trim();
+    const latest = fs16.readFileSync(path16.join(dataDir, "latest.txt"), "utf8").trim();
     if (latest)
       candidates.push(latest);
   } catch {
   }
   try {
-    const index = JSON.parse(fs15.readFileSync(path15.join(dataDir, "index.json"), "utf8"));
+    const index = JSON.parse(fs16.readFileSync(path16.join(dataDir, "index.json"), "utf8"));
     for (const entry of (index.snapshots ?? []).slice().reverse()) {
       const id = typeof entry.snapshotId === "string" ? entry.snapshotId : "";
       if (id && !candidates.includes(id))
@@ -35093,9 +35404,9 @@ function latestSnapshotIdentity(pipelineRoot) {
   } catch {
   }
   for (const id of candidates) {
-    for (const rel of [path15.join("normalized", "summary.json"), path15.join("raw", "manifest.json")]) {
+    for (const rel of [path16.join("normalized", "summary.json"), path16.join("raw", "manifest.json")]) {
       try {
-        const raw = JSON.parse(fs15.readFileSync(path15.join(dataDir, "snapshots", id, rel), "utf8"));
+        const raw = JSON.parse(fs16.readFileSync(path16.join(dataDir, "snapshots", id, rel), "utf8"));
         const character = raw.character ?? {};
         const identity = {
           accountName: normaliseName(raw.accountName),
@@ -35137,23 +35448,23 @@ function readSessionStatus(cfg) {
   const file = resolveSessionFile(pipelineRoot);
   let text = "";
   try {
-    text = fs15.readFileSync(file, "utf8");
+    text = fs16.readFileSync(file, "utf8");
   } catch {
     text = "";
   }
   let savedAt = null;
   try {
-    savedAt = fs15.statSync(file).mtime.toISOString();
+    savedAt = fs16.statSync(file).mtime.toISOString();
   } catch {
     savedAt = null;
   }
   let lastFailure = null;
   try {
-    const dir = path15.join(pipelineRoot, "data", "failed");
-    const files = fs15.readdirSync(dir).filter((name2) => name2.endsWith(".json")).sort();
+    const dir = path16.join(pipelineRoot, "data", "failed");
+    const files = fs16.readdirSync(dir).filter((name2) => name2.endsWith(".json")).sort();
     const newest = files[files.length - 1];
     if (newest) {
-      const raw = JSON.parse(fs15.readFileSync(path15.join(dir, newest), "utf8"));
+      const raw = JSON.parse(fs16.readFileSync(path16.join(dir, newest), "utf8"));
       const errors = Array.isArray(raw.errors) ? raw.errors.map(String) : [];
       lastFailure = {
         snapshotId: typeof raw.snapshotId === "string" ? raw.snapshotId : newest.replace(/\.json$/, ""),
@@ -35194,7 +35505,7 @@ function readPipelineAccount(cfg) {
     accountName: typeof raw.accountName === "string" ? raw.accountName : null,
     characterName: typeof raw.characterName === "string" ? raw.characterName : null,
     league: typeof raw.league === "string" ? raw.league : null,
-    configFile: path15.join(pipelineRoot, "config.json")
+    configFile: path16.join(pipelineRoot, "config.json")
   };
 }
 function updatePipelineAccount(cfg, input) {
@@ -35204,21 +35515,21 @@ function updatePipelineAccount(cfg, input) {
   const accountName = String(input.accountName ?? "").trim();
   if (!accountName)
     return { ok: false, error: "accountName \u4E0D\u80FD\u4E3A\u7A7A" };
-  const configFile = path15.join(pipelineRoot, "config.json");
+  const configFile = path16.join(pipelineRoot, "config.json");
   try {
     let conf;
     try {
-      conf = JSON.parse(fs15.readFileSync(configFile, "utf8"));
+      conf = JSON.parse(fs16.readFileSync(configFile, "utf8"));
     } catch {
-      const exampleFile = path15.join(pipelineRoot, "config.example.json");
-      conf = JSON.parse(fs15.readFileSync(exampleFile, "utf8"));
+      const exampleFile = path16.join(pipelineRoot, "config.example.json");
+      conf = JSON.parse(fs16.readFileSync(exampleFile, "utf8"));
     }
     conf.accountName = accountName;
     if (input.characterName)
       conf.characterName = String(input.characterName).trim();
     if (input.league)
       conf.league = String(input.league).trim();
-    fs15.writeFileSync(configFile, JSON.stringify(conf, null, 2) + "\n", "utf8");
+    fs16.writeFileSync(configFile, JSON.stringify(conf, null, 2) + "\n", "utf8");
     return {
       ok: true,
       accountName,
@@ -35238,24 +35549,24 @@ function writeSessionCookie(cfg, raw) {
     return { ok: false, error: "\u6CA1\u627E\u5230 32 \u4F4D POESESSID\uFF08\u53EF\u6574\u6BB5\u7C98\u8D34 cookie\uFF09" };
   const file = resolveSessionFile(pipelineRoot);
   try {
-    fs15.mkdirSync(path15.dirname(file), { recursive: true });
-    fs15.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}
+    fs16.mkdirSync(path16.dirname(file), { recursive: true });
+    fs16.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}
 `, "utf8");
-    return { ok: true, savedAt: fs15.statSync(file).mtime.toISOString(), sessionFile: file };
+    return { ok: true, savedAt: fs16.statSync(file).mtime.toISOString(), sessionFile: file };
   } catch (error2) {
     return { ok: false, error: error2 instanceof Error ? error2.message : String(error2) };
   }
 }
 
 // ../runtime/dist/runtime.js
-import fs16 from "node:fs";
-import path16 from "node:path";
+import fs17 from "node:fs";
+import path17 from "node:path";
 function readMainSkillHints(dataDir) {
   try {
-    const file = path16.join(dataDir, "pob-main-skill-hints.json");
-    if (!fs16.existsSync(file))
+    const file = path17.join(dataDir, "pob-main-skill-hints.json");
+    if (!fs17.existsSync(file))
       return {};
-    const parsed = JSON.parse(fs16.readFileSync(file, "utf8"));
+    const parsed = JSON.parse(fs17.readFileSync(file, "utf8"));
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -35263,8 +35574,8 @@ function readMainSkillHints(dataDir) {
 }
 function writeMainSkillHints(dataDir, hints) {
   try {
-    fs16.mkdirSync(dataDir, { recursive: true });
-    fs16.writeFileSync(path16.join(dataDir, "pob-main-skill-hints.json"), JSON.stringify(hints, null, 2), "utf8");
+    fs17.mkdirSync(dataDir, { recursive: true });
+    fs17.writeFileSync(path17.join(dataDir, "pob-main-skill-hints.json"), JSON.stringify(hints, null, 2), "utf8");
   } catch {
   }
 }
@@ -35278,12 +35589,14 @@ var CopilotRuntime = class {
   pinnedBenchmarks;
   dossiers;
   shoppingList;
+  milestones;
   /** Cross-harness UI state (active panel, preferences) kept in the shared data dir. */
   uiState;
   appraisalJobs = /* @__PURE__ */ new Map();
   refreshJobs = /* @__PURE__ */ new Map();
   pobExportJobs = /* @__PURE__ */ new Map();
   activeContextByGame = {};
+  milestoneSyncInFlight = /* @__PURE__ */ new Set();
   constructor(cfg) {
     this.cfg = cfg;
     this.upstream = new UpstreamMcpHub(cfg);
@@ -35294,13 +35607,14 @@ var CopilotRuntime = class {
     this.pinnedBenchmarks = new PinnedBenchmarkStore(cfg.dataDir);
     this.dossiers = new CharacterDossierStore(cfg.dataDir);
     this.shoppingList = new ShoppingListStore(cfg.dataDir);
+    this.milestones = new MilestoneHistoryStore(cfg.dataDir);
     this.uiState = new UiStateStore(cfg.dataDir);
   }
   /** Fast (<1ms) mtime fingerprint of every shared file in dataDir for cross-harness sync. */
   getSharedStamp() {
     const mtime = (rel) => {
       try {
-        return Math.round(fs16.statSync(path16.join(this.cfg.dataDir, rel)).mtimeMs);
+        return Math.round(fs17.statSync(path17.join(this.cfg.dataDir, rel)).mtimeMs);
       } catch {
         return 0;
       }
@@ -35312,7 +35626,8 @@ var CopilotRuntime = class {
       goals: mtime("goals"),
       dossiers: mtime("dossiers.json"),
       treeScans: mtime("tree-scans.json"),
-      shoppingList: mtime("shopping-list.json")
+      shoppingList: mtime("shopping-list.json"),
+      milestoneHistory: mtime("milestone-history.json")
     };
   }
   startAppraisalJob(params) {
@@ -35395,6 +35710,12 @@ var CopilotRuntime = class {
       record2.finishedAtMs = Date.now();
       record2.fetchResult = fetchResult;
       record2.dashboard = dashboard;
+      this.scheduleMilestoneSyncAfterRefresh({
+        game,
+        goalId: dashboard.activeGoal.id,
+        snapshotId: dashboard.snapshot.snapshotId,
+        hasMilestones: (dashboard.activeGoal.milestones?.length ?? 0) > 0
+      });
     }).catch((err) => {
       record2.status = "error";
       record2.finishedAtMs = Date.now();
@@ -35896,6 +36217,17 @@ var CopilotRuntime = class {
       warnings: referenceWarnings
     };
     const dossier = this.dossiers.get(game, snapshot.character.name);
+    const driftGap = report.gaps.find((g) => g.code === "BUILD_DRIFT_ARCHETYPE" || g.code === "BUILD_DRIFT_MAIN_SKILL");
+    if (driftGap) {
+      contextWarnings.push({
+        code: "BUILD_DRIFT",
+        mcp: "poe-copilot",
+        severity: driftGap.severity === "red" ? "red" : "yellow",
+        message: `${driftGap.title}\uFF1A${driftGap.summary}`,
+        expected: activeGoal.mainSkill ?? activeGoal.title,
+        actual: snapshot.equipment.find((e) => e.slot === "Weapon")?.typeLine ?? null
+      });
+    }
     const slotUpgrades = buildSlotUpgradeAdvice({
       snapshot,
       goal: activeGoal,
@@ -35904,6 +36236,7 @@ var CopilotRuntime = class {
       poe2Wealth,
       poe2KeyData
     });
+    const milestoneTracking = this.milestones.buildTrackingPayload(game, snapshot.character.name, activeGoal.id, activeGoal.milestones ?? []);
     return {
       game,
       context,
@@ -35931,8 +36264,395 @@ var CopilotRuntime = class {
       dossier,
       shoppingList: this.shoppingList.list(game, snapshot.character.name),
       slotUpgrades,
+      milestoneTracking,
       upstream
     };
+  }
+  /**
+   * Resolve the target character snapshot for a goal-scoped operation (e.g.
+   * milestone scan/toggle) so cold CLI or scheduled runs targeting `goalId`
+   * never accidentally fall back to a different character's default snapshot.
+   */
+  async resolveSnapshotForGoal(game, goalId, explicitSnapshot) {
+    if (explicitSnapshot)
+      return explicitSnapshot;
+    const activeCtx = this.activeContextByGame[game];
+    if (goalId) {
+      const targetGoal = this.loadAllGoals().find((g) => g.id === goalId);
+      if (targetGoal?.characterName) {
+        if (activeCtx?.characterName === targetGoal.characterName && activeCtx.snapshotId) {
+          return activeCtx.snapshotId;
+        }
+        try {
+          const chars = await this.upstream.listCharacters(game);
+          const matched = chars.find((c) => c.name === targetGoal.characterName);
+          if (matched?.latestSnapshotId)
+            return matched.latestSnapshotId;
+        } catch {
+        }
+      }
+    }
+    return activeCtx?.snapshotId;
+  }
+  /**
+   * F-012: Serially sample real CN market prices for every unowned item in the
+   * active goal's `milestones[]`, normalize to Divine Orbs using live
+   * `poecurrency.top` exchange rates, compute 7-day dip / threshold bargain
+   * alerts, and append a point to `milestone-history.json`.
+   */
+  async scanMilestones(opts = {}) {
+    const game = opts.game ?? "poe1";
+    const resolvedSnapshot = await this.resolveSnapshotForGoal(game, opts.goalId, opts.snapshot);
+    const dashboard = await this.buildDashboardState({
+      game,
+      goalId: opts.goalId,
+      snapshot: resolvedSnapshot,
+      includeUpstreamHealth: false
+    });
+    const goal = dashboard.activeGoal;
+    const specs = goal.milestones ?? [];
+    const charName = dashboard.snapshot.character.name;
+    const league = dashboard.context.league ?? goal.league ?? void 0;
+    const cacheMode = opts.cacheMode ?? "prefer_cache";
+    const maxAgeSec = opts.maxAgeSec ?? 21600;
+    if (specs.length === 0) {
+      return this.milestones.buildTrackingPayload(game, charName, goal.id, []);
+    }
+    const exchangeRates = {
+      divineToExalted: null,
+      divineToChaos: null,
+      chaosToExalted: null,
+      source: "poecurrency.top",
+      fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    try {
+      const divRes = await this.upstream.searchTrade({
+        game,
+        league,
+        term: "\u795E\u5723\u77F3",
+        cacheMode,
+        maxAgeSec
+      });
+      const parsedDiv = parseExchangeRateFromTradeResult(divRes, "\u795E\u5723\u77F3");
+      if (parsedDiv.divineToExalted)
+        exchangeRates.divineToExalted = parsedDiv.divineToExalted;
+      if (parsedDiv.divineToChaos)
+        exchangeRates.divineToChaos = parsedDiv.divineToChaos;
+      if (divRes.freshness?.fetchedAt)
+        exchangeRates.fetchedAt = divRes.freshness.fetchedAt;
+    } catch {
+    }
+    if (game === "poe2" && !exchangeRates.chaosToExalted) {
+      try {
+        const chaosRes = await this.upstream.searchTrade({
+          game,
+          league,
+          term: "\u6DF7\u6C8C\u77F3",
+          cacheMode,
+          maxAgeSec
+        });
+        const parsedChaos = parseExchangeRateFromTradeResult(chaosRes, "\u6DF7\u6C8C\u77F3");
+        if (parsedChaos.chaosToExalted)
+          exchangeRates.chaosToExalted = parsedChaos.chaosToExalted;
+        if (parsedChaos.divineToChaos && !exchangeRates.divineToChaos) {
+          exchangeRates.divineToChaos = parsedChaos.divineToChaos;
+        }
+        if (parsedChaos.divineToExalted && !exchangeRates.divineToExalted) {
+          exchangeRates.divineToExalted = parsedChaos.divineToExalted;
+        }
+      } catch {
+      }
+    }
+    if (!exchangeRates.divineToChaos && exchangeRates.divineToExalted && exchangeRates.divineToExalted > 0 && exchangeRates.chaosToExalted && exchangeRates.chaosToExalted > 0) {
+      exchangeRates.divineToChaos = round2(exchangeRates.divineToExalted / exchangeRates.chaosToExalted);
+    }
+    const priorHistory = this.milestones.getHistory(game, charName, goal.id);
+    const prevLatest = priorHistory.length > 0 ? priorHistory[priorHistory.length - 1] : null;
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const nowMs = Date.now();
+    const milestoneSnapshots = [];
+    for (const spec of specs) {
+      const shouldScanThis = !opts.milestoneId || opts.milestoneId === spec.id;
+      const prevMs = prevLatest?.milestones.find((m) => m.milestoneId === spec.id);
+      const itemQuotes = [];
+      let totalCostD = 0;
+      let remainingCostD = 0;
+      let ownedCount = 0;
+      let quotedCount = 0;
+      let unquotedCount = 0;
+      let dipAlertCount = 0;
+      for (const item of spec.items) {
+        const qty = Math.max(1, item.quantity ?? 1);
+        if (item.owned) {
+          ownedCount += 1;
+          const prevItem = prevMs?.items.find((x) => x.itemId === item.id);
+          itemQuotes.push({
+            itemId: item.id,
+            name: item.name,
+            slot: item.slot ?? null,
+            quantity: qty,
+            owned: true,
+            unitPriceDivine: prevItem?.unitPriceDivine ?? item.fallbackPriceDivine ?? null,
+            totalPriceDivine: 0,
+            rawSummary: "\u5DF2\u6301\u6709",
+            currency: prevItem?.currency ?? null,
+            minRaw: prevItem?.minRaw ?? null,
+            medianRaw: prevItem?.medianRaw ?? null,
+            totalListings: prevItem?.totalListings ?? 0,
+            tradeUrl: prevItem?.tradeUrl ?? null,
+            fetchedAt: nowIso,
+            source: "owned",
+            alertMaxDivine: item.alertMaxDivine ?? null,
+            dipAlert: false,
+            dipReason: null
+          });
+          if (prevItem?.unitPriceDivine != null) {
+            totalCostD += prevItem.unitPriceDivine * qty;
+          }
+          continue;
+        }
+        if (!shouldScanThis && prevMs) {
+          const prevItem = prevMs.items.find((x) => x.itemId === item.id);
+          if (prevItem) {
+            itemQuotes.push(prevItem);
+            if (prevItem.unitPriceDivine != null) {
+              quotedCount += 1;
+              totalCostD += prevItem.unitPriceDivine * qty;
+              remainingCostD += prevItem.unitPriceDivine * qty;
+            } else {
+              unquotedCount += 1;
+            }
+            if (prevItem.dipAlert)
+              dipAlertCount += 1;
+            continue;
+          }
+        }
+        let unitPriceD = null;
+        let rawSummary = "\u6682\u65E0\u62A5\u4EF7";
+        let currency = null;
+        let minRaw = null;
+        let medianRaw = null;
+        let totalListings = 0;
+        let tradeUrl = null;
+        let fetchedAt = nowIso;
+        let source = "fallback";
+        try {
+          const res = await this.upstream.searchTrade({
+            ...item.query,
+            game: item.query.game ?? game,
+            league,
+            status: item.query.status ?? "securable",
+            limit: item.query.limit ?? 8,
+            cacheMode,
+            maxAgeSec
+          });
+          const extraRates = parseExchangeRateFromTradeResult(res, item.query.term);
+          if (extraRates.divineToExalted && !exchangeRates.divineToExalted) {
+            exchangeRates.divineToExalted = extraRates.divineToExalted;
+          }
+          if (extraRates.divineToChaos && !exchangeRates.divineToChaos) {
+            exchangeRates.divineToChaos = extraRates.divineToChaos;
+          }
+          tradeUrl = res.tradeUrl ?? null;
+          totalListings = res.total ?? 0;
+          fetchedAt = res.freshness?.fetchedAt ?? nowIso;
+          source = res.freshness?.source === "cache" ? "cache" : "live";
+          if (res.currencyStats && res.currencyStats.length > 0) {
+            const rankedStats = [...res.currencyStats].sort((a, b) => {
+              const aConv = normalizePriceToDivine(a.median || a.min, a.currency, exchangeRates) != null ? 1 : 0;
+              const bConv = normalizePriceToDivine(b.median || b.min, b.currency, exchangeRates) != null ? 1 : 0;
+              if (bConv !== aConv)
+                return bConv - aConv;
+              return b.count - a.count;
+            });
+            const primary = rankedStats[0];
+            currency = primary.currency;
+            minRaw = primary.min;
+            medianRaw = primary.median;
+            const repPrice = primary.count >= 3 && primary.median > 0 ? primary.median : primary.min;
+            unitPriceD = normalizePriceToDivine(repPrice, primary.currency, exchangeRates);
+            rawSummary = res.currencyStats.slice(0, 2).map((c) => `${c.currency} \u6700\u4F4E${c.min}/\u4E2D\u4F4D${c.median}`).join("\uFF1B");
+          } else if (res.total === 0) {
+            rawSummary = "\u5E02\u96C6\u6682\u65E0\u5339\u914D (0\u6761)";
+          }
+        } catch (err) {
+          rawSummary = `\u67E5\u8BE2\u5931\u8D25: ${err instanceof Error ? err.message : String(err)}`;
+        }
+        if (unitPriceD == null && item.fallbackPriceDivine != null) {
+          unitPriceD = round2(item.fallbackPriceDivine);
+          source = "fallback";
+          rawSummary = rawSummary === "\u6682\u65E0\u62A5\u4EF7" ? `\u53C2\u8003\u4F30\u4EF7 ${unitPriceD}D` : `${rawSummary}\uFF08\u56DE\u9000\u4F30\u4EF7 ${unitPriceD}D\uFF09`;
+        }
+        const totalItemD = unitPriceD != null ? round2(unitPriceD * qty) : null;
+        if (totalItemD != null) {
+          quotedCount += 1;
+          totalCostD += totalItemD;
+          remainingCostD += totalItemD;
+        } else {
+          unquotedCount += 1;
+        }
+        const dip = detectItemDip({
+          unitPriceDivine: unitPriceD,
+          itemId: item.id,
+          milestoneId: spec.id,
+          priorPoints: priorHistory,
+          alertMaxDivine: item.alertMaxDivine ?? null,
+          nowMs
+        });
+        if (dip.dipAlert)
+          dipAlertCount += 1;
+        itemQuotes.push({
+          itemId: item.id,
+          name: item.name,
+          slot: item.slot ?? null,
+          quantity: qty,
+          owned: false,
+          unitPriceDivine: unitPriceD,
+          totalPriceDivine: totalItemD,
+          rawSummary,
+          currency,
+          minRaw,
+          medianRaw,
+          totalListings,
+          tradeUrl,
+          fetchedAt,
+          source,
+          alertMaxDivine: item.alertMaxDivine ?? null,
+          avg7dDivine: dip.avg7dDivine,
+          deltaVs7dPct: dip.deltaVs7dPct,
+          dipAlert: dip.dipAlert,
+          dipReason: dip.dipReason
+        });
+      }
+      milestoneSnapshots.push({
+        milestoneId: spec.id,
+        title: spec.title,
+        stage: spec.stage ?? null,
+        color: spec.color ?? null,
+        minLevel: spec.minLevel ?? null,
+        requirements: spec.requirements ?? [],
+        totalCostDivine: round2(totalCostD),
+        remainingCostDivine: round2(remainingCostD),
+        ownedCount,
+        totalCount: spec.items.length,
+        quotedCount,
+        unquotedCount,
+        dipAlertCount,
+        items: itemQuotes
+      });
+    }
+    let wealthDivine = null;
+    let wealthRawText = null;
+    if (game === "poe1" && dashboard.wealth) {
+      const u = dashboard.wealth.liquidUnbound;
+      const d = u.divine ?? 0;
+      const c = u.chaos ?? 0;
+      wealthRawText = `${d}D + ${c}C`;
+      wealthDivine = exchangeRates.divineToChaos && exchangeRates.divineToChaos > 0 ? round2(d + c / exchangeRates.divineToChaos) : round2(d);
+    } else if (game === "poe2" && dashboard.poe2Wealth) {
+      const d = dashboard.poe2Wealth.divine ?? 0;
+      const e = dashboard.poe2Wealth.exalted ?? 0;
+      wealthRawText = `${d}D + ${e}E`;
+      wealthDivine = exchangeRates.divineToExalted && exchangeRates.divineToExalted > 0 ? round2(d + e / exchangeRates.divineToExalted) : round2(d);
+    }
+    const point = {
+      recordedAt: nowIso,
+      snapshotId: dashboard.snapshot.snapshotId,
+      characterLevel: dashboard.snapshot.character.level,
+      exchangeRates,
+      wealthDivine,
+      wealthRawText,
+      milestones: milestoneSnapshots
+    };
+    this.milestones.recordPoint(game, charName, goal.id, point);
+    return this.milestones.buildTrackingPayload(game, charName, goal.id, specs);
+  }
+  /**
+   * Non-blocking background sync triggered whenever a fresh character snapshot is
+   * captured (`refresh_snapshot` / `startRefreshJob`). Uses `prefer_cache` (6h
+   * market cache) so fresh quotes update wealth + level in <1s while stale quotes
+   * refresh serially in the background without blocking snapshot UX.
+   */
+  scheduleMilestoneSyncAfterRefresh(opts) {
+    if (!opts.hasMilestones)
+      return false;
+    const key = `${opts.game}:${opts.goalId}`;
+    if (this.milestoneSyncInFlight.has(key))
+      return false;
+    this.milestoneSyncInFlight.add(key);
+    void this.scanMilestones({
+      game: opts.game,
+      goalId: opts.goalId,
+      snapshot: opts.snapshotId,
+      cacheMode: "prefer_cache"
+    }).catch(() => {
+    }).finally(() => {
+      this.milestoneSyncInFlight.delete(key);
+    });
+    return true;
+  }
+  /**
+   * Toggle `owned` state on one milestone item inside `build-goal.yaml` and
+   * immediately update the latest recorded point's remaining cost.
+   */
+  async toggleMilestoneItemOwned(opts) {
+    const game = opts.game ?? "poe1";
+    const resolvedSnapshot = await this.resolveSnapshotForGoal(game, opts.goalId);
+    const dashboard = await this.buildDashboardState({
+      game,
+      goalId: opts.goalId,
+      snapshot: resolvedSnapshot,
+      includeUpstreamHealth: false
+    });
+    const goal = dashboard.activeGoal;
+    const specs = (goal.milestones ?? []).map((ms) => {
+      if (ms.id !== opts.milestoneId)
+        return ms;
+      return {
+        ...ms,
+        items: ms.items.map((it) => {
+          if (it.id !== opts.itemId)
+            return it;
+          return { ...it, owned: opts.owned != null ? opts.owned : !it.owned };
+        })
+      };
+    });
+    const updatedGoal = { ...goal, milestones: specs };
+    saveGoalToDir(this.cfg.userGoalsDir, updatedGoal);
+    const charName = dashboard.snapshot.character.name;
+    const latest = this.milestones.getLatestPoint(game, charName, goal.id);
+    if (latest) {
+      const updatedPoint = {
+        ...latest,
+        recordedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        milestones: latest.milestones.map((ms) => {
+          if (ms.milestoneId !== opts.milestoneId)
+            return ms;
+          const spec = specs.find((s) => s.id === ms.milestoneId);
+          const nextItems = ms.items.map((it) => {
+            const specItem = spec?.items.find((x) => x.id === it.itemId);
+            const isOwned = Boolean(specItem?.owned);
+            return {
+              ...it,
+              owned: isOwned,
+              totalPriceDivine: isOwned ? 0 : it.unitPriceDivine != null ? round2(it.unitPriceDivine * it.quantity) : null
+            };
+          });
+          const remainingCostDivine = round2(nextItems.reduce((sum, it) => sum + (!it.owned && it.totalPriceDivine != null ? it.totalPriceDivine : 0), 0));
+          const ownedCount = nextItems.filter((it) => it.owned).length;
+          const dipAlertCount = nextItems.filter((it) => it.dipAlert && !it.owned).length;
+          return {
+            ...ms,
+            items: nextItems,
+            remainingCostDivine,
+            ownedCount,
+            dipAlertCount
+          };
+        })
+      };
+      this.milestones.recordPoint(game, charName, goal.id, updatedPoint);
+    }
+    return this.milestones.buildTrackingPayload(game, charName, goal.id, specs);
   }
   /**
    * Auto-scout the CN trade market for a specific gear slot using the advisor's
@@ -36058,8 +36778,8 @@ var CopilotRuntime = class {
     return updatePipelineAccount(this.cfg, input);
   }
   readUiHtml() {
-    if (fs16.existsSync(this.cfg.uiHtmlPath)) {
-      return fs16.readFileSync(this.cfg.uiHtmlPath, "utf8");
+    if (fs17.existsSync(this.cfg.uiHtmlPath)) {
+      return fs17.readFileSync(this.cfg.uiHtmlPath, "utf8");
     }
     return `<!doctype html>
 <html lang="zh-CN">
@@ -36277,6 +36997,25 @@ ${auditLines.join("\n")}`;
   const slotUpgradeSection = urgentSlots.length > 0 ? `
 ## \u9010\u90E8\u4F4D\u4F18\u5148\u63D0\u5347\u8BCD\u7F00\uFF08F-011 \u81EA\u52A8\u5206\u6790\uFF0C\u53EF\u7528 scout_slot_upgrade \u4E00\u952E\u626B\u8D27\uFF09
 ` + urgentSlots.slice(0, 5).map((s) => `- [${s.priority} ${s.slotCn}] \u73B0\u72B6:${s.currentItem ? `${s.currentItem.typeLine}(iLvl${s.currentItem.ilvl ?? "?"})` : "\u7A7A"} \uFF5C \u75DB\u70B9:${s.issues.slice(0, 2).join("\uFF1B") || "\u5F85\u8865\u5F3A"} \uFF5C \u63A8\u8350\u8BCD\u7F00:${s.mustAffixes.map((a) => a.label).join(" + ")} \uFF5C \u9884\u7B97:${s.estimatedBudget}`).join("\n") : null;
+  let milestoneSection = null;
+  if (state.milestoneTracking && state.milestoneTracking.specs.length > 0) {
+    const mt = state.milestoneTracking;
+    const latest = mt.latest;
+    const rateNote = latest?.exchangeRates?.divineToExalted ? `\uFF08\u6C47\u7387 1D\u2248${latest.exchangeRates.divineToExalted}E \xB7 ${latest.recordedAt.slice(0, 16).replace("T", " ")}\uFF09` : latest?.exchangeRates?.divineToChaos ? `\uFF08\u6C47\u7387 1D\u2248${latest.exchangeRates.divineToChaos}C \xB7 ${latest.recordedAt.slice(0, 16).replace("T", " ")}\uFF09` : "\uFF08\u5C1A\u672A\u91C7\u6837\uFF0C\u53EF\u7528 manage_milestones scan \u91C7\u6837\uFF09";
+    const msLines = mt.specs.map((spec) => {
+      const snapped = latest?.milestones.find((m) => m.milestoneId === spec.id);
+      if (!snapped) {
+        return `- **${spec.title}**\uFF08${spec.items.length} \u4EF6\u5F85\u91C7\u6837${spec.minLevel ? ` \xB7 Lv${spec.minLevel}+` : ""}\uFF09`;
+      }
+      const gapD = latest?.wealthDivine != null ? round2(Math.max(0, snapped.remainingCostDivine - latest.wealthDivine)) : null;
+      const dipTag = snapped.dipAlertCount > 0 ? ` \xB7 \u{1F7E2}${snapped.dipAlertCount}\u4EF6\u4F4E\u4F4D\u6361\u6F0F` : "";
+      return `- **${spec.title}**\uFF1A\u5269\u4F59\u9020\u4EF7 **${snapped.remainingCostDivine}D**\uFF08\u5DF2\u5907 ${snapped.ownedCount}/${snapped.totalCount}${gapD != null ? ` \xB7 \u8DDD\u5F53\u524D\u8EAB\u5BB6\u5DEE ${gapD}D` : ""}${dipTag}\uFF09`;
+    });
+    const alertLines = mt.dipAlerts.slice(0, 5).map((a) => `  - \u{1F7E2} \u6361\u6F0F\u9884\u8B66 [${a.milestoneTitle}] **${a.itemName}** \u5F53\u524D ${a.unitPriceDivine}D\uFF08${a.rawSummary}\uFF09\u2014 ${a.reason}`);
+    milestoneSection = `
+## \u8F6C\u578B\u91CC\u7A0B\u7891\u9020\u4EF7\u8FFD\u8E2A\uFF08F-012 \xB7 ${mt.history.length} \u4E2A\u5386\u53F2\u70B9\uFF09${rateNote}
+${[...msLines, ...alertLines].join("\n")}`;
+  }
   return [
     `# PoE Build Copilot (${state.game.toUpperCase()}) \u2014 ${snapshot.character.name} Lv${snapshot.character.level} ${snapshot.character.className}`,
     `- \u5FEB\u7167\uFF1A\`${snapshot.snapshotId}\` | \u76EE\u6807\uFF1A${report.goalTitle} (\`${report.goalId}\`)`,
@@ -36286,6 +37025,7 @@ ${auditLines.join("\n")}`;
     resLine ? `- \u6297\u6027\uFF1A${resLine}` : null,
     historySection,
     dossierSection,
+    milestoneSection,
     shoppingSection,
     slotUpgradeSection,
     supplementSection,
@@ -36298,19 +37038,19 @@ ${topGaps}` : "\n\u5F53\u524D\u786C\u89C4\u5219\u65E0\u7EA2/\u9EC4\u706F\u7F3A\u
 }
 
 // ../runtime/dist/tools.js
-import fs18 from "node:fs";
-import path18 from "node:path";
+import fs19 from "node:fs";
+import path19 from "node:path";
 import { createHash } from "node:crypto";
 
 // ../runtime/dist/pipeline-runner.js
-import fs17 from "node:fs";
+import fs18 from "node:fs";
 import os3 from "node:os";
-import path17 from "node:path";
+import path18 from "node:path";
 import { spawnSync as spawnSync2 } from "node:child_process";
-var PORTABLE_ROOT = path17.join(os3.homedir(), ".poe-copilot", "tools");
+var PORTABLE_ROOT = path18.join(os3.homedir(), ".poe-copilot", "tools");
 function isExecutable(file) {
   try {
-    fs17.accessSync(file, fs17.constants.X_OK);
+    fs18.accessSync(file, fs18.constants.X_OK);
     return true;
   } catch {
     return false;
@@ -36327,9 +37067,9 @@ function poe1Runner() {
   const candidates = [];
   if (process.env.POE1CN_PS)
     candidates.push(process.env.POE1CN_PS);
-  candidates.push(path17.join(PORTABLE_ROOT, "pwsh", "pwsh"), "pwsh");
+  candidates.push(path18.join(PORTABLE_ROOT, "pwsh", "pwsh"), "pwsh");
   for (const candidate of candidates) {
-    if (candidate.includes(path17.sep) && !isExecutable(candidate))
+    if (candidate.includes(path18.sep) && !isExecutable(candidate))
       continue;
     const probe = spawnSync2(candidate, ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"], {
       encoding: "utf8",
@@ -36338,10 +37078,10 @@ function poe1Runner() {
     if (probe.status !== 0)
       continue;
     process.env.POE1CN_PS = candidate;
-    const shimDir = path17.join(PORTABLE_ROOT, "bin");
-    const parts = (process.env.PATH ?? "").split(path17.delimiter).filter(Boolean);
-    if (fs17.existsSync(shimDir) && !parts.includes(shimDir)) {
-      process.env.PATH = [shimDir, ...parts].join(path17.delimiter);
+    const shimDir = path18.join(PORTABLE_ROOT, "bin");
+    const parts = (process.env.PATH ?? "").split(path18.delimiter).filter(Boolean);
+    if (fs18.existsSync(shimDir) && !parts.includes(shimDir)) {
+      process.env.PATH = [shimDir, ...parts].join(path18.delimiter);
     }
     cached2 = { ok: true, command: candidate };
     return cached2;
@@ -36479,7 +37219,8 @@ function defineCopilotTools(registrar, runtime) {
       characterName: external_exports.string().optional().describe("Target character name (defaults to active character for that game)"),
       noStash: external_exports.boolean().optional().describe("PoE1 only: skip stash tabs for faster refresh"),
       goalId: external_exports.string().optional(),
-      autoCloseResolved: external_exports.boolean().optional().describe("Auto-mark TODOs done if their linked gap turns green")
+      autoCloseResolved: external_exports.boolean().optional().describe("Auto-mark TODOs done if their linked gap turns green"),
+      syncMilestones: external_exports.boolean().optional().describe("Auto-sync transition milestone costs & wealth in background after refresh (default true)")
     }
   }, async (args) => {
     try {
@@ -36501,9 +37242,16 @@ function defineCopilotTools(registrar, runtime) {
       if (args.autoCloseResolved) {
         state.todos = runtime.todos.reverifyAgainstReport(state.report, true);
       }
-      return okResult(`\u5DF2\u6293\u53D6 ${game.toUpperCase()} \u65B0\u5FEB\u7167 \`${state.snapshot.snapshotId}\` \u5E76\u5B8C\u6210\u590D\u9A8C\u3002
+      const milestoneSyncTriggered = args.syncMilestones !== false && runtime.scheduleMilestoneSyncAfterRefresh({
+        game,
+        goalId: state.activeGoal.id,
+        snapshotId: state.snapshot.snapshotId,
+        hasMilestones: (state.activeGoal.milestones?.length ?? 0) > 0
+      });
+      const milestoneNote = milestoneSyncTriggered ? "\uFF08\u5DF2\u540E\u53F0\u540C\u6B65\u89E6\u53D1\u8F6C\u578B\u91CC\u7A0B\u7891\u9020\u4EF7\u4E0E\u8EAB\u5BB6\u91C7\u6837\uFF09" : "";
+      return okResult(`\u5DF2\u6293\u53D6 ${game.toUpperCase()} \u65B0\u5FEB\u7167 \`${state.snapshot.snapshotId}\` \u5E76\u5B8C\u6210\u590D\u9A8C${milestoneNote}\u3002
 
-${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
+${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyncTriggered });
     } catch (error2) {
       return errResult(error2);
     }
@@ -36582,8 +37330,21 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
       if (args.action === "add") {
         if (!args.title)
           throw new Error("add \u9700\u8981\u63D0\u4F9B title");
-        const snapshot = await runtime.upstream.getCharacterSnapshot(game);
-        const goal = selectGoalForCharacter(runtime.loadAllGoals(), game, snapshot.character.name, args.goalId);
+        const allGoals = runtime.loadAllGoals();
+        const activeCtx = runtime.activeContextByGame[game];
+        let snapId = activeCtx?.snapshotId;
+        const requestedGoal = args.goalId ? allGoals.find((g) => g.id === args.goalId) : void 0;
+        if (requestedGoal && requestedGoal.characterName !== activeCtx?.characterName) {
+          try {
+            const chars = await runtime.upstream.listCharacters(game);
+            const matched = chars.find((c) => c.name === requestedGoal.characterName);
+            if (matched?.latestSnapshotId)
+              snapId = matched.latestSnapshotId;
+          } catch {
+          }
+        }
+        const snapshot = await runtime.upstream.getCharacterSnapshot(game, snapId);
+        const goal = selectGoalForCharacter(allGoals, game, snapshot.character.name, args.goalId);
         const created = runtime.todos.add({
           game,
           goalId: goal.id,
@@ -36891,7 +37652,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         try {
           let xmlHash;
           try {
-            xmlHash = createHash("sha256").update(fs18.readFileSync(xmlPath)).digest("hex").slice(0, 16);
+            xmlHash = createHash("sha256").update(fs19.readFileSync(xmlPath)).digest("hex").slice(0, 16);
           } catch {
             xmlHash = void 0;
           }
@@ -37697,7 +38458,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
         triggerReason: "manual",
         scan
       });
-      const displayLabel = isAdHocXml ? path18.basename(xmlPath, ".xml") : `${snap.character.name} Lv${snap.character.level}`;
+      const displayLabel = isAdHocXml ? path19.basename(xmlPath, ".xml") : `${snap.character.name} Lv${snap.character.level}`;
       const lines = [
         `[PoB ${game.toUpperCase()} \u5929\u8D4B\u626B\u63CF \xB7 ${displayLabel} \xB7 ${scan.calcMs}ms] \u6392\u5E8F=${scan.sortBy} \u6B65\u6570\u2264${scan.maxDist} \u8BD1\u540D=${scan.translationSource ?? "en"}`
       ];
@@ -38824,9 +39585,9 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
     const html = renderShareableReportHtml(state);
     const safeChar = state.snapshot.character.name.replace(/[\\/:*?"<>|]+/g, "_");
     const fileName = `${safeChar}-${state.snapshot.snapshotId}-share.html`;
-    const targetPath = args.outPath ? path18.resolve(args.outPath) : path18.join(runtime.cfg.dataDir, "exports", fileName);
-    fs18.mkdirSync(path18.dirname(targetPath), { recursive: true });
-    fs18.writeFileSync(targetPath, html, "utf8");
+    const targetPath = args.outPath ? path19.resolve(args.outPath) : path19.join(runtime.cfg.dataDir, "exports", fileName);
+    fs19.mkdirSync(path19.dirname(targetPath), { recursive: true });
+    fs19.writeFileSync(targetPath, html, "utf8");
     return {
       path: targetPath,
       fileName,
@@ -39136,23 +39897,193 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state });
       return errResult(error2);
     }
   });
+  const formatMilestoneSummary = (payload) => {
+    const latest = payload.latest;
+    const rateStr = latest?.exchangeRates?.divineToExalted ? `1D \u2248 ${latest.exchangeRates.divineToExalted}E` : latest?.exchangeRates?.divineToChaos ? `1D \u2248 ${latest.exchangeRates.divineToChaos}C` : "\u6C47\u7387\u672A\u83B7\u53D6";
+    const lines = [
+      `# \u8F6C\u578B\u91CC\u7A0B\u7891\u9020\u4EF7\u8FFD\u8E2A [${payload.game.toUpperCase()} \xB7 ${payload.characterName} \xB7 \u5386\u53F2\u70B9 ${payload.history.length} \u4E2A]`,
+      `- \u5B9E\u65F6\u6C47\u7387\uFF1A${rateStr} | \u5F53\u524D\u8EAB\u5BB6\uFF1A${latest?.wealthRawText ?? "\u672A\u77E5"}${latest?.wealthDivine != null ? `\uFF08\u7EA6 ${latest.wealthDivine}D\uFF09` : ""}`
+    ];
+    for (const spec of payload.specs) {
+      const snapped = latest?.milestones.find((m) => m.milestoneId === spec.id);
+      if (!snapped) {
+        lines.push(`
+## ${spec.title}\uFF08\u672A\u91C7\u6837 \xB7 ${spec.items.length} \u4EF6\uFF09`);
+        continue;
+      }
+      const gapD = latest?.wealthDivine != null ? Math.max(0, Math.round((snapped.remainingCostDivine - latest.wealthDivine) * 100) / 100) : null;
+      lines.push(`
+## ${spec.title}\uFF5C\u5269\u4F59\u9020\u4EF7 **${snapped.remainingCostDivine}D**\uFF08\u603B ${snapped.totalCostDivine}D \xB7 \u5DF2\u5907 ${snapped.ownedCount}/${snapped.totalCount}${gapD != null ? ` \xB7 \u5DEE ${gapD}D` : ""}\uFF09`);
+      if (spec.requirements?.length) {
+        lines.push(`- \u95E8\u69DB\uFF1A${spec.requirements.join(" / ")}`);
+      }
+      for (const it of snapped.items) {
+        const qtyTag = it.quantity > 1 ? ` \xD7${it.quantity}` : "";
+        const dipTag = it.dipAlert ? ` \u{1F7E2}\u3010${it.dipReason}\u3011` : "";
+        const priceTag = it.owned ? "\u2705 \u5DF2\u6301\u6709" : it.totalPriceDivine != null ? `**${it.totalPriceDivine}D** (${it.rawSummary})` : `\u672A\u6298\u7B97 (${it.rawSummary})`;
+        lines.push(`  - ${it.name}${qtyTag}\uFF1A${priceTag}${dipTag}`);
+      }
+    }
+    return lines.join("\n");
+  };
+  registrar.registerTool("manage_milestones", {
+    title: "Track transition milestone basket costs & wealth-vs-cost history (F-012)",
+    description: "Read, serially scan live CN market costs, toggle owned status, or upsert/remove build transition milestones (Midgame / Endgame / Alt build baskets). Records Wealth-vs-Milestone-Cost history points in Divine Orbs (using real poecurrency.top exchange rates) and raises dip/bargain alerts when items drop below threshold or 7-day average.",
+    inputSchema: {
+      action: external_exports.enum(["get", "scan", "toggle_owned", "upsert_milestone", "remove_milestone"]),
+      game: gameEnum,
+      goalId: external_exports.string().optional(),
+      snapshot: external_exports.string().optional(),
+      milestoneId: external_exports.string().optional(),
+      itemId: external_exports.string().optional(),
+      owned: external_exports.boolean().optional(),
+      cacheMode: external_exports.enum(["prefer_cache", "live", "cache_only"]).optional(),
+      maxAgeSec: external_exports.number().int().min(0).optional(),
+      milestone: external_exports.record(external_exports.unknown()).optional().describe("BuildMilestoneSpec JSON for upsert_milestone")
+    }
+  }, async (args) => {
+    try {
+      const game = args.game ?? "poe1";
+      if (args.action === "scan") {
+        const payload2 = await runtime.scanMilestones({
+          game,
+          goalId: args.goalId,
+          snapshot: args.snapshot,
+          milestoneId: args.milestoneId,
+          cacheMode: args.cacheMode,
+          maxAgeSec: args.maxAgeSec
+        });
+        return okResult(formatMilestoneSummary(payload2), payload2);
+      }
+      if (args.action === "toggle_owned") {
+        if (!args.milestoneId || !args.itemId)
+          throw new Error("toggle_owned \u9700\u8981\u63D0\u4F9B milestoneId \u548C itemId");
+        const payload2 = await runtime.toggleMilestoneItemOwned({
+          game,
+          goalId: args.goalId,
+          milestoneId: args.milestoneId,
+          itemId: args.itemId,
+          owned: args.owned
+        });
+        return okResult(formatMilestoneSummary(payload2), payload2);
+      }
+      const dashboard = await runtime.buildDashboardState({
+        game,
+        goalId: args.goalId,
+        snapshot: args.snapshot,
+        includeUpstreamHealth: false
+      });
+      if (args.action === "upsert_milestone") {
+        if (!args.milestone)
+          throw new Error("upsert_milestone \u9700\u8981\u63D0\u4F9B milestone \u5BF9\u8C61");
+        const current = dashboard.activeGoal;
+        const prevList = current.milestones ?? [];
+        const incoming = args.milestone;
+        const nextList = [
+          ...prevList.filter((m) => m.id !== incoming.id),
+          incoming
+        ];
+        const validated = BuildGoalSpecSchema.parse({ ...current, milestones: nextList });
+        saveGoalToDir(runtime.cfg.userGoalsDir, validated);
+        const payload2 = runtime.milestones.buildTrackingPayload(game, dashboard.snapshot.character.name, validated.id, validated.milestones ?? []);
+        return okResult(`\u5DF2\u4FDD\u5B58\u8F6C\u578B\u91CC\u7A0B\u7891\u300C${incoming.title}\u300D\uFF08${incoming.items?.length ?? 0} \u4EF6\uFF09`, payload2);
+      }
+      if (args.action === "remove_milestone") {
+        if (!args.milestoneId)
+          throw new Error("remove_milestone \u9700\u8981\u63D0\u4F9B milestoneId");
+        const current = dashboard.activeGoal;
+        const nextList = (current.milestones ?? []).filter((m) => m.id !== args.milestoneId);
+        const validated = BuildGoalSpecSchema.parse({ ...current, milestones: nextList });
+        saveGoalToDir(runtime.cfg.userGoalsDir, validated);
+        const payload2 = runtime.milestones.buildTrackingPayload(game, dashboard.snapshot.character.name, validated.id, validated.milestones ?? []);
+        return okResult(`\u5DF2\u79FB\u9664\u8F6C\u578B\u91CC\u7A0B\u7891 ${args.milestoneId}`, payload2);
+      }
+      const payload = runtime.milestones.buildTrackingPayload(game, dashboard.snapshot.character.name, dashboard.activeGoal.id, dashboard.activeGoal.milestones ?? []);
+      return okResult(formatMilestoneSummary(payload), payload);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_milestone_history", {
+    title: "App fetch milestone cost history & basket specs",
+    description: "Zero-token UI handler returning MilestoneTrackingPayload for HistoryView dual curves.",
+    inputSchema: {
+      game: gameEnum,
+      goalId: external_exports.string().optional(),
+      snapshot: external_exports.string().optional()
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const game = args.game ?? "poe1";
+      const dashboard = await runtime.buildDashboardState({
+        game,
+        goalId: args.goalId,
+        snapshot: args.snapshot,
+        includeUpstreamHealth: false
+      });
+      const payload = runtime.milestones.buildTrackingPayload(game, dashboard.snapshot.character.name, dashboard.activeGoal.id, dashboard.activeGoal.milestones ?? []);
+      return okResult("ok", payload);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_milestone_scan", {
+    title: "App zero-token serial scan of milestone basket costs",
+    description: "Zero-token UI handler that serially scans unowned milestone items and appends a wealth-vs-cost history point.",
+    inputSchema: {
+      game: gameEnum,
+      goalId: external_exports.string().optional(),
+      snapshot: external_exports.string().optional(),
+      milestoneId: external_exports.string().optional(),
+      cacheMode: external_exports.enum(["prefer_cache", "live", "cache_only"]).optional(),
+      maxAgeSec: external_exports.number().int().min(0).optional()
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const payload = await runtime.scanMilestones(args);
+      return okResult("ok", payload);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_milestone_toggle_owned", {
+    title: "App toggle owned flag on a milestone basket item",
+    description: "Zero-token UI handler toggling owned on one item in build-goal.yaml milestones[].",
+    inputSchema: {
+      game: gameEnum,
+      goalId: external_exports.string().optional(),
+      milestoneId: external_exports.string().min(1),
+      itemId: external_exports.string().min(1),
+      owned: external_exports.boolean().optional()
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const payload = await runtime.toggleMilestoneItemOwned(args);
+      return okResult("ok", payload);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
 }
 
 // src/host.ts
 var name = "poe-copilot-dsh";
 var inject = ["webServer", "tools"];
-var HERE = path19.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
-var PACKAGE_DIR = path19.resolve(HERE, "..");
+var HERE = path20.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+var PACKAGE_DIR = path20.resolve(HERE, "..");
 function detectRepoRoot() {
-  const candidate = path19.resolve(HERE, "..", "..", "..");
-  if (fs19.existsSync(path19.join(candidate, "packages", "ui", "dist", "index.html"))) return candidate;
+  const candidate = path20.resolve(HERE, "..", "..", "..");
+  if (fs20.existsSync(path20.join(candidate, "packages", "ui", "dist", "index.html"))) return candidate;
   return PACKAGE_DIR;
 }
 var REPO_ROOT = process.env.POE_COPILOT_ROOT ?? detectRepoRoot();
-var BUNDLED_UI = fs19.existsSync(path19.join(REPO_ROOT, "packages", "ui", "dist", "index.html")) ? path19.join(REPO_ROOT, "packages", "ui", "dist", "index.html") : path19.join(PACKAGE_DIR, "ui", "index.html");
-var BUNDLED_GOALS = fs19.existsSync(path19.join(REPO_ROOT, "goals")) ? path19.join(REPO_ROOT, "goals") : path19.join(PACKAGE_DIR, "goals");
-var PIPELINE_SHIM_DIR = path19.join(os4.homedir(), ".poe-copilot", "tools", "bin");
-var PORTABLE_PWSH = path19.join(os4.homedir(), ".poe-copilot", "tools", "pwsh", "pwsh");
+var BUNDLED_UI = fs20.existsSync(path20.join(REPO_ROOT, "packages", "ui", "dist", "index.html")) ? path20.join(REPO_ROOT, "packages", "ui", "dist", "index.html") : path20.join(PACKAGE_DIR, "ui", "index.html");
+var BUNDLED_GOALS = fs20.existsSync(path20.join(REPO_ROOT, "goals")) ? path20.join(REPO_ROOT, "goals") : path20.join(PACKAGE_DIR, "goals");
+var PIPELINE_SHIM_DIR = path20.join(os4.homedir(), ".poe-copilot", "tools", "bin");
+var PORTABLE_PWSH = path20.join(os4.homedir(), ".poe-copilot", "tools", "pwsh", "pwsh");
 function findPwsh() {
   const explicit = process.env.POE_PWSH;
   const candidates = [
@@ -39165,7 +40096,7 @@ function findPwsh() {
   ].filter((value) => typeof value === "string" && value.length > 0);
   for (const candidate of candidates) {
     try {
-      fs19.accessSync(candidate, fs19.constants.X_OK);
+      fs20.accessSync(candidate, fs20.constants.X_OK);
       return candidate;
     } catch {
     }
@@ -39229,34 +40160,34 @@ function resolveInstalled(pkgName) {
 function resolveInstalledFile(pkgName, ...parts) {
   const main = resolveInstalled(pkgName);
   if (!main) return null;
-  const target = path19.join(path19.dirname(main), ...parts);
-  return fs19.existsSync(target) ? target : null;
+  const target = path20.join(path20.dirname(main), ...parts);
+  return fs20.existsSync(target) ? target : null;
 }
 function resolveInstalledPipeline() {
   const pkgJson = resolveInstalled("poe1cn-pipeline/package.json");
-  return pkgJson ? path19.dirname(pkgJson) : null;
+  return pkgJson ? path20.dirname(pkgJson) : null;
 }
 function resolveConfig(config2) {
   const home = resolvePoEHomeConfig({ repoRoot: REPO_ROOT, overrides: config2 });
   const dataDir = home.dataDir;
   const entry = (homeValue, pkgName) => {
-    if (fs19.existsSync(homeValue)) return homeValue;
+    if (fs20.existsSync(homeValue)) return homeValue;
     return resolveInstalled(pkgName) ?? homeValue;
   };
   let pipelineRoot = home.pipelineRoot;
-  if (!fs19.existsSync(path19.join(pipelineRoot, "PoE1CN.ps1"))) {
+  if (!fs20.existsSync(path20.join(pipelineRoot, "PoE1CN.ps1"))) {
     pipelineRoot = resolveInstalledPipeline() ?? pipelineRoot;
   }
   return {
     repoRoot: REPO_ROOT,
     dataDir,
     bundledGoalsDir: config2.goalsDir ?? BUNDLED_GOALS,
-    userGoalsDir: path19.join(home.dataDir, "goals"),
-    uiHtmlPath: fs19.existsSync(home.uiHtml) ? home.uiHtml : BUNDLED_UI,
+    userGoalsDir: path20.join(home.dataDir, "goals"),
+    uiHtmlPath: fs20.existsSync(home.uiHtml) ? home.uiHtml : BUNDLED_UI,
     characterMcpEntry: entry(home.characterMcp, "poe-character-mcp"),
     tradeMcpEntry: entry(home.tradeMcp, "poe-trade-mcp"),
     // The appraisal server ships next to the trade entry inside its package.
-    appraisalMcpEntry: fs19.existsSync(home.appraisalMcp) ? home.appraisalMcp : resolveInstalledFile("poe-trade-mcp", "appraisal.mjs") ?? home.appraisalMcp,
+    appraisalMcpEntry: fs20.existsSync(home.appraisalMcp) ? home.appraisalMcp : resolveInstalledFile("poe-trade-mcp", "appraisal.mjs") ?? home.appraisalMcp,
     pobCalcMcpEntry: entry(home.pobCalcMcp, "pob-calc-mcp"),
     ninjaMcpEntry: entry(home.ninjaMcp, "poe-ninja-mcp"),
     nodeExecutable: process.execPath,
@@ -39328,7 +40259,7 @@ function structuredOf(result) {
 }
 function releasePins() {
   try {
-    const raw = JSON.parse(fs19.readFileSync(path19.join(PACKAGE_DIR, "repos.json"), "utf8"));
+    const raw = JSON.parse(fs20.readFileSync(path20.join(PACKAGE_DIR, "repos.json"), "utf8"));
     return raw.repos ?? {};
   } catch {
     return {};
@@ -39337,8 +40268,8 @@ function releasePins() {
 function repoDirOf(entry, name2) {
   let dir = entry;
   for (let depth = 0; depth < 6; depth += 1) {
-    dir = path19.dirname(dir);
-    if (path19.basename(dir) === name2) return dir;
+    dir = path20.dirname(dir);
+    if (path20.basename(dir) === name2) return dir;
   }
   return null;
 }
@@ -39349,7 +40280,7 @@ function pinsDrifted(candidate) {
     ["poe-trade-mcp", candidate.tradeMcpEntry],
     ["pob-calc-mcp", candidate.pobCalcMcpEntry],
     ["poe-ninja-mcp", candidate.ninjaMcpEntry],
-    ["poe1cn-pipeline", path19.join(candidate.pipelineRoot, "PoE1CN.ps1")]
+    ["poe1cn-pipeline", path20.join(candidate.pipelineRoot, "PoE1CN.ps1")]
   ];
   for (const [name2, entry] of owned) {
     const pinned = pins[name2];
@@ -39358,7 +40289,7 @@ function pinsDrifted(candidate) {
     if (!dir) continue;
     let recorded = "";
     try {
-      recorded = fs19.readFileSync(path19.join(dir, ".pin"), "utf8").trim();
+      recorded = fs20.readFileSync(path20.join(dir, ".pin"), "utf8").trim();
     } catch {
       recorded = "";
     }
@@ -39369,9 +40300,9 @@ function pinsDrifted(candidate) {
 function apply(ctx, config2 = {}) {
   if (PIPELINE_RUNNER && process.platform !== "win32") {
     process.env.POE1CN_PS = PIPELINE_RUNNER.command;
-    const parts = (process.env.PATH ?? "").split(path19.delimiter).filter(Boolean);
+    const parts = (process.env.PATH ?? "").split(path20.delimiter).filter(Boolean);
     if (!parts.includes(PIPELINE_SHIM_DIR)) {
-      process.env.PATH = [PIPELINE_SHIM_DIR, ...parts].join(path19.delimiter);
+      process.env.PATH = [PIPELINE_SHIM_DIR, ...parts].join(path20.delimiter);
     }
   }
   const needsBootstrap = (candidate) => {
@@ -39380,33 +40311,33 @@ function apply(ctx, config2 = {}) {
       candidate.tradeMcpEntry,
       candidate.pobCalcMcpEntry,
       candidate.ninjaMcpEntry,
-      path19.join(candidate.pipelineRoot, "PoE1CN.ps1")
+      path20.join(candidate.pipelineRoot, "PoE1CN.ps1")
     ];
-    if (entries.some((entry) => !fs19.existsSync(entry))) return true;
+    if (entries.some((entry) => !fs20.existsSync(entry))) return true;
     return pinsDrifted(candidate);
   };
   const initial = resolveConfig(config2);
   if (needsBootstrap(initial)) {
-    const script = path19.join(PACKAGE_DIR, "bootstrap.mjs");
-    if (fs19.existsSync(script)) {
+    const script = path20.join(PACKAGE_DIR, "bootstrap.mjs");
+    if (fs20.existsSync(script)) {
       process.stderr.write("[poe-copilot] first run: downloading MCP servers + pipeline (~10-60s)\u2026\n");
       spawnSync3(process.execPath, [script], { stdio: "inherit", timeout: 24e4 });
     }
   }
   const cfg = resolveConfig(config2);
   if (!process.env.POE_TRADE_SESSION_FILE) {
-    process.env.POE_TRADE_SESSION_FILE = path19.join(cfg.pipelineRoot, "session.txt");
+    process.env.POE_TRADE_SESSION_FILE = path20.join(cfg.pipelineRoot, "session.txt");
   }
   const seedPipelineConfig = (root) => {
-    const target = path19.join(root, "config.json");
-    const example = path19.join(root, "config.example.json");
-    if (fs19.existsSync(target) || !fs19.existsSync(example)) return;
+    const target = path20.join(root, "config.json");
+    const example = path20.join(root, "config.example.json");
+    if (fs20.existsSync(target) || !fs20.existsSync(example)) return;
     try {
-      const seeded = JSON.parse(fs19.readFileSync(example, "utf8"));
+      const seeded = JSON.parse(fs20.readFileSync(example, "utf8"));
       if (process.platform !== "win32") {
         seeded.warehouse = { ...seeded.warehouse ?? {}, pythonExe: "python3" };
       }
-      fs19.writeFileSync(target, JSON.stringify(seeded, null, 2) + "\n", "utf8");
+      fs20.writeFileSync(target, JSON.stringify(seeded, null, 2) + "\n", "utf8");
     } catch {
     }
   };
@@ -39456,6 +40387,28 @@ function apply(ctx, config2 = {}) {
     if (result?.isError) throw new Error(textOf(result));
     return result;
   };
+  ctx.inject(["skills"], (skillCtx) => {
+    try {
+      const skillFile = path20.join(PACKAGE_DIR, "docs", "skills", "poe-desktop-operator.md");
+      if (!fs20.existsSync(skillFile)) return;
+      const content = fs20.readFileSync(skillFile, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim();
+      if (!content) return;
+      const register = () => skillCtx.skills.register({
+        name: "poe-desktop-operator",
+        description: "\u7528 DSH \u7684 Computer Use\uFF08cua_run_code\uFF09\u914D\u5408 PoE Copilot \u5DE5\u5177\u64CD\u4F5C\u5E02\u96C6\u7F51\u9875\u3001\u4E2A\u4EBA\u644A\u4F4D\u4E0E\u6E38\u620F\u754C\u9762\uFF1A\u6253\u5F00\u4EA4\u6613\u94FE\u63A5\u3001\u6838\u5BF9\u6302\u5355/\u7269\u4EF7\u3001\u8BFB\u53D6\u4ED3\u5E93\u4E0E\u89D2\u8272\u9762\u677F\u3001\u5728\u7528\u6237\u786E\u8BA4\u540E\u53D1\u79C1\u804A\u6216\u6539\u4EF7\u3002\u6D89\u53CA\u70B9\u51FB/\u622A\u56FE/\u6D4F\u89C8\u5668/\u6E38\u620F\u7A97\u53E3\u65F6\u5148\u8BFB\u672C\u6280\u80FD\u3002",
+        source: "runtime",
+        provider: "poe-copilot-dsh",
+        content
+      });
+      if (typeof skillCtx.effect === "function") skillCtx.effect(register);
+      else register();
+    } catch (error2) {
+      process.stderr.write(
+        `[poe-copilot] poe-desktop-operator skill skipped: ${error2 instanceof Error ? error2.message : String(error2)}
+`
+      );
+    }
+  });
   if (typeof ctx.tools?.register === "function") {
     for (const [modelName, tableName] of NATIVE_TOOLS) {
       const entry = table.get(tableName);
@@ -39563,9 +40516,9 @@ function apply(ctx, config2 = {}) {
   }
   let cachedHtml = null;
   const appHtml = () => {
-    const stat = fs19.statSync(cfg.uiHtmlPath);
+    const stat = fs20.statSync(cfg.uiHtmlPath);
     if (cachedHtml && cachedHtml.mtimeMs === stat.mtimeMs) return cachedHtml.body;
-    const body = renderAppHtml(fs19.readFileSync(cfg.uiHtmlPath, "utf8"));
+    const body = renderAppHtml(fs20.readFileSync(cfg.uiHtmlPath, "utf8"));
     cachedHtml = { mtimeMs: stat.mtimeMs, body };
     return body;
   };
@@ -39612,16 +40565,16 @@ function apply(ctx, config2 = {}) {
       handler: (_req, res) => {
         const mtime = (target) => {
           try {
-            return fs19.statSync(target).mtimeMs;
+            return fs20.statSync(target).mtimeMs;
           } catch {
             return 0;
           }
         };
         writeJson(res, 200, {
           ok: true,
-          todos: mtime(path19.join(cfg.dataDir, "todos.json")),
-          annotations: mtime(path19.join(cfg.dataDir, "annotations.json")),
-          pinned: mtime(path19.join(cfg.dataDir, "pinned-benchmarks.json")),
+          todos: mtime(path20.join(cfg.dataDir, "todos.json")),
+          annotations: mtime(path20.join(cfg.dataDir, "annotations.json")),
+          pinned: mtime(path20.join(cfg.dataDir, "pinned-benchmarks.json")),
           goals: mtime(cfg.userGoalsDir)
         });
       }
@@ -39630,36 +40583,36 @@ function apply(ctx, config2 = {}) {
   const sessionFile = () => {
     try {
       const raw = JSON.parse(
-        fs19.readFileSync(path19.join(cfg.pipelineRoot, "config.json"), "utf8")
+        fs20.readFileSync(path20.join(cfg.pipelineRoot, "config.json"), "utf8")
       );
       if (typeof raw.sessionFile === "string" && raw.sessionFile) {
-        return path19.join(cfg.pipelineRoot, raw.sessionFile);
+        return path20.join(cfg.pipelineRoot, raw.sessionFile);
       }
     } catch {
     }
-    return path19.join(cfg.pipelineRoot, "session.txt");
+    return path20.join(cfg.pipelineRoot, "session.txt");
   };
   const readSessionStatus2 = () => {
     const file = sessionFile();
     let text = "";
     try {
-      text = fs19.readFileSync(file, "utf8");
+      text = fs20.readFileSync(file, "utf8");
     } catch {
       text = "";
     }
     let savedAt = null;
     try {
-      savedAt = fs19.statSync(file).mtime.toISOString();
+      savedAt = fs20.statSync(file).mtime.toISOString();
     } catch {
       savedAt = null;
     }
     let lastFailure = null;
     try {
-      const dir = path19.join(cfg.pipelineRoot, "data", "failed");
-      const files = fs19.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+      const dir = path20.join(cfg.pipelineRoot, "data", "failed");
+      const files = fs20.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
       const newest = files[files.length - 1];
       if (newest) {
-        const raw = JSON.parse(fs19.readFileSync(path19.join(dir, newest), "utf8"));
+        const raw = JSON.parse(fs20.readFileSync(path20.join(dir, newest), "utf8"));
         const errors = Array.isArray(raw.errors) ? raw.errors.map(String) : [];
         lastFailure = {
           snapshotId: typeof raw.snapshotId === "string" ? raw.snapshotId : newest.replace(/\.json$/, ""),
@@ -39893,8 +40846,8 @@ refresh();setInterval(refresh,15000);
             return;
           }
           const file = sessionFile();
-          fs19.mkdirSync(path19.dirname(file), { recursive: true });
-          fs19.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}
+          fs20.mkdirSync(path20.dirname(file), { recursive: true });
+          fs20.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}
 `, { encoding: "utf8" });
           writeJson(res, 200, { ok: true, savedAt: (/* @__PURE__ */ new Date()).toISOString(), sessionFile: file });
         } catch (error2) {
@@ -39950,10 +40903,10 @@ refresh();setInterval(refresh,15000);
             baseUrl: typeof bundle.baseUrl === "string" ? bundle.baseUrl : "https://poe.game.qq.com",
             responses: { ...responses }
           };
-          const dir = path19.join(cfg.pipelineRoot, "data", "incoming");
-          fs19.mkdirSync(dir, { recursive: true });
-          const file = path19.join(dir, `browser-export-${Date.now()}.json`);
-          fs19.writeFileSync(file, JSON.stringify(normalized), "utf8");
+          const dir = path20.join(cfg.pipelineRoot, "data", "incoming");
+          fs20.mkdirSync(dir, { recursive: true });
+          const file = path20.join(dir, `browser-export-${Date.now()}.json`);
+          fs20.writeFileSync(file, JSON.stringify(normalized), "utf8");
           const imported = await runtime.upstream.importBrowserBundle(file);
           let history = null;
           if (imported && imported.ok && imported.snapshotId) {
@@ -40021,8 +40974,8 @@ refresh();setInterval(refresh,15000);
           });
           return;
         }
-        const script = path19.join(cfg.pipelineRoot, "PoE1CN.ps1");
-        if (!fs19.existsSync(script)) {
+        const script = path20.join(cfg.pipelineRoot, "PoE1CN.ps1");
+        if (!fs20.existsSync(script)) {
           writeJson(res, 500, { ok: false, error: `\u627E\u4E0D\u5230 ${script}` });
           return;
         }
@@ -40240,7 +41193,7 @@ ${result.stderr}`;
           const clientPath = modules?.clientPath?.(probeId);
           report.clientPath = clientPath ?? null;
           if (clientPath && probeId === "@local/poe-copilot-dsh") {
-            const body = fs19.readFileSync(clientPath, "utf8");
+            const body = fs20.readFileSync(clientPath, "utf8");
             report.bundle = {
               bytes: body.length,
               hasTabKind: body.includes("poe-copilot"),
