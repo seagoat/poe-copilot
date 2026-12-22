@@ -1925,11 +1925,11 @@ export function AppView() {
                     {state.game === 'poe2' ? '国服市集登录态（与 PoE1 共用）' : '登录态'}{' '}
                     {!sessionStatus ? '读取中…' : !sessionStatus.present ? '未配置' : sessionStatus.expired ? '已过期' : '正常'}
                   </strong>
-                  <span className="muted">
+                  <span className="muted" title={sessionStatus?.sessionFile ?? undefined}>
                     {sessionStatus?.savedAt
                       ? ` · session.txt 写入于 ${new Date(sessionStatus.savedAt).toLocaleString()}`
                       : sessionStatus && !sessionStatus.present
-                        ? ' · 没有 session.txt'
+                        ? ` · 未检测到 session.txt${sessionStatus.sessionFile ? `（将写入 ${sessionStatus.sessionFile}）` : ''}`
                         : ''}
                     {state.game === 'poe1' && sessionStatus?.targetCharacter
                       ? ` · 配置目标 ${sessionStatus.targetCharacter}`

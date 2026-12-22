@@ -56,7 +56,8 @@ const mcpConfig = {
         POE_TRADE_MCP_ENTRY: cfg.tradeMcp,
         POE_APPRAISAL_MCP_ENTRY: cfg.appraisalMcp,
         POE_CALC_MCP_ENTRY: cfg.pobCalcMcp,
-        POE_NINJA_MCP_ENTRY: cfg.ninjaMcp
+        POE_NINJA_MCP_ENTRY: cfg.ninjaMcp,
+        ...(cfg.pipelineRoot ? { POE_PIPELINE_ROOT: cfg.pipelineRoot } : {})
       }
     }
   }

@@ -4,6 +4,7 @@
 // are exposed. The write helper exists so a host page can persist a pasted cookie
 // without it ever passing through a conversation or a tool argument.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export interface SessionStatus {
@@ -24,14 +25,48 @@ export interface SessionStatus {
   hint: string;
 }
 
-function resolvePipelineRoot(cfg: { pipelineRoot?: string; repoRoot?: string }): string | null {
-  if (cfg.pipelineRoot) return cfg.pipelineRoot;
-  if (process.env.POE_PIPELINE_ROOT) return process.env.POE_PIPELINE_ROOT;
-  if (cfg.repoRoot) {
-    const sibling = path.resolve(cfg.repoRoot, '..', 'PathOfBuildingCommunity', '_bdanalysis', 'poe1_cn');
-    if (fs.existsSync(sibling)) return sibling;
+function copilotHome(): string {
+  return process.env.POE_COPILOT_HOME || path.join(os.homedir(), '.poe-copilot');
+}
+
+function readHomeConfig(): Record<string, unknown> {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(copilotHome(), 'config.json'), 'utf8'));
+    return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  } catch {
+    return {};
   }
+}
+
+function resolvePipelineRoot(cfg: { pipelineRoot?: string; repoRoot?: string }): string | null {
+  const candidates: Array<string | null | undefined> = [
+    cfg.pipelineRoot,
+    process.env.POE_PIPELINE_ROOT
+  ];
+  const homeCfg = readHomeConfig();
+  if (typeof homeCfg.pipelineRoot === 'string' && homeCfg.pipelineRoot.trim()) {
+    candidates.push(homeCfg.pipelineRoot.trim());
+  }
+  // If characterMcp is recorded inside the _bdanalysis tree, derive sibling poe1_cn
+  if (typeof homeCfg.characterMcp === 'string' && homeCfg.characterMcp.trim()) {
+    candidates.push(path.resolve(path.dirname(homeCfg.characterMcp.trim()), '..', '..', 'poe1_cn'));
+  }
+  candidates.push(path.join(copilotHome(), 'repos', 'poe1cn-pipeline'));
+  if (cfg.repoRoot) {
+    candidates.push(path.resolve(cfg.repoRoot, '..', 'PathOfBuildingCommunity', '_bdanalysis', 'poe1_cn'));
+  }
+  for (const c of candidates) {
+    if (c && fs.existsSync(c)) return path.resolve(c);
+  }
+  // If explicitly configured via cfg or env even before directory exists, still honor it
+  if (cfg.pipelineRoot) return path.resolve(cfg.pipelineRoot);
+  if (process.env.POE_PIPELINE_ROOT) return path.resolve(process.env.POE_PIPELINE_ROOT);
   return null;
+}
+
+/** Fallback shared session file when no PoE1 pipeline directory exists (e.g. pure PoE2 user). */
+function fallbackHomeSessionFile(): string {
+  return path.join(copilotHome(), 'session.txt');
 }
 
 function readPipelineConfig(pipelineRoot: string): {
@@ -112,25 +147,8 @@ function latestSnapshotIdentity(pipelineRoot: string): { accountName: string | n
 export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: string }): SessionStatus {
   const pipelineRoot = resolvePipelineRoot(cfg);
   const loginUrl = 'https://poe.game.qq.com/';
-  if (!pipelineRoot) {
-    return {
-      ok: false,
-      present: false,
-      savedAt: null,
-      bytes: 0,
-      pipelineRoot: null,
-      sessionFile: null,
-      loginUrl,
-      expired: false,
-      targetCharacter: null,
-      accountName: null,
-      league: null,
-      lastFailure: null,
-      hint: '未配置 pipelineRoot（PoE1 流水线目录），无法读取 session.txt'
-    };
-  }
-  const pipelineConfig = readPipelineConfig(pipelineRoot);
-  const identity = latestSnapshotIdentity(pipelineRoot);
+  const pipelineConfig = pipelineRoot ? readPipelineConfig(pipelineRoot) : {};
+  const identity = pipelineRoot ? latestSnapshotIdentity(pipelineRoot) : { accountName: null, characterName: null };
   const targetCharacter = identity.characterName ?? normaliseName(pipelineConfig.characterName);
   // The account name is answered by the API, not typed by a human: every snapshot
   // records the accountName the server accepted. Prefer that over config.json, which
@@ -138,7 +156,7 @@ export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: strin
   // already cost a 403) and would otherwise be shown in the panel as if it were true.
   const accountName = identity.accountName ?? normaliseName(pipelineConfig.accountName);
   const league = typeof pipelineConfig.league === 'string' && pipelineConfig.league.trim() ? pipelineConfig.league.trim() : null;
-  const file = resolveSessionFile(pipelineRoot);
+  const file = pipelineRoot ? resolveSessionFile(pipelineRoot) : fallbackHomeSessionFile();
   let text = '';
   try {
     text = fs.readFileSync(file, 'utf8');
@@ -154,21 +172,23 @@ export function readSessionStatus(cfg: { pipelineRoot?: string; repoRoot?: strin
 
   // Newest failed snapshot carries the last 401 (if that is why it failed).
   let lastFailure: SessionStatus['lastFailure'] = null;
-  try {
-    const dir = path.join(pipelineRoot, 'data', 'failed');
-    const files = fs.readdirSync(dir).filter((name) => name.endsWith('.json')).sort();
-    const newest = files[files.length - 1];
-    if (newest) {
-      const raw = JSON.parse(fs.readFileSync(path.join(dir, newest), 'utf8')) as Record<string, unknown>;
-      const errors = Array.isArray(raw.errors) ? raw.errors.map(String) : [];
-      lastFailure = {
-        snapshotId: typeof raw.snapshotId === 'string' ? raw.snapshotId : newest.replace(/\.json$/, ''),
-        at: typeof raw.startedAt === 'string' ? raw.startedAt : null,
-        error: errors[0] ?? (typeof raw.error === 'string' ? raw.error : null)
-      };
+  if (pipelineRoot) {
+    try {
+      const dir = path.join(pipelineRoot, 'data', 'failed');
+      const files = fs.readdirSync(dir).filter((name) => name.endsWith('.json')).sort();
+      const newest = files[files.length - 1];
+      if (newest) {
+        const raw = JSON.parse(fs.readFileSync(path.join(dir, newest), 'utf8')) as Record<string, unknown>;
+        const errors = Array.isArray(raw.errors) ? raw.errors.map(String) : [];
+        lastFailure = {
+          snapshotId: typeof raw.snapshotId === 'string' ? raw.snapshotId : newest.replace(/\.json$/, ''),
+          at: typeof raw.startedAt === 'string' ? raw.startedAt : null,
+          error: errors[0] ?? (typeof raw.error === 'string' ? raw.error : null)
+        };
+      }
+    } catch {
+      lastFailure = null;
     }
-  } catch {
-    lastFailure = null;
   }
 
   // Only a 401 recorded AFTER the cookie was last written counts: a stale failure
@@ -263,11 +283,10 @@ export function writeSessionCookie(
   cfg: { pipelineRoot?: string; repoRoot?: string },
   raw: string
 ): { ok: boolean; savedAt?: string; sessionFile?: string; error?: string } {
-  const pipelineRoot = resolvePipelineRoot(cfg);
-  if (!pipelineRoot) return { ok: false, error: '未配置 pipelineRoot' };
   const match = raw.match(COOKIE_PATTERN) ?? raw.match(/^\s*([0-9a-fA-F]{32})\s*$/);
   if (!match) return { ok: false, error: '没找到 32 位 POESESSID（可整段粘贴 cookie）' };
-  const file = resolveSessionFile(pipelineRoot);
+  const pipelineRoot = resolvePipelineRoot(cfg);
+  const file = pipelineRoot ? resolveSessionFile(pipelineRoot) : fallbackHomeSessionFile();
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}\n`, 'utf8');

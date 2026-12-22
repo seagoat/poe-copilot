@@ -21287,6 +21287,7 @@ var StdioServerTransport = class {
 
 // packages/runtime/dist/config.js
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 function parseArgValue(argv2, flag) {
   for (let i = 0; i < argv2.length; i += 1) {
@@ -21321,6 +21322,17 @@ function loadServerConfig(argv2 = process.argv.slice(2)) {
   const ninjaMcpEntry = path.resolve(process.env.POE_NINJA_MCP_ENTRY || "E:/worksrc/poe-ninja-mcp/dist/index.js");
   const minInterval = Number(process.env.POE_TRADE_MIN_INTERVAL_MS || 1800);
   const timeout = Number(process.env.POE_UPSTREAM_TIMEOUT_MS || 12e4);
+  let pipelineRoot = process.env.POE_PIPELINE_ROOT || void 0;
+  if (!pipelineRoot) {
+    try {
+      const home = process.env.POE_COPILOT_HOME || path.join(os.homedir(), ".poe-copilot");
+      const homeCfg = JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8"));
+      if (typeof homeCfg.pipelineRoot === "string" && homeCfg.pipelineRoot.trim()) {
+        pipelineRoot = path.resolve(homeCfg.pipelineRoot.trim());
+      }
+    } catch {
+    }
+  }
   return {
     repoRoot,
     dataDir,
@@ -21334,12 +21346,13 @@ function loadServerConfig(argv2 = process.argv.slice(2)) {
     ninjaMcpEntry,
     nodeExecutable: process.execPath,
     tradeMinIntervalMs: Number.isFinite(minInterval) && minInterval >= 0 ? minInterval : 1800,
-    upstreamTimeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 12e4
+    upstreamTimeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 12e4,
+    pipelineRoot
   };
 }
 
 // packages/runtime/dist/home.js
-import os from "node:os";
+import os2 from "node:os";
 import path2 from "node:path";
 function pick2(...values) {
   for (const value of values) {
@@ -21350,7 +21363,7 @@ function pick2(...values) {
 }
 function poeCopilotHome() {
   const fromEnv = pick2(process.env.POE_COPILOT_HOME);
-  return fromEnv ? path2.resolve(fromEnv) : path2.join(os.homedir(), ".poe-copilot");
+  return fromEnv ? path2.resolve(fromEnv) : path2.join(os2.homedir(), ".poe-copilot");
 }
 
 // packages/runtime/dist/rate-limit.js
@@ -35676,7 +35689,7 @@ function getPobCatalog(query, limit = 80, game = "poe1") {
 
 // packages/runtime/dist/pob-manager.js
 import fs15 from "node:fs";
-import os2 from "node:os";
+import os3 from "node:os";
 import path16 from "node:path";
 import { spawnSync } from "node:child_process";
 var GAMES = {
@@ -35932,7 +35945,7 @@ function resolveCandidateForGame(game, config2) {
     { dir: path16.join(home, "pob", game), source: "default" }
   ];
   if (game === "poe1") {
-    candidates.push({ dir: "D:/PoeCharm/PathOfBuildingCommunity-Portable", source: "legacy" }, { dir: path16.join(os2.homedir(), "PoeCharm/PathOfBuildingCommunity-Portable"), source: "legacy" });
+    candidates.push({ dir: "D:/PoeCharm/PathOfBuildingCommunity-Portable", source: "legacy" }, { dir: path16.join(os3.homedir(), "PoeCharm/PathOfBuildingCommunity-Portable"), source: "legacy" });
   }
   for (const c of candidates) {
     if (c.dir && isHeadlessPobDir(c.dir)) {
@@ -36387,18 +36400,47 @@ function errResult(error2) {
 
 // packages/runtime/dist/session.js
 import fs16 from "node:fs";
+import os4 from "node:os";
 import path17 from "node:path";
-function resolvePipelineRoot(cfg2) {
-  if (cfg2.pipelineRoot)
-    return cfg2.pipelineRoot;
-  if (process.env.POE_PIPELINE_ROOT)
-    return process.env.POE_PIPELINE_ROOT;
-  if (cfg2.repoRoot) {
-    const sibling = path17.resolve(cfg2.repoRoot, "..", "PathOfBuildingCommunity", "_bdanalysis", "poe1_cn");
-    if (fs16.existsSync(sibling))
-      return sibling;
+function copilotHome() {
+  return process.env.POE_COPILOT_HOME || path17.join(os4.homedir(), ".poe-copilot");
+}
+function readHomeConfig() {
+  try {
+    const raw = JSON.parse(fs16.readFileSync(path17.join(copilotHome(), "config.json"), "utf8"));
+    return raw && typeof raw === "object" ? raw : {};
+  } catch {
+    return {};
   }
+}
+function resolvePipelineRoot(cfg2) {
+  const candidates = [
+    cfg2.pipelineRoot,
+    process.env.POE_PIPELINE_ROOT
+  ];
+  const homeCfg = readHomeConfig();
+  if (typeof homeCfg.pipelineRoot === "string" && homeCfg.pipelineRoot.trim()) {
+    candidates.push(homeCfg.pipelineRoot.trim());
+  }
+  if (typeof homeCfg.characterMcp === "string" && homeCfg.characterMcp.trim()) {
+    candidates.push(path17.resolve(path17.dirname(homeCfg.characterMcp.trim()), "..", "..", "poe1_cn"));
+  }
+  candidates.push(path17.join(copilotHome(), "repos", "poe1cn-pipeline"));
+  if (cfg2.repoRoot) {
+    candidates.push(path17.resolve(cfg2.repoRoot, "..", "PathOfBuildingCommunity", "_bdanalysis", "poe1_cn"));
+  }
+  for (const c of candidates) {
+    if (c && fs16.existsSync(c))
+      return path17.resolve(c);
+  }
+  if (cfg2.pipelineRoot)
+    return path17.resolve(cfg2.pipelineRoot);
+  if (process.env.POE_PIPELINE_ROOT)
+    return path17.resolve(process.env.POE_PIPELINE_ROOT);
   return null;
+}
+function fallbackHomeSessionFile() {
+  return path17.join(copilotHome(), "session.txt");
 }
 function readPipelineConfig(pipelineRoot) {
   try {
@@ -36456,29 +36498,12 @@ function latestSnapshotIdentity(pipelineRoot) {
 function readSessionStatus(cfg2) {
   const pipelineRoot = resolvePipelineRoot(cfg2);
   const loginUrl = "https://poe.game.qq.com/";
-  if (!pipelineRoot) {
-    return {
-      ok: false,
-      present: false,
-      savedAt: null,
-      bytes: 0,
-      pipelineRoot: null,
-      sessionFile: null,
-      loginUrl,
-      expired: false,
-      targetCharacter: null,
-      accountName: null,
-      league: null,
-      lastFailure: null,
-      hint: "\u672A\u914D\u7F6E pipelineRoot\uFF08PoE1 \u6D41\u6C34\u7EBF\u76EE\u5F55\uFF09\uFF0C\u65E0\u6CD5\u8BFB\u53D6 session.txt"
-    };
-  }
-  const pipelineConfig = readPipelineConfig(pipelineRoot);
-  const identity = latestSnapshotIdentity(pipelineRoot);
+  const pipelineConfig = pipelineRoot ? readPipelineConfig(pipelineRoot) : {};
+  const identity = pipelineRoot ? latestSnapshotIdentity(pipelineRoot) : { accountName: null, characterName: null };
   const targetCharacter = identity.characterName ?? normaliseName(pipelineConfig.characterName);
   const accountName = identity.accountName ?? normaliseName(pipelineConfig.accountName);
   const league = typeof pipelineConfig.league === "string" && pipelineConfig.league.trim() ? pipelineConfig.league.trim() : null;
-  const file = resolveSessionFile(pipelineRoot);
+  const file = pipelineRoot ? resolveSessionFile(pipelineRoot) : fallbackHomeSessionFile();
   let text = "";
   try {
     text = fs16.readFileSync(file, "utf8");
@@ -36492,21 +36517,23 @@ function readSessionStatus(cfg2) {
     savedAt = null;
   }
   let lastFailure = null;
-  try {
-    const dir = path17.join(pipelineRoot, "data", "failed");
-    const files = fs16.readdirSync(dir).filter((name) => name.endsWith(".json")).sort();
-    const newest = files[files.length - 1];
-    if (newest) {
-      const raw = JSON.parse(fs16.readFileSync(path17.join(dir, newest), "utf8"));
-      const errors = Array.isArray(raw.errors) ? raw.errors.map(String) : [];
-      lastFailure = {
-        snapshotId: typeof raw.snapshotId === "string" ? raw.snapshotId : newest.replace(/\.json$/, ""),
-        at: typeof raw.startedAt === "string" ? raw.startedAt : null,
-        error: errors[0] ?? (typeof raw.error === "string" ? raw.error : null)
-      };
+  if (pipelineRoot) {
+    try {
+      const dir = path17.join(pipelineRoot, "data", "failed");
+      const files = fs16.readdirSync(dir).filter((name) => name.endsWith(".json")).sort();
+      const newest = files[files.length - 1];
+      if (newest) {
+        const raw = JSON.parse(fs16.readFileSync(path17.join(dir, newest), "utf8"));
+        const errors = Array.isArray(raw.errors) ? raw.errors.map(String) : [];
+        lastFailure = {
+          snapshotId: typeof raw.snapshotId === "string" ? raw.snapshotId : newest.replace(/\.json$/, ""),
+          at: typeof raw.startedAt === "string" ? raw.startedAt : null,
+          error: errors[0] ?? (typeof raw.error === "string" ? raw.error : null)
+        };
+      }
+    } catch {
+      lastFailure = null;
     }
-  } catch {
-    lastFailure = null;
   }
   const failureAt = lastFailure?.at ? Date.parse(String(lastFailure.at)) : 0;
   const savedMs = savedAt ? Date.parse(savedAt) : 0;
@@ -36574,13 +36601,11 @@ function updatePipelineAccount(cfg2, input) {
   }
 }
 function writeSessionCookie(cfg2, raw) {
-  const pipelineRoot = resolvePipelineRoot(cfg2);
-  if (!pipelineRoot)
-    return { ok: false, error: "\u672A\u914D\u7F6E pipelineRoot" };
   const match = raw.match(COOKIE_PATTERN) ?? raw.match(/^\s*([0-9a-fA-F]{32})\s*$/);
   if (!match)
     return { ok: false, error: "\u6CA1\u627E\u5230 32 \u4F4D POESESSID\uFF08\u53EF\u6574\u6BB5\u7C98\u8D34 cookie\uFF09" };
-  const file = resolveSessionFile(pipelineRoot);
+  const pipelineRoot = resolvePipelineRoot(cfg2);
+  const file = pipelineRoot ? resolveSessionFile(pipelineRoot) : fallbackHomeSessionFile();
   try {
     fs16.mkdirSync(path17.dirname(file), { recursive: true });
     fs16.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}
@@ -38077,10 +38102,10 @@ import { createHash } from "node:crypto";
 
 // packages/runtime/dist/pipeline-runner.js
 import fs18 from "node:fs";
-import os3 from "node:os";
+import os5 from "node:os";
 import path19 from "node:path";
 import { spawnSync as spawnSync2 } from "node:child_process";
-var PORTABLE_ROOT = path19.join(os3.homedir(), ".poe-copilot", "tools");
+var PORTABLE_ROOT = path19.join(os5.homedir(), ".poe-copilot", "tools");
 function isExecutable(file) {
   try {
     fs18.accessSync(file, fs18.constants.X_OK);

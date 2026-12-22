@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export interface ServerConfig {
@@ -75,6 +76,19 @@ export function loadServerConfig(argv: string[] = process.argv.slice(2)): Server
   const minInterval = Number(process.env.POE_TRADE_MIN_INTERVAL_MS || 1800);
   const timeout = Number(process.env.POE_UPSTREAM_TIMEOUT_MS || 120000);
 
+  let pipelineRoot: string | undefined = process.env.POE_PIPELINE_ROOT || undefined;
+  if (!pipelineRoot) {
+    try {
+      const home = process.env.POE_COPILOT_HOME || path.join(os.homedir(), '.poe-copilot');
+      const homeCfg = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')) as Record<string, unknown>;
+      if (typeof homeCfg.pipelineRoot === 'string' && homeCfg.pipelineRoot.trim()) {
+        pipelineRoot = path.resolve(homeCfg.pipelineRoot.trim());
+      }
+    } catch {
+      // optional
+    }
+  }
+
   return {
     repoRoot,
     dataDir,
@@ -88,6 +102,7 @@ export function loadServerConfig(argv: string[] = process.argv.slice(2)): Server
     ninjaMcpEntry,
     nodeExecutable: process.execPath,
     tradeMinIntervalMs: Number.isFinite(minInterval) && minInterval >= 0 ? minInterval : 1800,
-    upstreamTimeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 120000
+    upstreamTimeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 120000,
+    pipelineRoot
   };
 }
