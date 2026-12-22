@@ -137,12 +137,76 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     },
     async (args) => {
       try {
-        const state = await runtime.buildDashboardState({
-          game: args.game,
-          goalId: args.goalId,
-          snapshot: args.snapshot,
-          includeUpstreamHealth: true
-        });
+        const savedUi = runtime.uiState.read().ui;
+        const savedGame =
+          savedUi.activeGame === 'poe1' || savedUi.activeGame === 'poe2'
+            ? (savedUi.activeGame as GameId)
+            : undefined;
+        const resolvedGame: GameId = args.game ?? savedGame ?? 'poe1';
+        const savedSnaps =
+          savedUi.activeSnapshotByGame && typeof savedUi.activeSnapshotByGame === 'object'
+            ? (savedUi.activeSnapshotByGame as Record<string, unknown>)
+            : {};
+        const savedSnapForGame =
+          typeof savedSnaps[resolvedGame] === 'string' && savedSnaps[resolvedGame].trim()
+            ? savedSnaps[resolvedGame].trim()
+            : undefined;
+        const resolvedSnapshot = args.snapshot ?? savedSnapForGame;
+
+        let state;
+        try {
+          state = await runtime.buildDashboardState({
+            game: resolvedGame,
+            goalId: args.goalId,
+            snapshot: resolvedSnapshot,
+            includeUpstreamHealth: true
+          });
+          // If the resumed snapshot belongs to a character that now has a newer snapshot,
+          // seamlessly advance to that character's latest snapshot.
+          if (
+            !args.snapshot &&
+            savedSnapForGame &&
+            state.history?.outdated &&
+            state.history.latestSnapshotId &&
+            state.history.latestSnapshotId !== state.snapshot.snapshotId
+          ) {
+            state = await runtime.buildDashboardState({
+              game: resolvedGame,
+              goalId: args.goalId,
+              snapshot: state.history.latestSnapshotId,
+              includeUpstreamHealth: true
+            });
+          }
+        } catch (primaryErr) {
+          // If resuming saved snapshot or PoE2 fails (e.g. deleted snapshot or missing share code),
+          // fall back gracefully to latest default instead of failing to open the panel.
+          if (!args.snapshot && savedSnapForGame) {
+            try {
+              state = await runtime.buildDashboardState({
+                game: resolvedGame,
+                goalId: args.goalId,
+                includeUpstreamHealth: true
+              });
+            } catch {
+              if (!args.game && resolvedGame !== 'poe1') {
+                state = await runtime.buildDashboardState({
+                  game: 'poe1',
+                  includeUpstreamHealth: true
+                });
+              } else {
+                throw primaryErr;
+              }
+            }
+          } else if (!args.game && resolvedGame !== 'poe1') {
+            state = await runtime.buildDashboardState({
+              game: 'poe1',
+              includeUpstreamHealth: true
+            });
+          } else {
+            throw primaryErr;
+          }
+        }
+
         return okResult(summarizeDashboardForModel(state), state as unknown as Record<string, unknown>);
       } catch (error) {
         return errResult(error);

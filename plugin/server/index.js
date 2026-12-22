@@ -30824,8 +30824,16 @@ var UiStateStore = class {
           continue;
         }
         const clean = sanitize(value);
-        if (clean !== void 0)
-          next[key] = clean;
+        if (clean !== void 0) {
+          if (key === "activeSnapshotByGame" && clean && typeof clean === "object" && !Array.isArray(clean) && next[key] && typeof next[key] === "object" && !Array.isArray(next[key])) {
+            next[key] = {
+              ...next[key],
+              ...clean
+            };
+          } else {
+            next[key] = clean;
+          }
+        }
       }
       const now = Date.now();
       const previous = Date.parse(current.updatedAt);
@@ -38197,12 +38205,55 @@ function defineCopilotTools(registrar, runtime2) {
     _meta: PANE_META
   }, async (args) => {
     try {
-      const state = await runtime2.buildDashboardState({
-        game: args.game,
-        goalId: args.goalId,
-        snapshot: args.snapshot,
-        includeUpstreamHealth: true
-      });
+      const savedUi = runtime2.uiState.read().ui;
+      const savedGame = savedUi.activeGame === "poe1" || savedUi.activeGame === "poe2" ? savedUi.activeGame : void 0;
+      const resolvedGame = args.game ?? savedGame ?? "poe1";
+      const savedSnaps = savedUi.activeSnapshotByGame && typeof savedUi.activeSnapshotByGame === "object" ? savedUi.activeSnapshotByGame : {};
+      const savedSnapForGame = typeof savedSnaps[resolvedGame] === "string" && savedSnaps[resolvedGame].trim() ? savedSnaps[resolvedGame].trim() : void 0;
+      const resolvedSnapshot = args.snapshot ?? savedSnapForGame;
+      let state;
+      try {
+        state = await runtime2.buildDashboardState({
+          game: resolvedGame,
+          goalId: args.goalId,
+          snapshot: resolvedSnapshot,
+          includeUpstreamHealth: true
+        });
+        if (!args.snapshot && savedSnapForGame && state.history?.outdated && state.history.latestSnapshotId && state.history.latestSnapshotId !== state.snapshot.snapshotId) {
+          state = await runtime2.buildDashboardState({
+            game: resolvedGame,
+            goalId: args.goalId,
+            snapshot: state.history.latestSnapshotId,
+            includeUpstreamHealth: true
+          });
+        }
+      } catch (primaryErr) {
+        if (!args.snapshot && savedSnapForGame) {
+          try {
+            state = await runtime2.buildDashboardState({
+              game: resolvedGame,
+              goalId: args.goalId,
+              includeUpstreamHealth: true
+            });
+          } catch {
+            if (!args.game && resolvedGame !== "poe1") {
+              state = await runtime2.buildDashboardState({
+                game: "poe1",
+                includeUpstreamHealth: true
+              });
+            } else {
+              throw primaryErr;
+            }
+          }
+        } else if (!args.game && resolvedGame !== "poe1") {
+          state = await runtime2.buildDashboardState({
+            game: "poe1",
+            includeUpstreamHealth: true
+          });
+        } else {
+          throw primaryErr;
+        }
+      }
       return okResult(summarizeDashboardForModel(state), state);
     } catch (error2) {
       return errResult(error2);

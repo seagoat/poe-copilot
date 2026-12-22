@@ -85,7 +85,25 @@ export class UiStateStore {
           continue;
         }
         const clean = sanitize(value);
-        if (clean !== undefined) next[key] = clean;
+        if (clean !== undefined) {
+          // Merge per-game snapshot maps so updating PoE1 never wipes saved PoE2 snapshot (and vice versa).
+          if (
+            key === 'activeSnapshotByGame' &&
+            clean &&
+            typeof clean === 'object' &&
+            !Array.isArray(clean) &&
+            next[key] &&
+            typeof next[key] === 'object' &&
+            !Array.isArray(next[key])
+          ) {
+            next[key] = {
+              ...(next[key] as Record<string, unknown>),
+              ...(clean as Record<string, unknown>)
+            };
+          } else {
+            next[key] = clean;
+          }
+        }
       }
       // Two patches can land inside the same millisecond (fast disks, tmpfs), and
       // `updatedAt` is how the other harness decides the state actually changed —

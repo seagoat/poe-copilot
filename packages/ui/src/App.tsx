@@ -322,10 +322,13 @@ export function AppView() {
             ...savedSnapshotsByGameRef.current,
             [parsed.data.game]: parsed.data.snapshot.snapshotId
           };
-          void transport.saveUiState?.({
-            activeGame: parsed.data.game,
-            activeSnapshotByGame: savedSnapshotsByGameRef.current
-          });
+          // Never clobber ui-state.json before initial loadUiState() has completed.
+          if (uiSaveReady.current) {
+            void transport.saveUiState?.({
+              activeGame: parsed.data.game,
+              activeSnapshotByGame: savedSnapshotsByGameRef.current
+            });
+          }
           setErrorMsg(null);
         } else if (parsed.data.dashboard && isDashboardState(parsed.data.dashboard)) {
           setState(parsed.data.dashboard);
@@ -358,7 +361,10 @@ export function AppView() {
           }
           const savedSnaps = saved?.ui?.activeSnapshotByGame;
           if (savedSnaps && typeof savedSnaps === 'object') {
-            savedSnapshotsByGameRef.current = savedSnaps as Partial<Record<GameId, string>>;
+            savedSnapshotsByGameRef.current = {
+              ...(savedSnaps as Partial<Record<GameId, string>>),
+              ...savedSnapshotsByGameRef.current
+            };
           }
           const savedGame = saved?.ui?.activeGame;
           if (savedGame === 'poe1' || savedGame === 'poe2') {

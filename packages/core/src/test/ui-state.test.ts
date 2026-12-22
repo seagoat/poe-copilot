@@ -55,3 +55,15 @@ test('UiStateStore refuses an oversized document', () => {
   assert.throws(() => store.patch({ blob: huge }), /上限/);
   assert.deepEqual(store.read().ui, {}, 'a refused write leaves the file untouched');
 });
+
+test('UiStateStore merges activeSnapshotByGame across games without clobbering', () => {
+  const dir = tempDir();
+  const store = new UiStateStore(dir);
+  store.patch({ activeGame: 'poe2', activeSnapshotByGame: { poe2: '20261221-211512' } }, 'antigravity');
+  const next = store.patch({ activeSnapshotByGame: { poe1: '20261210-221846' } }, 'antigravity');
+  assert.deepEqual(next.ui.activeSnapshotByGame, {
+    poe2: '20261221-211512',
+    poe1: '20261210-221846'
+  });
+  assert.equal(next.ui.activeGame, 'poe2');
+});
