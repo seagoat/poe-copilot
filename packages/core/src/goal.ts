@@ -102,6 +102,29 @@ const GoalInitialTodoSchema = z.object({
   gapCode: z.string().optional()
 });
 
+const MilestoneItemSpecSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slot: z.string().optional(),
+  quantity: z.number().int().min(1).max(99).optional(),
+  owned: z.boolean().optional(),
+  alertMaxDivine: z.number().positive().optional(),
+  fallbackPriceDivine: z.number().nonnegative().optional(),
+  note: z.string().optional(),
+  query: TradeQueryHintSchema.omit({ label: true })
+});
+
+const BuildMilestoneSpecSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  stage: z.string().optional(),
+  color: z.string().optional(),
+  minLevel: z.number().int().min(1).max(100).optional(),
+  requirements: z.array(z.string()).optional(),
+  notes: z.string().optional(),
+  items: z.array(MilestoneItemSpecSchema).default([])
+});
+
 export const BuildGoalSpecSchema = z.object({
   id: z.string().min(1),
   game: z.enum(['poe1', 'poe2']),
@@ -144,6 +167,7 @@ export const BuildGoalSpecSchema = z.object({
     })
     .optional(),
   upgradeRoadmap: z.array(UpgradeRoadmapItemSchema).default([]),
+  milestones: z.array(BuildMilestoneSpecSchema).default([]),
   reservedStash: z.array(ReservedStashItemSchema).default([]),
   mechanicsNotes: z.array(z.string()).default([]),
   initialTodos: z.array(GoalInitialTodoSchema).default([])
@@ -212,6 +236,7 @@ export function createDefaultFallbackGoal(game: GameId, characterName: string, l
     flaskRules: game === 'poe1' ? { checkUtilityOverlap: true, requireAutoUseEnchant: true } : undefined,
     poe2Rules: game === 'poe2' ? { checkAugmentSockets: true, minSkillLevel: 18 } : undefined,
     upgradeRoadmap: [],
+    milestones: [],
     reservedStash: [],
     mechanicsNotes: [],
     initialTodos: []

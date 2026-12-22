@@ -234,7 +234,11 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         characterName: z.string().optional().describe('Target character name (defaults to active character for that game)'),
         noStash: z.boolean().optional().describe('PoE1 only: skip stash tabs for faster refresh'),
         goalId: z.string().optional(),
-        autoCloseResolved: z.boolean().optional().describe('Auto-mark TODOs done if their linked gap turns green')
+        autoCloseResolved: z.boolean().optional().describe('Auto-mark TODOs done if their linked gap turns green'),
+        syncMilestones: z
+          .boolean()
+          .optional()
+          .describe('Auto-sync transition milestone costs & wealth in background after refresh (default true)')
       }
     },
     async (args) => {
@@ -260,9 +264,20 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         if (args.autoCloseResolved) {
           state.todos = runtime.todos.reverifyAgainstReport(state.report, true);
         }
+        const milestoneSyncTriggered =
+          args.syncMilestones !== false &&
+          runtime.scheduleMilestoneSyncAfterRefresh({
+            game,
+            goalId: state.activeGoal.id,
+            snapshotId: state.snapshot.snapshotId,
+            hasMilestones: (state.activeGoal.milestones?.length ?? 0) > 0
+          });
+        const milestoneNote = milestoneSyncTriggered
+          ? '（已后台同步触发转型里程碑造价与身家采样）'
+          : '';
         return okResult(
-          `已抓取 ${game.toUpperCase()} 新快照 \`${state.snapshot.snapshotId}\` 并完成复验。\n\n${summarizeDashboardForModel(state)}`,
-          { capture, dashboard: state }
+          `已抓取 ${game.toUpperCase()} 新快照 \`${state.snapshot.snapshotId}\` 并完成复验${milestoneNote}。\n\n${summarizeDashboardForModel(state)}`,
+          { capture, dashboard: state, milestoneSyncTriggered }
         );
       } catch (error) {
         return errResult(error);
@@ -364,8 +379,22 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         }
         if (args.action === 'add') {
           if (!args.title) throw new Error('add 需要提供 title');
-          const snapshot = await runtime.upstream.getCharacterSnapshot(game);
-          const goal = selectGoalForCharacter(runtime.loadAllGoals(), game, snapshot.character.name, args.goalId);
+          const allGoals = runtime.loadAllGoals();
+          const activeCtx = runtime.activeContextByGame[game];
+          let snapId = activeCtx?.snapshotId;
+          // If goalId targets a specific character, prefer that character's latest snapshot
+          const requestedGoal = args.goalId ? allGoals.find((g) => g.id === args.goalId) : undefined;
+          if (requestedGoal && requestedGoal.characterName !== activeCtx?.characterName) {
+            try {
+              const chars = await runtime.upstream.listCharacters(game);
+              const matched = chars.find((c) => c.name === requestedGoal.characterName);
+              if (matched?.latestSnapshotId) snapId = matched.latestSnapshotId;
+            } catch {
+              // fallback to activeCtx
+            }
+          }
+          const snapshot = await runtime.upstream.getCharacterSnapshot(game, snapId);
+          const goal = selectGoalForCharacter(allGoals, game, snapshot.character.name, args.goalId);
           const created = runtime.todos.add({
             game,
             goalId: goal.id,
@@ -3632,6 +3661,232 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       try {
         const res = await runtime.scoutSlotUpgrade(args);
         return okResult('ok', res as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  // F-012: Transition Milestone Cost Tracker & Wealth-vs-Cost History Curves
+  const formatMilestoneSummary = (
+    payload: Awaited<ReturnType<CopilotRuntime['scanMilestones']>>
+  ): string => {
+    const latest = payload.latest;
+    const rateStr = latest?.exchangeRates?.divineToExalted
+      ? `1D ≈ ${latest.exchangeRates.divineToExalted}E`
+      : latest?.exchangeRates?.divineToChaos
+        ? `1D ≈ ${latest.exchangeRates.divineToChaos}C`
+        : '汇率未获取';
+    const lines: string[] = [
+      `# 转型里程碑造价追踪 [${payload.game.toUpperCase()} · ${payload.characterName} · 历史点 ${payload.history.length} 个]`,
+      `- 实时汇率：${rateStr} | 当前身家：${latest?.wealthRawText ?? '未知'}${latest?.wealthDivine != null ? `（约 ${latest.wealthDivine}D）` : ''}`
+    ];
+    for (const spec of payload.specs) {
+      const snapped = latest?.milestones.find((m) => m.milestoneId === spec.id);
+      if (!snapped) {
+        lines.push(`\n## ${spec.title}（未采样 · ${spec.items.length} 件）`);
+        continue;
+      }
+      const gapD =
+        latest?.wealthDivine != null
+          ? Math.max(0, Math.round((snapped.remainingCostDivine - latest.wealthDivine) * 100) / 100)
+          : null;
+      lines.push(
+        `\n## ${spec.title}｜剩余造价 **${snapped.remainingCostDivine}D**（总 ${snapped.totalCostDivine}D · 已备 ${snapped.ownedCount}/${snapped.totalCount}${gapD != null ? ` · 差 ${gapD}D` : ''}）`
+      );
+      if (spec.requirements?.length) {
+        lines.push(`- 门槛：${spec.requirements.join(' / ')}`);
+      }
+      for (const it of snapped.items) {
+        const qtyTag = it.quantity > 1 ? ` ×${it.quantity}` : '';
+        const dipTag = it.dipAlert ? ` 🟢【${it.dipReason}】` : '';
+        const priceTag = it.owned
+          ? '✅ 已持有'
+          : it.totalPriceDivine != null
+            ? `**${it.totalPriceDivine}D** (${it.rawSummary})`
+            : `未折算 (${it.rawSummary})`;
+        lines.push(`  - ${it.name}${qtyTag}：${priceTag}${dipTag}`);
+      }
+    }
+    return lines.join('\n');
+  };
+
+  registrar.registerTool(
+    'manage_milestones',
+    {
+      title: 'Track transition milestone basket costs & wealth-vs-cost history (F-012)',
+      description:
+        'Read, serially scan live CN market costs, toggle owned status, or upsert/remove build transition milestones ' +
+        '(Midgame / Endgame / Alt build baskets). Records Wealth-vs-Milestone-Cost history points in Divine Orbs (using ' +
+        'real poecurrency.top exchange rates) and raises dip/bargain alerts when items drop below threshold or 7-day average.',
+      inputSchema: {
+        action: z.enum(['get', 'scan', 'toggle_owned', 'upsert_milestone', 'remove_milestone']),
+        game: gameEnum,
+        goalId: z.string().optional(),
+        snapshot: z.string().optional(),
+        milestoneId: z.string().optional(),
+        itemId: z.string().optional(),
+        owned: z.boolean().optional(),
+        cacheMode: z.enum(['prefer_cache', 'live', 'cache_only']).optional(),
+        maxAgeSec: z.number().int().min(0).optional(),
+        milestone: z.record(z.unknown()).optional().describe('BuildMilestoneSpec JSON for upsert_milestone')
+      }
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        if (args.action === 'scan') {
+          const payload = await runtime.scanMilestones({
+            game,
+            goalId: args.goalId,
+            snapshot: args.snapshot,
+            milestoneId: args.milestoneId,
+            cacheMode: args.cacheMode,
+            maxAgeSec: args.maxAgeSec
+          });
+          return okResult(formatMilestoneSummary(payload), payload as unknown as Record<string, unknown>);
+        }
+        if (args.action === 'toggle_owned') {
+          if (!args.milestoneId || !args.itemId) throw new Error('toggle_owned 需要提供 milestoneId 和 itemId');
+          const payload = await runtime.toggleMilestoneItemOwned({
+            game,
+            goalId: args.goalId,
+            milestoneId: args.milestoneId,
+            itemId: args.itemId,
+            owned: args.owned
+          });
+          return okResult(formatMilestoneSummary(payload), payload as unknown as Record<string, unknown>);
+        }
+        const dashboard = await runtime.buildDashboardState({
+          game,
+          goalId: args.goalId,
+          snapshot: args.snapshot,
+          includeUpstreamHealth: false
+        });
+        if (args.action === 'upsert_milestone') {
+          if (!args.milestone) throw new Error('upsert_milestone 需要提供 milestone 对象');
+          const current = dashboard.activeGoal;
+          const prevList = current.milestones ?? [];
+          const incoming = args.milestone as unknown as import('@poe-copilot/core').BuildMilestoneSpec;
+          const nextList = [
+            ...prevList.filter((m) => m.id !== incoming.id),
+            incoming
+          ];
+          const validated = BuildGoalSpecSchema.parse({ ...current, milestones: nextList }) as BuildGoalSpec;
+          saveGoalToDir(runtime.cfg.userGoalsDir, validated);
+          const payload = runtime.milestones.buildTrackingPayload(
+            game,
+            dashboard.snapshot.character.name,
+            validated.id,
+            validated.milestones ?? []
+          );
+          return okResult(`已保存转型里程碑「${incoming.title}」（${incoming.items?.length ?? 0} 件）`, payload as unknown as Record<string, unknown>);
+        }
+        if (args.action === 'remove_milestone') {
+          if (!args.milestoneId) throw new Error('remove_milestone 需要提供 milestoneId');
+          const current = dashboard.activeGoal;
+          const nextList = (current.milestones ?? []).filter((m) => m.id !== args.milestoneId);
+          const validated = BuildGoalSpecSchema.parse({ ...current, milestones: nextList }) as BuildGoalSpec;
+          saveGoalToDir(runtime.cfg.userGoalsDir, validated);
+          const payload = runtime.milestones.buildTrackingPayload(
+            game,
+            dashboard.snapshot.character.name,
+            validated.id,
+            validated.milestones ?? []
+          );
+          return okResult(`已移除转型里程碑 ${args.milestoneId}`, payload as unknown as Record<string, unknown>);
+        }
+        // get
+        const payload = runtime.milestones.buildTrackingPayload(
+          game,
+          dashboard.snapshot.character.name,
+          dashboard.activeGoal.id,
+          dashboard.activeGoal.milestones ?? []
+        );
+        return okResult(formatMilestoneSummary(payload), payload as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_milestone_history',
+    {
+      title: 'App fetch milestone cost history & basket specs',
+      description: 'Zero-token UI handler returning MilestoneTrackingPayload for HistoryView dual curves.',
+      inputSchema: {
+        game: gameEnum,
+        goalId: z.string().optional(),
+        snapshot: z.string().optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        const dashboard = await runtime.buildDashboardState({
+          game,
+          goalId: args.goalId,
+          snapshot: args.snapshot,
+          includeUpstreamHealth: false
+        });
+        const payload = runtime.milestones.buildTrackingPayload(
+          game,
+          dashboard.snapshot.character.name,
+          dashboard.activeGoal.id,
+          dashboard.activeGoal.milestones ?? []
+        );
+        return okResult('ok', payload as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_milestone_scan',
+    {
+      title: 'App zero-token serial scan of milestone basket costs',
+      description: 'Zero-token UI handler that serially scans unowned milestone items and appends a wealth-vs-cost history point.',
+      inputSchema: {
+        game: gameEnum,
+        goalId: z.string().optional(),
+        snapshot: z.string().optional(),
+        milestoneId: z.string().optional(),
+        cacheMode: z.enum(['prefer_cache', 'live', 'cache_only']).optional(),
+        maxAgeSec: z.number().int().min(0).optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const payload = await runtime.scanMilestones(args);
+        return okResult('ok', payload as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_milestone_toggle_owned',
+    {
+      title: 'App toggle owned flag on a milestone basket item',
+      description: 'Zero-token UI handler toggling owned on one item in build-goal.yaml milestones[].',
+      inputSchema: {
+        game: gameEnum,
+        goalId: z.string().optional(),
+        milestoneId: z.string().min(1),
+        itemId: z.string().min(1),
+        owned: z.boolean().optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const payload = await runtime.toggleMilestoneItemOwned(args);
+        return okResult('ok', payload as unknown as Record<string, unknown>);
       } catch (error) {
         return errResult(error);
       }

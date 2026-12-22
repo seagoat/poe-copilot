@@ -253,6 +253,31 @@ export interface GoalInitialTodo {
   gapCode?: string;
 }
 
+export interface MilestoneItemSpec {
+  id: string;
+  name: string;
+  slot?: string;
+  quantity?: number;
+  owned?: boolean;
+  /** Optional bargain alert threshold in Divine Orbs (triggers dipAlert when unit price <= alertMaxDivine). */
+  alertMaxDivine?: number;
+  /** Optional fallback unit estimate in Divine Orbs when market has no quote yet. */
+  fallbackPriceDivine?: number;
+  note?: string;
+  query: Omit<TradeQueryHint, 'label'>;
+}
+
+export interface BuildMilestoneSpec {
+  id: string;
+  title: string;
+  stage?: string;
+  color?: string;
+  minLevel?: number;
+  requirements?: string[];
+  notes?: string;
+  items: MilestoneItemSpec[];
+}
+
 export interface BuildGoalSpec {
   id: string;
   game: GameId;
@@ -290,6 +315,8 @@ export interface BuildGoalSpec {
     minSkillLevel?: number;
   };
   upgradeRoadmap: UpgradeRoadmapItem[];
+  /** F-012: Structured transition milestones with prerequisite gates & market-tracked item baskets. */
+  milestones?: BuildMilestoneSpec[];
   reservedStash: ReservedStashItem[];
   mechanicsNotes: string[];
   initialTodos: GoalInitialTodo[];
@@ -919,6 +946,7 @@ export interface ContextDriftWarning {
     | 'GOAL_CHARACTER_MISMATCH'
     | 'GOAL_LEAGUE_DRIFT'
     | 'GOAL_MAINSKILL_DRIFT'
+    | 'BUILD_DRIFT'
     | 'BENCHMARK_LEAGUE_DRIFT'
     | 'TRADE_LEAGUE_DRIFT'
     | 'APPRAISAL_SNAPSHOT_DRIFT'
@@ -1047,6 +1075,8 @@ export interface CopilotDashboardState {
   shoppingList?: ShoppingListItem[];
   /** Per-slot upgrade affix advisor cards (F-011), zero-network computed per snapshot. */
   slotUpgrades?: SlotUpgradeAdvice[];
+  /** F-012: Transition milestone baskets, latest cost summary & wealth-vs-cost history points. */
+  milestoneTracking?: MilestoneTrackingPayload | null;
   upstream: UpstreamHealthSummary;
 }
 
@@ -1527,4 +1557,81 @@ export interface SlotScoutResult {
   topCandidates: SlotScoutCandidate[];
   eliminated: SlotScoutEliminated[];
   notes: string[];
+}
+
+export interface MilestoneExchangeRates {
+  divineToExalted?: number | null;
+  divineToChaos?: number | null;
+  chaosToExalted?: number | null;
+  source: string;
+  fetchedAt?: string | null;
+}
+
+export interface MilestoneItemQuoteSnapshot {
+  itemId: string;
+  name: string;
+  slot?: string | null;
+  quantity: number;
+  owned: boolean;
+  unitPriceDivine: number | null;
+  totalPriceDivine: number | null;
+  rawSummary: string;
+  currency: string | null;
+  minRaw: number | null;
+  medianRaw: number | null;
+  totalListings: number;
+  tradeUrl: string | null;
+  fetchedAt: string;
+  source: 'live' | 'cache' | 'fallback' | 'owned';
+  alertMaxDivine?: number | null;
+  avg7dDivine?: number | null;
+  deltaVs7dPct?: number | null;
+  dipAlert?: boolean;
+  dipReason?: string | null;
+}
+
+export interface MilestoneCostSnapshot {
+  milestoneId: string;
+  title: string;
+  stage?: string | null;
+  color?: string | null;
+  minLevel?: number | null;
+  requirements?: string[];
+  totalCostDivine: number;
+  remainingCostDivine: number;
+  ownedCount: number;
+  totalCount: number;
+  quotedCount: number;
+  unquotedCount: number;
+  dipAlertCount: number;
+  items: MilestoneItemQuoteSnapshot[];
+}
+
+export interface MilestoneHistoryPoint {
+  recordedAt: string;
+  snapshotId: string | null;
+  characterLevel: number | null;
+  exchangeRates: MilestoneExchangeRates;
+  wealthDivine: number | null;
+  wealthRawText: string | null;
+  milestones: MilestoneCostSnapshot[];
+}
+
+export interface MilestoneTrackingPayload {
+  game: GameId;
+  characterName: string;
+  goalId: string;
+  specs: BuildMilestoneSpec[];
+  latest: MilestoneHistoryPoint | null;
+  history: MilestoneHistoryPoint[];
+  dipAlerts: Array<{
+    milestoneId: string;
+    milestoneTitle: string;
+    itemId: string;
+    itemName: string;
+    unitPriceDivine: number;
+    rawSummary: string;
+    reason: string;
+    tradeUrl: string | null;
+  }>;
 }

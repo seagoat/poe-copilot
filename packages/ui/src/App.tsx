@@ -1775,6 +1775,19 @@ export function AppView() {
                   </button>
                 );
               })()}
+              {state.contextWarnings.some((w) => w.code === 'BUILD_DRIFT') && canMessage && (
+                <button
+                  className="btn btn-xs btn-primary"
+                  onClick={() =>
+                    sendChatPrompt(
+                      `检测到流派漂移（BUILD_DRIFT）：角色 ${state.snapshot.character.name}（快照 ${state.snapshot.snapshotId}）当前主技能/武器与目标「${state.activeGoal.title}」不一致。请执行四表同步：更新 build-goal.yaml、清理旧阶段待办、刷新 dossier 并对齐转型里程碑。`
+                    )
+                  }
+                  title="一键让 Copilot 同步更新 Goal、待办、Dossier 与里程碑"
+                >
+                  同步流派目标与待办（四表对齐）
+                </button>
+              )}
               {state.contextWarnings.some((w) => w.code === 'POB_SNAPSHOT_MISSING') && (
                 <button
                   className="btn btn-xs btn-primary"
@@ -2375,6 +2388,10 @@ export function AppView() {
               game={state.game}
               characterName={snapshot.character.name}
               snapshotId={snapshot.snapshotId}
+              goalId={activeGoal.id}
+              milestoneTracking={state.milestoneTracking ?? null}
+              canMessage={canMessage}
+              onSendPrompt={sendChatPrompt}
               callServer={callServer}
               collapsible
             />

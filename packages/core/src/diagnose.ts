@@ -576,6 +576,102 @@ function evaluatePoe2Rules(
   return gaps;
 }
 
+function detectWeaponKind(weapon: NormalizedItem | undefined): 'bow' | 'trap' | 'dagger' | 'wand' | 'crossbow' | 'other' | null {
+  if (!weapon) return null;
+  const text = `${weapon.typeLine} ${weapon.baseType} ${weapon.name}`.toLowerCase();
+  if (/陷阱|\btrap\b/.test(text)) return 'trap';
+  if (/战弩|弩|crossbow/.test(text)) return 'crossbow';
+  if (/弓|\bbow\b/.test(text)) return 'bow';
+  if (/匕首|短剑|小刀|利刃|刺刃|dagger|dirk/.test(text)) return 'dagger';
+  if (/法杖|长杖|权杖|节杖|wand|staff|sceptre/.test(text)) return 'wand';
+  return 'other';
+}
+
+function detectGoalWeaponIntent(goal: BuildGoalSpec): 'bow' | 'trap' | 'dagger' | 'crossbow' | null {
+  const hay = `${goal.title} ${goal.mainSkill ?? ''} ${goal.archetype}`.toLowerCase();
+  // Avoid false triggers on uncalibrated default goals
+  if (/未定标|默认构筑基线/.test(hay)) return null;
+  const hasBow = /瓦斯之箭|毒气箭|闪电箭|龙卷射击|弓|gas arrow|lightning arrow|\bbow\b/.test(hay);
+  const hasTrap = /冻结陷阱|震荡陷阱|破片陷阱|集束陷阱|虚空陷阱|陷阱流|陷阱开荒|\btrap\b/.test(hay);
+  const hasDagger = /回旋之刃|蝮蛇打击|匕首流|双持匕首|whirling blades|\bdagger\b/.test(hay);
+  const hasCrossbow = /战弩|crossbow/.test(hay);
+  const hits = [hasBow && 'bow', hasTrap && 'trap', hasDagger && 'dagger', hasCrossbow && 'crossbow'].filter(
+    Boolean
+  ) as Array<'bow' | 'trap' | 'dagger' | 'crossbow'>;
+  // If goal explicitly describes a bow-focused build without mentioning traps as primary, or vice versa:
+  if (hits.length === 1) return hits[0];
+  if (goal.mainSkill) {
+    const ms = goal.mainSkill.toLowerCase();
+    if (/箭|弓|arrow|shot|bow/.test(ms)) return 'bow';
+    if (/陷阱|trap/.test(ms)) return 'trap';
+    if (/匕首|回旋之刃|蝮蛇|dagger|whirling/.test(ms)) return 'dagger';
+  }
+  return null;
+}
+
+/**
+ * F-012: Detect when a character has pivoted main skill or weapon archetype while
+ * `build-goal.yaml` is still stuck on an obsolete leveling / previous build.
+ */
+export function evaluateBuildDrift(snapshot: CharacterSnapshot, goal: BuildGoalSpec): DiagnosticGap[] {
+  const gaps: DiagnosticGap[] = [];
+  const activeSkills = snapshot.skills.filter((s) => !s.support && (s.name || s.typeLine));
+  const goalMain = goal.mainSkill?.trim() || null;
+
+  let mainSkillMissing = false;
+  if (goalMain && activeSkills.length >= 2) {
+    const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
+    const target = norm(goalMain);
+    const matched = activeSkills.some((s) => {
+      const n1 = norm(s.name || '');
+      const n2 = norm(s.typeLine || '');
+      return (n1 && (n1.includes(target) || target.includes(n1))) || (n2 && (n2.includes(target) || target.includes(n2)));
+    });
+    if (!matched) {
+      mainSkillMissing = true;
+    }
+  }
+
+  const mainWeapon = snapshot.equipment.find((it) => it.slot === 'Weapon');
+  const actualKind = detectWeaponKind(mainWeapon);
+  const expectedKind = detectGoalWeaponIntent(goal);
+  const weaponDrift = Boolean(expectedKind && actualKind && actualKind !== 'other' && actualKind !== expectedKind);
+
+  if (mainSkillMissing || weaponDrift) {
+    const kindCn: Record<string, string> = {
+      bow: '弓类',
+      trap: '陷阱',
+      dagger: '匕首',
+      crossbow: '战弩',
+      wand: '法杖/权杖'
+    };
+    const evidence: string[] = [];
+    if (mainSkillMissing && goalMain) {
+      evidence.push(`目标主技能：${goalMain}（当前快照未装备该主动技能）`);
+      evidence.push(`当前快照主动技能：${activeSkills.slice(0, 8).map((s) => s.name || s.typeLine).join('、')}`);
+    }
+    if (weaponDrift && expectedKind && actualKind) {
+      evidence.push(
+        `目标流派武器倾向：${kindCn[expectedKind] ?? expectedKind}（${goal.title}） vs 当前主手：${mainWeapon?.name || mainWeapon?.typeLine || '?'}（${kindCn[actualKind] ?? actualKind}）`
+      );
+    }
+    gaps.push({
+      code: mainSkillMissing && weaponDrift ? 'BUILD_DRIFT_ARCHETYPE' : 'BUILD_DRIFT_MAIN_SKILL',
+      severity: mainSkillMissing && weaponDrift ? 'red' : 'yellow',
+      category: 'system',
+      title: `流派目标可能已过时（${goal.title}）`,
+      summary: weaponDrift
+        ? '当前主手武器与目标构筑流派不一致，说明角色可能已转型但未同步 build-goal.yaml 与待办。'
+        : `当前快照未找到目标主技能「${goalMain}」，目标配置与逐部位词缀建议可能已偏离实战方案。`,
+      evidence,
+      suggestedAction:
+        '在对话中让 Copilot 执行「四表同步」：更新 build-goal.yaml（主技能/策略/升级路线/里程碑）、归档旧阶段待办并刷新 dossier。'
+    });
+  }
+
+  return gaps;
+}
+
 const SEVERITY_RANK: Record<Severity, number> = { red: 0, yellow: 1, green: 2 };
 
 export function diagnoseBuild(
@@ -587,6 +683,7 @@ export function diagnoseBuild(
   const { statuses: resistances, gaps: resGaps } = evaluateResistances(snapshot, goal, totals, pobCalc);
 
   const gaps: DiagnosticGap[] = [
+    ...evaluateBuildDrift(snapshot, goal),
     ...resGaps,
     ...evaluateSlotChecks(snapshot, goal),
     ...evaluateGemTargets(snapshot, goal),

@@ -10,13 +10,18 @@ import {
   buildSlotUpgradeAdvice,
   CharacterDossierStore,
   defaultSortByFromGoalStrategy,
+  detectItemDip,
   diagnoseBuild,
   extractXmlTreeSignature,
   formatShortPrice,
   loadGoalsFromDir,
+  MilestoneHistoryStore,
+  normalizePriceToDivine,
   parseBuildGoalYaml,
+  parseExchangeRateFromTradeResult,
   PinnedBenchmarkStore,
   PobSupplementStore,
+  round2,
   saveGoalToDir,
   scoreAndRankTradeCandidates,
   selectGoalForCharacter,
@@ -27,6 +32,7 @@ import {
   type ActiveContext,
   type AppraisalResult,
   type BuildGoalSpec,
+  type BuildMilestoneSpec,
   type CharacterDossier,
   type DashboardHistory,
   type CharacterSnapshot,
@@ -35,6 +41,11 @@ import {
   type GameId,
   type ItemAnnotation,
   type ItemEvalStatus,
+  type MilestoneCostSnapshot,
+  type MilestoneExchangeRates,
+  type MilestoneHistoryPoint,
+  type MilestoneItemQuoteSnapshot,
+  type MilestoneTrackingPayload,
   type PinnedBenchmark,
   type PobCalcSnapshotSummary,
   type PobCharacterSupplement,
@@ -130,12 +141,14 @@ export class CopilotRuntime {
   readonly pinnedBenchmarks: PinnedBenchmarkStore;
   readonly dossiers: CharacterDossierStore;
   readonly shoppingList: ShoppingListStore;
+  readonly milestones: MilestoneHistoryStore;
   /** Cross-harness UI state (active panel, preferences) kept in the shared data dir. */
   readonly uiState: UiStateStore;
   readonly appraisalJobs = new Map<string, AppraisalJobRecord>();
   readonly refreshJobs = new Map<string, RefreshJobRecord>();
   readonly pobExportJobs = new Map<string, PobExportJobRecord>();
   readonly activeContextByGame: Partial<Record<GameId, ActiveContext>> = {};
+  private readonly milestoneSyncInFlight = new Set<string>();
 
   constructor(cfg: ServerConfig) {
     this.cfg = cfg;
@@ -147,6 +160,7 @@ export class CopilotRuntime {
     this.pinnedBenchmarks = new PinnedBenchmarkStore(cfg.dataDir);
     this.dossiers = new CharacterDossierStore(cfg.dataDir);
     this.shoppingList = new ShoppingListStore(cfg.dataDir);
+    this.milestones = new MilestoneHistoryStore(cfg.dataDir);
     this.uiState = new UiStateStore(cfg.dataDir);
   }
 
@@ -159,6 +173,7 @@ export class CopilotRuntime {
     dossiers: number;
     treeScans: number;
     shoppingList: number;
+    milestoneHistory: number;
   } {
     const mtime = (rel: string): number => {
       try {
@@ -174,7 +189,8 @@ export class CopilotRuntime {
       goals: mtime('goals'),
       dossiers: mtime('dossiers.json'),
       treeScans: mtime('tree-scans.json'),
-      shoppingList: mtime('shopping-list.json')
+      shoppingList: mtime('shopping-list.json'),
+      milestoneHistory: mtime('milestone-history.json')
     };
   }
 
@@ -289,6 +305,12 @@ export class CopilotRuntime {
         record.finishedAtMs = Date.now();
         record.fetchResult = fetchResult;
         record.dashboard = dashboard;
+        this.scheduleMilestoneSyncAfterRefresh({
+          game,
+          goalId: dashboard.activeGoal.id,
+          snapshotId: dashboard.snapshot.snapshotId,
+          hasMilestones: (dashboard.activeGoal.milestones?.length ?? 0) > 0
+        });
       })
       .catch((err) => {
         record.status = 'error';
@@ -927,6 +949,19 @@ export class CopilotRuntime {
     };
 
     const dossier: CharacterDossier | null = this.dossiers.get(game, snapshot.character.name);
+    const driftGap = report.gaps.find(
+      (g) => g.code === 'BUILD_DRIFT_ARCHETYPE' || g.code === 'BUILD_DRIFT_MAIN_SKILL'
+    );
+    if (driftGap) {
+      contextWarnings.push({
+        code: 'BUILD_DRIFT',
+        mcp: 'poe-copilot',
+        severity: driftGap.severity === 'red' ? 'red' : 'yellow',
+        message: `${driftGap.title}：${driftGap.summary}`,
+        expected: activeGoal.mainSkill ?? activeGoal.title,
+        actual: snapshot.equipment.find((e) => e.slot === 'Weapon')?.typeLine ?? null
+      });
+    }
     const slotUpgrades: SlotUpgradeAdvice[] = buildSlotUpgradeAdvice({
       snapshot,
       goal: activeGoal,
@@ -935,6 +970,12 @@ export class CopilotRuntime {
       poe2Wealth,
       poe2KeyData
     });
+    const milestoneTracking: MilestoneTrackingPayload = this.milestones.buildTrackingPayload(
+      game,
+      snapshot.character.name,
+      activeGoal.id,
+      activeGoal.milestones ?? []
+    );
 
     return {
       game,
@@ -963,8 +1004,456 @@ export class CopilotRuntime {
       dossier,
       shoppingList: this.shoppingList.list(game, snapshot.character.name),
       slotUpgrades,
+      milestoneTracking,
       upstream
     };
+  }
+
+  /**
+   * Resolve the target character snapshot for a goal-scoped operation (e.g.
+   * milestone scan/toggle) so cold CLI or scheduled runs targeting `goalId`
+   * never accidentally fall back to a different character's default snapshot.
+   */
+  private async resolveSnapshotForGoal(
+    game: GameId,
+    goalId?: string,
+    explicitSnapshot?: string
+  ): Promise<string | undefined> {
+    if (explicitSnapshot) return explicitSnapshot;
+    const activeCtx = this.activeContextByGame[game];
+    if (goalId) {
+      const targetGoal = this.loadAllGoals().find((g) => g.id === goalId);
+      if (targetGoal?.characterName) {
+        if (activeCtx?.characterName === targetGoal.characterName && activeCtx.snapshotId) {
+          return activeCtx.snapshotId;
+        }
+        try {
+          const chars = await this.upstream.listCharacters(game);
+          const matched = chars.find((c) => c.name === targetGoal.characterName);
+          if (matched?.latestSnapshotId) return matched.latestSnapshotId;
+        } catch {
+          // fallback below
+        }
+      }
+    }
+    return activeCtx?.snapshotId;
+  }
+
+  /**
+   * F-012: Serially sample real CN market prices for every unowned item in the
+   * active goal's `milestones[]`, normalize to Divine Orbs using live
+   * `poecurrency.top` exchange rates, compute 7-day dip / threshold bargain
+   * alerts, and append a point to `milestone-history.json`.
+   */
+  async scanMilestones(opts: {
+    game?: GameId;
+    goalId?: string;
+    snapshot?: string;
+    milestoneId?: string;
+    cacheMode?: TradeCacheMode;
+    maxAgeSec?: number;
+  } = {}): Promise<MilestoneTrackingPayload> {
+    const game: GameId = opts.game ?? 'poe1';
+    const resolvedSnapshot = await this.resolveSnapshotForGoal(game, opts.goalId, opts.snapshot);
+    const dashboard = await this.buildDashboardState({
+      game,
+      goalId: opts.goalId,
+      snapshot: resolvedSnapshot,
+      includeUpstreamHealth: false
+    });
+    const goal = dashboard.activeGoal;
+    const specs: BuildMilestoneSpec[] = goal.milestones ?? [];
+    const charName = dashboard.snapshot.character.name;
+    const league = dashboard.context.league ?? goal.league ?? undefined;
+    const cacheMode: TradeCacheMode = opts.cacheMode ?? 'prefer_cache';
+    const maxAgeSec = opts.maxAgeSec ?? 21600;
+
+    if (specs.length === 0) {
+      return this.milestones.buildTrackingPayload(game, charName, goal.id, []);
+    }
+
+    // Step 1: Query real live exchange rates via poecurrency.top (0 trade rate-limit cost).
+    const exchangeRates: MilestoneExchangeRates = {
+      divineToExalted: null,
+      divineToChaos: null,
+      chaosToExalted: null,
+      source: 'poecurrency.top',
+      fetchedAt: new Date().toISOString()
+    };
+    try {
+      const divRes = await this.upstream.searchTrade({
+        game,
+        league,
+        term: '神圣石',
+        cacheMode,
+        maxAgeSec
+      });
+      const parsedDiv = parseExchangeRateFromTradeResult(divRes, '神圣石');
+      if (parsedDiv.divineToExalted) exchangeRates.divineToExalted = parsedDiv.divineToExalted;
+      if (parsedDiv.divineToChaos) exchangeRates.divineToChaos = parsedDiv.divineToChaos;
+      if (divRes.freshness?.fetchedAt) exchangeRates.fetchedAt = divRes.freshness.fetchedAt;
+    } catch {
+      // keep null if unavailable; never fabricate rates
+    }
+    if (game === 'poe2' && !exchangeRates.chaosToExalted) {
+      try {
+        const chaosRes = await this.upstream.searchTrade({
+          game,
+          league,
+          term: '混沌石',
+          cacheMode,
+          maxAgeSec
+        });
+        const parsedChaos = parseExchangeRateFromTradeResult(chaosRes, '混沌石');
+        if (parsedChaos.chaosToExalted) exchangeRates.chaosToExalted = parsedChaos.chaosToExalted;
+        if (parsedChaos.divineToChaos && !exchangeRates.divineToChaos) {
+          exchangeRates.divineToChaos = parsedChaos.divineToChaos;
+        }
+        if (parsedChaos.divineToExalted && !exchangeRates.divineToExalted) {
+          exchangeRates.divineToExalted = parsedChaos.divineToExalted;
+        }
+      } catch {
+        // non-fatal
+      }
+    }
+    if (
+      !exchangeRates.divineToChaos &&
+      exchangeRates.divineToExalted &&
+      exchangeRates.divineToExalted > 0 &&
+      exchangeRates.chaosToExalted &&
+      exchangeRates.chaosToExalted > 0
+    ) {
+      exchangeRates.divineToChaos = round2(exchangeRates.divineToExalted / exchangeRates.chaosToExalted);
+    }
+
+    const priorHistory = this.milestones.getHistory(game, charName, goal.id);
+    const prevLatest = priorHistory.length > 0 ? priorHistory[priorHistory.length - 1] : null;
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+
+    // Step 2: Serially scan unowned items (respecting poe-trade-mcp serial lock).
+    const milestoneSnapshots: MilestoneCostSnapshot[] = [];
+    for (const spec of specs) {
+      const shouldScanThis = !opts.milestoneId || opts.milestoneId === spec.id;
+      const prevMs = prevLatest?.milestones.find((m) => m.milestoneId === spec.id);
+      const itemQuotes: MilestoneItemQuoteSnapshot[] = [];
+      let totalCostD = 0;
+      let remainingCostD = 0;
+      let ownedCount = 0;
+      let quotedCount = 0;
+      let unquotedCount = 0;
+      let dipAlertCount = 0;
+
+      for (const item of spec.items) {
+        const qty = Math.max(1, item.quantity ?? 1);
+        if (item.owned) {
+          ownedCount += 1;
+          const prevItem = prevMs?.items.find((x) => x.itemId === item.id);
+          itemQuotes.push({
+            itemId: item.id,
+            name: item.name,
+            slot: item.slot ?? null,
+            quantity: qty,
+            owned: true,
+            unitPriceDivine: prevItem?.unitPriceDivine ?? item.fallbackPriceDivine ?? null,
+            totalPriceDivine: 0,
+            rawSummary: '已持有',
+            currency: prevItem?.currency ?? null,
+            minRaw: prevItem?.minRaw ?? null,
+            medianRaw: prevItem?.medianRaw ?? null,
+            totalListings: prevItem?.totalListings ?? 0,
+            tradeUrl: prevItem?.tradeUrl ?? null,
+            fetchedAt: nowIso,
+            source: 'owned',
+            alertMaxDivine: item.alertMaxDivine ?? null,
+            dipAlert: false,
+            dipReason: null
+          });
+          if (prevItem?.unitPriceDivine != null) {
+            totalCostD += prevItem.unitPriceDivine * qty;
+          }
+          continue;
+        }
+
+        if (!shouldScanThis && prevMs) {
+          const prevItem = prevMs.items.find((x) => x.itemId === item.id);
+          if (prevItem) {
+            itemQuotes.push(prevItem);
+            if (prevItem.unitPriceDivine != null) {
+              quotedCount += 1;
+              totalCostD += prevItem.unitPriceDivine * qty;
+              remainingCostD += prevItem.unitPriceDivine * qty;
+            } else {
+              unquotedCount += 1;
+            }
+            if (prevItem.dipAlert) dipAlertCount += 1;
+            continue;
+          }
+        }
+
+        let unitPriceD: number | null = null;
+        let rawSummary = '暂无报价';
+        let currency: string | null = null;
+        let minRaw: number | null = null;
+        let medianRaw: number | null = null;
+        let totalListings = 0;
+        let tradeUrl: string | null = null;
+        let fetchedAt = nowIso;
+        let source: MilestoneItemQuoteSnapshot['source'] = 'fallback';
+
+        try {
+          const res = await this.upstream.searchTrade({
+            ...item.query,
+            game: item.query.game ?? game,
+            league,
+            status: item.query.status ?? 'securable',
+            limit: item.query.limit ?? 8,
+            cacheMode,
+            maxAgeSec
+          });
+          // Opportunistically harvest exchange rates if notes carry them
+          const extraRates = parseExchangeRateFromTradeResult(res, item.query.term);
+          if (extraRates.divineToExalted && !exchangeRates.divineToExalted) {
+            exchangeRates.divineToExalted = extraRates.divineToExalted;
+          }
+          if (extraRates.divineToChaos && !exchangeRates.divineToChaos) {
+            exchangeRates.divineToChaos = extraRates.divineToChaos;
+          }
+
+          tradeUrl = res.tradeUrl ?? null;
+          totalListings = res.total ?? 0;
+          fetchedAt = res.freshness?.fetchedAt ?? nowIso;
+          source = res.freshness?.source === 'cache' ? 'cache' : 'live';
+
+          if (res.currencyStats && res.currencyStats.length > 0) {
+            // Pick primary currency bucket (prefer convertible stat with highest count)
+            const rankedStats = [...res.currencyStats].sort((a, b) => {
+              const aConv = normalizePriceToDivine(a.median || a.min, a.currency, exchangeRates) != null ? 1 : 0;
+              const bConv = normalizePriceToDivine(b.median || b.min, b.currency, exchangeRates) != null ? 1 : 0;
+              if (bConv !== aConv) return bConv - aConv;
+              return b.count - a.count;
+            });
+            const primary = rankedStats[0];
+            currency = primary.currency;
+            minRaw = primary.min;
+            medianRaw = primary.median;
+            // Use median when >= 3 listings to resist single price-fixer outliers; otherwise min
+            const repPrice = primary.count >= 3 && primary.median > 0 ? primary.median : primary.min;
+            unitPriceD = normalizePriceToDivine(repPrice, primary.currency, exchangeRates);
+            rawSummary = res.currencyStats
+              .slice(0, 2)
+              .map((c) => `${c.currency} 最低${c.min}/中位${c.median}`)
+              .join('；');
+          } else if (res.total === 0) {
+            rawSummary = '市集暂无匹配 (0条)';
+          }
+        } catch (err) {
+          rawSummary = `查询失败: ${err instanceof Error ? err.message : String(err)}`;
+        }
+
+        if (unitPriceD == null && item.fallbackPriceDivine != null) {
+          unitPriceD = round2(item.fallbackPriceDivine);
+          source = 'fallback';
+          rawSummary = rawSummary === '暂无报价' ? `参考估价 ${unitPriceD}D` : `${rawSummary}（回退估价 ${unitPriceD}D）`;
+        }
+
+        const totalItemD = unitPriceD != null ? round2(unitPriceD * qty) : null;
+        if (totalItemD != null) {
+          quotedCount += 1;
+          totalCostD += totalItemD;
+          remainingCostD += totalItemD;
+        } else {
+          unquotedCount += 1;
+        }
+
+        const dip = detectItemDip({
+          unitPriceDivine: unitPriceD,
+          itemId: item.id,
+          milestoneId: spec.id,
+          priorPoints: priorHistory,
+          alertMaxDivine: item.alertMaxDivine ?? null,
+          nowMs
+        });
+        if (dip.dipAlert) dipAlertCount += 1;
+
+        itemQuotes.push({
+          itemId: item.id,
+          name: item.name,
+          slot: item.slot ?? null,
+          quantity: qty,
+          owned: false,
+          unitPriceDivine: unitPriceD,
+          totalPriceDivine: totalItemD,
+          rawSummary,
+          currency,
+          minRaw,
+          medianRaw,
+          totalListings,
+          tradeUrl,
+          fetchedAt,
+          source,
+          alertMaxDivine: item.alertMaxDivine ?? null,
+          avg7dDivine: dip.avg7dDivine,
+          deltaVs7dPct: dip.deltaVs7dPct,
+          dipAlert: dip.dipAlert,
+          dipReason: dip.dipReason
+        });
+      }
+
+      milestoneSnapshots.push({
+        milestoneId: spec.id,
+        title: spec.title,
+        stage: spec.stage ?? null,
+        color: spec.color ?? null,
+        minLevel: spec.minLevel ?? null,
+        requirements: spec.requirements ?? [],
+        totalCostDivine: round2(totalCostD),
+        remainingCostDivine: round2(remainingCostD),
+        ownedCount,
+        totalCount: spec.items.length,
+        quotedCount,
+        unquotedCount,
+        dipAlertCount,
+        items: itemQuotes
+      });
+    }
+
+    // Step 3: Normalize current character wealth to Divine Orbs
+    let wealthDivine: number | null = null;
+    let wealthRawText: string | null = null;
+    if (game === 'poe1' && dashboard.wealth) {
+      const u = dashboard.wealth.liquidUnbound;
+      const d = u.divine ?? 0;
+      const c = u.chaos ?? 0;
+      wealthRawText = `${d}D + ${c}C`;
+      wealthDivine =
+        exchangeRates.divineToChaos && exchangeRates.divineToChaos > 0
+          ? round2(d + c / exchangeRates.divineToChaos)
+          : round2(d);
+    } else if (game === 'poe2' && dashboard.poe2Wealth) {
+      const d = dashboard.poe2Wealth.divine ?? 0;
+      const e = dashboard.poe2Wealth.exalted ?? 0;
+      wealthRawText = `${d}D + ${e}E`;
+      wealthDivine =
+        exchangeRates.divineToExalted && exchangeRates.divineToExalted > 0
+          ? round2(d + e / exchangeRates.divineToExalted)
+          : round2(d);
+    }
+
+    const point: MilestoneHistoryPoint = {
+      recordedAt: nowIso,
+      snapshotId: dashboard.snapshot.snapshotId,
+      characterLevel: dashboard.snapshot.character.level,
+      exchangeRates,
+      wealthDivine,
+      wealthRawText,
+      milestones: milestoneSnapshots
+    };
+    this.milestones.recordPoint(game, charName, goal.id, point);
+    return this.milestones.buildTrackingPayload(game, charName, goal.id, specs);
+  }
+
+  /**
+   * Non-blocking background sync triggered whenever a fresh character snapshot is
+   * captured (`refresh_snapshot` / `startRefreshJob`). Uses `prefer_cache` (6h
+   * market cache) so fresh quotes update wealth + level in <1s while stale quotes
+   * refresh serially in the background without blocking snapshot UX.
+   */
+  scheduleMilestoneSyncAfterRefresh(opts: {
+    game: GameId;
+    goalId: string;
+    snapshotId: string;
+    hasMilestones: boolean;
+  }): boolean {
+    if (!opts.hasMilestones) return false;
+    const key = `${opts.game}:${opts.goalId}`;
+    if (this.milestoneSyncInFlight.has(key)) return false;
+    this.milestoneSyncInFlight.add(key);
+    void this.scanMilestones({
+      game: opts.game,
+      goalId: opts.goalId,
+      snapshot: opts.snapshotId,
+      cacheMode: 'prefer_cache'
+    })
+      .catch(() => {
+        // non-fatal: snapshot refresh must never fail due to market/session hiccup
+      })
+      .finally(() => {
+        this.milestoneSyncInFlight.delete(key);
+      });
+    return true;
+  }
+
+  /**
+   * Toggle `owned` state on one milestone item inside `build-goal.yaml` and
+   * immediately update the latest recorded point's remaining cost.
+   */
+  async toggleMilestoneItemOwned(opts: {
+    game?: GameId;
+    goalId?: string;
+    milestoneId: string;
+    itemId: string;
+    owned?: boolean;
+  }): Promise<MilestoneTrackingPayload> {
+    const game: GameId = opts.game ?? 'poe1';
+    const resolvedSnapshot = await this.resolveSnapshotForGoal(game, opts.goalId);
+    const dashboard = await this.buildDashboardState({
+      game,
+      goalId: opts.goalId,
+      snapshot: resolvedSnapshot,
+      includeUpstreamHealth: false
+    });
+    const goal = dashboard.activeGoal;
+    const specs: BuildMilestoneSpec[] = (goal.milestones ?? []).map((ms) => {
+      if (ms.id !== opts.milestoneId) return ms;
+      return {
+        ...ms,
+        items: ms.items.map((it) => {
+          if (it.id !== opts.itemId) return it;
+          return { ...it, owned: opts.owned != null ? opts.owned : !it.owned };
+        })
+      };
+    });
+    const updatedGoal: BuildGoalSpec = { ...goal, milestones: specs };
+    saveGoalToDir(this.cfg.userGoalsDir, updatedGoal);
+
+    // Mirror owned flag into latest history point so UI updates immediately without rescan
+    const charName = dashboard.snapshot.character.name;
+    const latest = this.milestones.getLatestPoint(game, charName, goal.id);
+    if (latest) {
+      const updatedPoint: MilestoneHistoryPoint = {
+        ...latest,
+        recordedAt: new Date().toISOString(),
+        milestones: latest.milestones.map((ms) => {
+          if (ms.milestoneId !== opts.milestoneId) return ms;
+          const spec = specs.find((s) => s.id === ms.milestoneId);
+          const nextItems = ms.items.map((it) => {
+            const specItem = spec?.items.find((x) => x.id === it.itemId);
+            const isOwned = Boolean(specItem?.owned);
+            return {
+              ...it,
+              owned: isOwned,
+              totalPriceDivine: isOwned ? 0 : it.unitPriceDivine != null ? round2(it.unitPriceDivine * it.quantity) : null
+            };
+          });
+          const remainingCostDivine = round2(
+            nextItems.reduce((sum, it) => sum + (!it.owned && it.totalPriceDivine != null ? it.totalPriceDivine : 0), 0)
+          );
+          const ownedCount = nextItems.filter((it) => it.owned).length;
+          const dipAlertCount = nextItems.filter((it) => it.dipAlert && !it.owned).length;
+          return {
+            ...ms,
+            items: nextItems,
+            remainingCostDivine,
+            ownedCount,
+            dipAlertCount
+          };
+        })
+      };
+      this.milestones.recordPoint(game, charName, goal.id, updatedPoint);
+    }
+
+    return this.milestones.buildTrackingPayload(game, charName, goal.id, specs);
   }
 
   /**
@@ -1414,6 +1903,33 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
           .join('\n')
       : null;
 
+  let milestoneSection: string | null = null;
+  if (state.milestoneTracking && state.milestoneTracking.specs.length > 0) {
+    const mt = state.milestoneTracking;
+    const latest = mt.latest;
+    const rateNote = latest?.exchangeRates?.divineToExalted
+      ? `（汇率 1D≈${latest.exchangeRates.divineToExalted}E · ${latest.recordedAt.slice(0, 16).replace('T', ' ')}）`
+      : latest?.exchangeRates?.divineToChaos
+        ? `（汇率 1D≈${latest.exchangeRates.divineToChaos}C · ${latest.recordedAt.slice(0, 16).replace('T', ' ')}）`
+        : '（尚未采样，可用 manage_milestones scan 采样）';
+    const msLines = mt.specs.map((spec) => {
+      const snapped = latest?.milestones.find((m) => m.milestoneId === spec.id);
+      if (!snapped) {
+        return `- **${spec.title}**（${spec.items.length} 件待采样${spec.minLevel ? ` · Lv${spec.minLevel}+` : ''}）`;
+      }
+      const gapD =
+        latest?.wealthDivine != null
+          ? round2(Math.max(0, snapped.remainingCostDivine - latest.wealthDivine))
+          : null;
+      const dipTag = snapped.dipAlertCount > 0 ? ` · 🟢${snapped.dipAlertCount}件低位捡漏` : '';
+      return `- **${spec.title}**：剩余造价 **${snapped.remainingCostDivine}D**（已备 ${snapped.ownedCount}/${snapped.totalCount}${gapD != null ? ` · 距当前身家差 ${gapD}D` : ''}${dipTag}）`;
+    });
+    const alertLines = mt.dipAlerts.slice(0, 5).map(
+      (a) => `  - 🟢 捡漏预警 [${a.milestoneTitle}] **${a.itemName}** 当前 ${a.unitPriceDivine}D（${a.rawSummary}）— ${a.reason}`
+    );
+    milestoneSection = `\n## 转型里程碑造价追踪（F-012 · ${mt.history.length} 个历史点）${rateNote}\n${[...msLines, ...alertLines].join('\n')}`;
+  }
+
   return [
     `# PoE Build Copilot (${state.game.toUpperCase()}) — ${snapshot.character.name} Lv${snapshot.character.level} ${snapshot.character.className}`,
     `- 快照：\`${snapshot.snapshotId}\` | 目标：${report.goalTitle} (\`${report.goalId}\`)`,
@@ -1423,6 +1939,7 @@ export function summarizeDashboardForModel(state: CopilotDashboardState): string
     resLine ? `- 抗性：${resLine}` : null,
     historySection,
     dossierSection,
+    milestoneSection,
     shoppingSection,
     slotUpgradeSection,
     supplementSection,

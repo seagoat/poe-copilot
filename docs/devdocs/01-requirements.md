@@ -82,3 +82,21 @@
 - **AC-011.2（自动高性价比搜货与本地排坑 · `packages/core` + `packages/runtime`）**：新增 `scoreAndRankTradeCandidates()` 本地评分器与 MCP/App 工具 `advise_slot_upgrades` / `scout_slot_upgrade`（及 0-token `app_scout_slot_upgrade`），严格复用 `poe-trade-mcp` 单飞串行队列与 6h 价格缓存，拉回候选挂单后本地自动扣分/剔除陷阱货（已腐化不可改、需求/词缀冲突、缺核心必选词缀等），按「词缀匹配度 × 性价比（价格适配预算）」输出 Top-3 实货榜单（标价、卖家、核心命中词缀、淘汰原因、直达市集链接），支持一键存入 `ShoppingListStore`。
 - **AC-011.3（侧边栏 UI 交互 · `packages/ui`）**：在「装备与布局」与「市集速查」视图中提供「逐部位提升词缀指南」面板，逐槽位展示当前装 vs 推荐提升词缀标签（红/黄/绿状态）、推荐基底与预算；每个部位支持：①「一键打开市集手搜」（零延迟生成带预填过滤的 `poe.game.qq.com` 链接 / 填入市集速查表单）；②「自动扫性价比 Top-3」（0-token 实时/缓存搜货并内联展开 Top-3 实货卡片与淘汰摘要）；③「加入采购清单」与「发回对话深挖」。
 - **AC-011.4（质量与打包验证）**：`packages/core` 补齐 PoE1 + PoE2 真实快照单元测试，`pnpm typecheck`、`pnpm test`、`pnpm build` 与 `--selftest` 全部通过，并同步更新 Antigravity 插件目录产物。
+
+### F-012：流派漂移检测（四表同步闭环）+ 转型里程碑造价追踪与「身家 vs 成本」双曲线（Build Drift & Milestone Cost Tracker）✅ 已完成（2026-12-22）
+- **US-012**：作为持续推进 BD 与规划后续转型的玩家，我希望：① 当角色已切换主技能/武器流派而 `build-goal.yaml` 与 `todos.json` 仍停留在旧方案时，系统能自动检测并告警，配合规则强制实现 Goal × Dossier × Todo × Milestone 四表同步；② 为后续每个大转型节点（Midgame / Endgame / 备选流派）配置硬门槛与核心装备/材料篮子，支持一键与定时串行采样国服实时造价、按真实 `poecurrency.top` 汇率折算为神圣石（D），并将「角色身家曲线」与「各转型节点剩余造价曲线」叠加展示在历史时间线图表中，同时对跌破预警线或低于 7 日均值 ≥15% 的单件触发低位捡漏提醒。
+- **AC-012.1（流派漂移检测与待办修复 · `packages/core` + `packages/runtime`）**：
+  - `diagnoseBuild()` 新增 `evaluateBuildDrift()`：比对快照实际主技能列表与 `goal.mainSkill`、主手武器大类与 `goal.archetype`，检出 `BUILD_DRIFT_MAIN_SKILL` / `BUILD_DRIFT_ARCHETYPE` 缺口并透传至 `contextWarnings`；
+  - 修复 `manage_todo(add)` 在未传 `characterName` 时误绑定默认角色旧快照 ID 的缺陷；
+  - `plugin/rules/AGENTS.md` 与 `plugin/skills/poe-copilot/SKILL.md` 固化「四表同步纪律」。
+- **AC-012.2（转型里程碑 Schema 与持久化历史库 · `packages/core`）**：
+  - `BuildGoalSpec` 与 `BuildGoalSpecSchema` 新增 `milestones?: BuildMilestoneSpec[]`（含 `minLevel`、`requirements[]` 与 `items[]` 篮子，每件支持 `quantity`、`owned`、`alertMaxDivine`、`fallbackPriceDivine` 与结构化 `query`）；
+  - 新增 `MilestoneHistoryStore`（`milestone-history.json`，带文件锁与原子写入，保留最多 120 个历史采样点），提供 `normalizePriceToDivine()`（仅基于实查汇率折算，绝不编造汇率）与 `detectItemDip()`（跌破 `alertMaxDivine` 或低于 7 日均价 ≥15% 触发低位捡漏预警）。
+- **AC-012.3（串行造价采样引擎与 MCP/App 工具 · `packages/runtime`）**：
+  - `CopilotRuntime.scanMilestones()` 自动通过 `poecurrency.top`（0 限流）获取实时 `D:E` / `D:C` 汇率，再经单飞串行队列采样各里程碑未持有物品报价（优先采用中位价防假挂单干扰，保留分币种原文），结合实时角色身家落盘至 `milestone-history.json` 并注入 `CopilotDashboardState.milestoneTracking`；
+  - 每次 `refresh_snapshot` / 侧边栏「抓新快照」完成角色数据刷新后，自动在后台非阻塞触发 `scheduleMilestoneSyncAfterRefresh()`（`prefer_cache` 6h 缓存、单飞去重），把新快照身家与转型造价同步落盘到历史曲线，无需另建定时任务；
+  - 暴露模型工具 `manage_milestones`（`get` / `scan` / `toggle_owned` / `upsert_milestone` / `remove_milestone`）及 0-token UI 工具 `app_milestone_history` / `app_milestone_scan` / `app_milestone_toggle_owned`。
+- **AC-012.4（历史时间线双曲线与捡漏雷达 UI · `packages/ui`）**：
+  - `HistoryView.tsx` 升级 `MultiLineChart` 支持实线/虚线混排与单点水平参考线，新增「身家 vs 转型节点造价（神圣石 D）」视图；
+  - 内置「转型节点造价 & 捡漏雷达」卡片：展示各节点前置门槛、剩余造价 vs 身家进度条、单件明细（支持一键勾选已持有与直达市集）、低位捡漏绿色徽章及 0-token「采样节点造价」按钮；
+  - 为 `丝翼零瓜` 配置真实 Midgame / Endgame / 匕首玩具三套里程碑篮子并完成全量测试、构建、插件同步与冒烟验证。
