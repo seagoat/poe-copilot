@@ -182,6 +182,10 @@ export function AppView() {
   const [scanningShopId, setScanningShopId] = useState<string | null>(null);
   const [showBoughtShop, setShowBoughtShop] = useState(false);
 
+  // Compact collapsible Character Dossier ledger
+  const [dossierExpanded, setDossierExpanded] = useState(false);
+  const [dossierFilter, setDossierFilter] = useState<'all' | 'blocked' | 'active'>('all');
+
   // PoB export job flag (simulator & structured supplement UI live in PobWorkbench)
   const [pobExportBusy, setPobExportBusy] = useState(false);
   // PoB1 / PoB2 engine management drawer state
@@ -1654,82 +1658,141 @@ export function AppView() {
             onClose={() => setShowPobEnginePanel(false)}
           />
         )}
-        {(tab === 'benchmark' || tab === 'todos') && state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0) && (
-          <div className="card" style={{ borderLeft: '3px solid var(--accent, #60a5fa)' }}>
-            <div className="card-header">
-              <strong>📌 角色方向与方案评估账本（跨对话防重提 · 共 {state.dossier.decisions.length} 条）</strong>
-              {state.pinnedBenchmark && (
-                <span className="badge badge-green">主路线：{state.pinnedBenchmark.itemSetTitle ?? state.pinnedBenchmark.benchmarkTitle}</span>
+        {(tab === 'benchmark' || tab === 'todos') && state.dossier && (state.dossier.direction || state.dossier.decisions.length > 0) && (() => {
+          const allDecisions = state.dossier.decisions;
+          const blockedCount = allDecisions.filter((d) => d.verdict === 'rejected' || d.verdict === 'deferred').length;
+          const activeCount = allDecisions.length - blockedCount;
+          const visibleDecisions = allDecisions.filter((d) => {
+            if (dossierFilter === 'blocked') return d.verdict === 'rejected' || d.verdict === 'deferred';
+            if (dossierFilter === 'active') return d.verdict !== 'rejected' && d.verdict !== 'deferred';
+            return true;
+          });
+          return (
+            <div className="card" style={{ borderLeft: '3px solid var(--accent, #60a5fa)', padding: '8px 10px' }}>
+              <div className="card-header" style={{ alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <strong>📌 角色方向</strong>
+                  {state.pinnedBenchmark && (
+                    <span className="badge badge-green" style={{ fontSize: 10 }}>
+                      主路线：{state.pinnedBenchmark.itemSetTitle ?? state.pinnedBenchmark.benchmarkTitle}
+                    </span>
+                  )}
+                  {allDecisions.length > 0 && (
+                    <>
+                      {activeCount > 0 && (
+                        <span className="badge badge-info" style={{ fontSize: 10 }}>
+                          ✅ 已采纳/完成 {activeCount}
+                        </span>
+                      )}
+                      {blockedCount > 0 && (
+                        <span className="badge badge-yellow" style={{ fontSize: 10 }}>
+                          ⛔ 已否决/搁置 {blockedCount}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+                {allDecisions.length > 0 && (
+                  <button
+                    className="btn btn-xs"
+                    onClick={() => setDossierExpanded((v) => !v)}
+                  >
+                    {dossierExpanded ? '收起账本明细 ▲' : `展开方案评估账本 (${allDecisions.length}) ▼`}
+                  </button>
+                )}
+              </div>
+              {state.dossier.direction && (
+                <div style={{ fontSize: 11.5, marginTop: 4, lineHeight: 1.45 }}>
+                  <strong>当前主线：</strong>
+                  {state.dossier.direction}
+                </div>
+              )}
+              {state.dossier.stageNote && (
+                <div className="muted" style={{ fontSize: 11, marginTop: 2, lineHeight: 1.4 }}>
+                  <strong>当前阶段：</strong>
+                  {state.dossier.stageNote}
+                </div>
+              )}
+              {dossierExpanded && allDecisions.length > 0 && (
+                <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border, rgba(128,128,128,0.18))' }}>
+                  <div className="actions-row" style={{ gap: 4, marginBottom: 6, flexWrap: 'wrap' }}>
+                    <button
+                      className={`btn btn-xs ${dossierFilter === 'all' ? 'btn-primary' : ''}`}
+                      onClick={() => setDossierFilter('all')}
+                    >
+                      全部 ({allDecisions.length})
+                    </button>
+                    <button
+                      className={`btn btn-xs ${dossierFilter === 'blocked' ? 'btn-primary' : ''}`}
+                      onClick={() => setDossierFilter('blocked')}
+                    >
+                      ⛔ 已否决/搁置 ({blockedCount})
+                    </button>
+                    <button
+                      className={`btn btn-xs ${dossierFilter === 'active' ? 'btn-primary' : ''}`}
+                      onClick={() => setDossierFilter('active')}
+                    >
+                      ✅ 已采纳/备忘 ({activeCount})
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {visibleDecisions.map((d) => {
+                      const verdictBadge =
+                        d.verdict === 'rejected'
+                          ? { label: '❌ 已否决', cls: 'badge-red' }
+                          : d.verdict === 'deferred'
+                            ? { label: '⏸ 已搁置', cls: 'badge-yellow' }
+                            : d.verdict === 'adopted'
+                              ? { label: '✅ 已采纳', cls: 'badge-green' }
+                              : d.verdict === 'done'
+                                ? { label: '🏁 已完成', cls: 'badge-green' }
+                                : { label: '📝 备忘', cls: 'badge-info' };
+                      const dateStr = (d.updatedAt || d.createdAt || '').slice(0, 10);
+                      const hasStructured = Boolean(d.problem || d.proposal || d.benefit || d.cost || d.reason || d.revisitWhen);
+                      return (
+                        <div
+                          key={d.id}
+                          style={{
+                            fontSize: 11.5,
+                            padding: '5px 8px',
+                            borderRadius: 6,
+                            background: 'rgba(128,128,128,0.06)',
+                            border: '1px solid var(--border, rgba(128,128,128,0.18))'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span className={`badge ${verdictBadge.cls}`} style={{ fontSize: 10 }}>
+                              {verdictBadge.label}
+                            </span>
+                            <strong>{d.topic}</strong>
+                            {dateStr && <span className="muted" style={{ fontSize: 10.5 }}>{dateStr}</span>}
+                          </div>
+                          {hasStructured ? (
+                            <div style={{ marginTop: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              {d.problem && <div><span className="muted">问题：</span>{d.problem}</div>}
+                              {d.proposal && <div><span className="muted">方案：</span>{d.proposal}</div>}
+                              {(d.benefit || d.cost) && (
+                                <div>
+                                  {d.benefit && <><span className="muted">PoB收益：</span>{d.benefit}</>}
+                                  {d.benefit && d.cost && ' ｜ '}
+                                  {d.cost && <><span className="muted">市集成本：</span>{d.cost}</>}
+                                </div>
+                              )}
+                              {d.reason && <div><span className="muted">结论原因：</span>{d.reason}</div>}
+                              {d.revisitWhen && <div className="muted" style={{ fontSize: 11 }}>重评条件：{d.revisitWhen}</div>}
+                            </div>
+                          ) : (
+                            <div style={{ marginTop: 3 }}>{d.summary}</div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
             </div>
-            {state.dossier.direction && (
-              <div style={{ fontSize: 12, marginTop: 4 }}>
-                <strong>当前主线：</strong>
-                {state.dossier.direction}
-              </div>
-            )}
-            {state.dossier.stageNote && (
-              <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
-                阶段备注：{state.dossier.stageNote}
-              </div>
-            )}
-            {state.dossier.decisions.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-                {state.dossier.decisions.map((d) => {
-                  const verdictBadge =
-                    d.verdict === 'rejected'
-                      ? { label: '❌ 已否决', cls: 'badge-red' }
-                      : d.verdict === 'deferred'
-                        ? { label: '⏸ 已搁置', cls: 'badge-yellow' }
-                        : d.verdict === 'adopted'
-                          ? { label: '✅ 已采纳', cls: 'badge-green' }
-                          : d.verdict === 'done'
-                            ? { label: '🏁 已完成', cls: 'badge-green' }
-                            : { label: '📝 备忘', cls: 'badge-info' };
-                  const dateStr = (d.updatedAt || d.createdAt || '').slice(0, 10);
-                  const hasStructured = Boolean(d.problem || d.proposal || d.benefit || d.cost || d.reason || d.revisitWhen);
-                  return (
-                    <div
-                      key={d.id}
-                      style={{
-                        fontSize: 11.5,
-                        padding: '5px 8px',
-                        borderRadius: 6,
-                        background: 'rgba(128,128,128,0.06)',
-                        border: '1px solid var(--border, rgba(128,128,128,0.18))'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span className={`badge ${verdictBadge.cls}`} style={{ fontSize: 10 }}>
-                          {verdictBadge.label}
-                        </span>
-                        <strong>{d.topic}</strong>
-                        {dateStr && <span className="muted" style={{ fontSize: 10.5 }}>{dateStr}</span>}
-                      </div>
-                      {hasStructured ? (
-                        <div style={{ marginTop: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                          {d.problem && <div><span className="muted">问题：</span>{d.problem}</div>}
-                          {d.proposal && <div><span className="muted">方案：</span>{d.proposal}</div>}
-                          {(d.benefit || d.cost) && (
-                            <div>
-                              {d.benefit && <><span className="muted">PoB收益：</span>{d.benefit}</>}
-                              {d.benefit && d.cost && ' ｜ '}
-                              {d.cost && <><span className="muted">市集成本：</span>{d.cost}</>}
-                            </div>
-                          )}
-                          {d.reason && <div><span className="muted">结论原因：</span>{d.reason}</div>}
-                          {d.revisitWhen && <div className="muted" style={{ fontSize: 11 }}>重评条件：{d.revisitWhen}</div>}
-                        </div>
-                      ) : (
-                        <div style={{ marginTop: 3 }}>{d.summary}</div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+          );
+        })()}
         {state.contextWarnings && state.contextWarnings.length > 0 && (
           <div className="banner" style={{ borderColor: 'var(--warn, #d97706)', background: 'rgba(217, 119, 6, 0.12)', flexDirection: 'column', alignItems: 'flex-start' }}>
             <strong>跨 MCP 上下文同步告警（{state.contextWarnings.length}）：</strong>
@@ -3630,9 +3693,11 @@ export function AppView() {
           <BenchmarkView
             game={state.game}
             snapshot={snapshot}
+            activeGoal={activeGoal}
             playerXmlPath={state.context?.pobXmlPath ?? report.pobCalc?.xmlPath ?? null}
             pinnedBenchmark={state.pinnedBenchmark ?? null}
             wealth={state.wealth ?? null}
+            poe2Wealth={state.poe2Wealth ?? null}
             canCallServer={canCallServer}
             canMessage={canMessage}
             onCallServer={callServer}
