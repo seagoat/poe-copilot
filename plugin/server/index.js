@@ -10158,9 +10158,9 @@ var require_stringifyNumber = __commonJS({
     function stringifyNumber({ format, minFractionDigits, tag, value }) {
       if (typeof value === "bigint")
         return String(value);
-      const num = typeof value === "number" ? value : Number(value);
-      if (!isFinite(num))
-        return isNaN(num) ? ".nan" : num < 0 ? "-.inf" : ".inf";
+      const num2 = typeof value === "number" ? value : Number(value);
+      if (!isFinite(num2))
+        return isNaN(num2) ? ".nan" : num2 < 0 ? "-.inf" : ".inf";
       let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
       if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
         let i = n.indexOf(".");
@@ -10200,8 +10200,8 @@ var require_float = __commonJS({
       test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
       resolve: (str) => parseFloat(str),
       stringify(node) {
-        const num = Number(node.value);
-        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num2 = Number(node.value);
+        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -10640,8 +10640,8 @@ var require_float2 = __commonJS({
       test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
       resolve: (str) => parseFloat(str.replace(/_/g, "")),
       stringify(node) {
-        const num = Number(node.value);
-        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num2 = Number(node.value);
+        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -10843,23 +10843,23 @@ var require_timestamp = __commonJS({
     function parseSexagesimal(str, asBigInt) {
       const sign = str[0];
       const parts = sign === "-" || sign === "+" ? str.substring(1) : str;
-      const num = (n) => asBigInt ? BigInt(n) : Number(n);
-      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num(60) + num(p), num(0));
-      return sign === "-" ? num(-1) * res : res;
+      const num2 = (n) => asBigInt ? BigInt(n) : Number(n);
+      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num2(60) + num2(p), num2(0));
+      return sign === "-" ? num2(-1) * res : res;
     }
     function stringifySexagesimal(node) {
       let { value } = node;
-      let num = (n) => n;
+      let num2 = (n) => n;
       if (typeof value === "bigint")
-        num = (n) => BigInt(n);
+        num2 = (n) => BigInt(n);
       else if (isNaN(value) || !isFinite(value))
         return stringifyNumber.stringifyNumber(node);
       let sign = "";
       if (value < 0) {
         sign = "-";
-        value *= num(-1);
+        value *= num2(-1);
       }
-      const _60 = num(60);
+      const _60 = num2(60);
       const parts = [value % _60];
       if (value < 60) {
         parts.unshift(0);
@@ -29240,6 +29240,7 @@ function normalizeTradeSearchResult(rawPayload, fallbackGame, rateLimit) {
     const itemObj = entry.item && typeof entry.item === "object" ? entry.item : entry;
     const sellerObj = entry.seller && typeof entry.seller === "object" ? entry.seller : {};
     const cleanList = (v) => Array.isArray(v) ? asStringArray(v).map(cleanPoeMarkup).filter(Boolean) : [];
+    const properties = Array.isArray(itemObj.properties) ? itemObj.properties.filter((p) => Boolean(p && typeof p === "object")).map((p) => ({ name: asString(p.name, ""), value: asString(p.value, "") })).filter((p) => p.name) : [];
     const implicitMods = cleanList(itemObj.implicitMods);
     const fracturedMods = cleanList(itemObj.fracturedMods);
     const explicitMods = cleanList(itemObj.explicitMods);
@@ -29280,6 +29281,7 @@ function normalizeTradeSearchResult(rawPayload, fallbackGame, rateLimit) {
         ...enchantMods.length ? { enchantMods } : {},
         ...runeMods.length ? { runeMods } : {},
         ...affixes ? { affixes } : {},
+        ...properties.length ? { properties } : {},
         pobText: typeof itemObj.pobText === "string" ? itemObj.pobText : void 0
       },
       whisper: asNullableString(entry.whisper)
@@ -33867,6 +33869,671 @@ function scoreAndRankTradeCandidates(opts) {
   };
 }
 
+// packages/core/dist/gear-eval.js
+var EPS = 1e-9;
+var round1 = (n) => Math.round(n * 10) / 10;
+var round22 = (n) => Math.round(n * 100) / 100;
+function num(value, fallback = 0) {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+function pctDelta(before, after) {
+  if (!Number.isFinite(before) || !Number.isFinite(after))
+    return null;
+  if (Math.abs(before) < EPS)
+    return Math.abs(after) < EPS ? 0 : null;
+  return (after - before) / Math.abs(before) * 100;
+}
+function metricDelta(before, after) {
+  const b = num(before);
+  const a = num(after);
+  return { before: b, after: a, delta: a - b, pct: pctDelta(b, a) };
+}
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+function baselineOf(before) {
+  const r = before.resistances;
+  const d = before.defence;
+  return {
+    dps: num(before.primaryDps),
+    ehp: num(d.totalEhp),
+    physMaxHit: num(d.physMaxHit),
+    life: num(d.life),
+    energyShield: num(d.energyShield),
+    armour: num(d.armour),
+    evasion: num(d.evasion),
+    blockChance: num(d.blockChance),
+    spellSuppressionChance: num(d.spellSuppressionChance),
+    movementSpeedMod: d.movementSpeedMod ?? null,
+    resistances: {
+      fire: num(r.fire),
+      cold: num(r.cold),
+      lightning: num(r.lightning),
+      chaos: num(r.chaos),
+      fireMax: num(r.fireMax, 75) || 75,
+      coldMax: num(r.coldMax, 75) || 75,
+      lightningMax: num(r.lightningMax, 75) || 75
+    },
+    attributes: {
+      str: num(before.attributes.str),
+      dex: num(before.attributes.dex),
+      int: num(before.attributes.int)
+    }
+  };
+}
+function resolveGearWeights(focus, goal, before) {
+  const notes = [];
+  let resolved;
+  if (focus && focus !== "auto") {
+    resolved = focus;
+  } else {
+    const pref = goal?.strategy?.survivalVsDps;
+    if (pref === "survival-first")
+      resolved = "tank";
+    else if (pref === "dps-first")
+      resolved = "dps";
+    else
+      resolved = "balanced";
+    notes.push(`focus=auto \u2192 \u6309\u76EE\u6807\u7B56\u7565 ${pref ?? "balanced"} \u53D6\u300C${resolved}\u300D\u6743\u91CD`);
+  }
+  let weights;
+  switch (resolved) {
+    case "dps":
+      weights = { offense: 0.6, survival: 0.24, resist: 0.08, utility: 0.08 };
+      break;
+    case "tank":
+      weights = { offense: 0.14, survival: 0.56, resist: 0.2, utility: 0.1 };
+      break;
+    case "resist":
+      weights = { offense: 0.12, survival: 0.28, resist: 0.5, utility: 0.1 };
+      break;
+    case "attribute":
+      weights = { offense: 0.25, survival: 0.25, resist: 0.1, utility: 0.4 };
+      break;
+    case "budget":
+    case "balanced":
+    default:
+      weights = { offense: 0.42, survival: 0.36, resist: 0.12, utility: 0.1 };
+      break;
+  }
+  const r = before.resistances;
+  const deficits = [];
+  if (num(r.fire) < num(r.fireMax, 75))
+    deficits.push(`\u706B ${round1(num(r.fire))}/${num(r.fireMax, 75)}`);
+  if (num(r.cold) < num(r.coldMax, 75))
+    deficits.push(`\u51B0 ${round1(num(r.cold))}/${num(r.coldMax, 75)}`);
+  if (num(r.lightning) < num(r.lightningMax, 75))
+    deficits.push(`\u7535 ${round1(num(r.lightning))}/${num(r.lightningMax, 75)}`);
+  if (deficits.length > 0 && resolved !== "resist") {
+    const shift = Math.min(0.2, 0.07 * deficits.length);
+    const takeFromOffense = shift * (weights.offense / Math.max(EPS, weights.offense + weights.survival));
+    const takeFromSurvival = shift - takeFromOffense;
+    weights.offense = round22(weights.offense - takeFromOffense);
+    weights.survival = round22(weights.survival - takeFromSurvival);
+    weights.resist = round22(weights.resist + shift);
+    notes.push(`\u57FA\u7EBF\u6297\u6027\u672A\u6EE1\uFF08${deficits.join("\u3001")}\uFF09\u2192 \u6297\u6027\u6743\u91CD +${Math.round(shift * 100)}%`);
+  }
+  const a = before.attributes;
+  const unmetAttrs = [];
+  for (const key of ["str", "dex", "int"]) {
+    const req = a[`${key}Req`];
+    if (req != null && num(a[key]) < req)
+      unmetAttrs.push(`${key.toUpperCase()} ${num(a[key])}/${req}`);
+  }
+  if (unmetAttrs.length > 0) {
+    weights.utility = round22(weights.utility + 0.12);
+    weights.offense = round22(Math.max(0.05, weights.offense - 0.06));
+    weights.survival = round22(Math.max(0.05, weights.survival - 0.06));
+    notes.push(`\u57FA\u7EBF\u5C5E\u6027\u672A\u8FBE\u9700\u6C42\uFF08${unmetAttrs.join("\u3001")}\uFF09\u2192 \u5C5E\u6027/\u6548\u7528\u6743\u91CD +12%`);
+  }
+  const total = weights.offense + weights.survival + weights.resist + weights.utility;
+  weights.offense = round22(weights.offense / total);
+  weights.survival = round22(weights.survival / total);
+  weights.resist = round22(weights.resist / total);
+  weights.utility = round22(1 - weights.offense - weights.survival - weights.resist);
+  return { focus: resolved, weights, notes };
+}
+function buildMetrics(before, after) {
+  const bd = before.defence;
+  const ad = after.defence;
+  const br = before.resistances;
+  const ar = after.resistances;
+  const capOf = (v, fallback = 75) => Number.isFinite(v) && v > 0 ? v : fallback;
+  const resistDelta = (key) => {
+    const cap = capOf(br[`${key}Max`], 75);
+    const b = num(br[key]);
+    const a = num(ar[key]);
+    return { before: b, after: a, delta: a - b, cap, deficitBefore: Math.max(0, cap - b), deficitAfter: Math.max(0, cap - a) };
+  };
+  const attr = (key) => {
+    const req = after.attributes[`${key}Req`] ?? before.attributes[`${key}Req`] ?? null;
+    return { ...metricDelta(before.attributes[key], after.attributes[key]), req: typeof req === "number" ? req : null };
+  };
+  const bMove = bd.movementSpeedMod;
+  const aMove = ad.movementSpeedMod;
+  return {
+    dps: metricDelta(before.primaryDps, after.primaryDps),
+    ehp: metricDelta(bd.totalEhp, ad.totalEhp),
+    physMaxHit: metricDelta(bd.physMaxHit, ad.physMaxHit),
+    life: metricDelta(bd.life, ad.life),
+    energyShield: metricDelta(bd.energyShield, ad.energyShield),
+    armour: metricDelta(bd.armour, ad.armour),
+    evasion: metricDelta(bd.evasion, ad.evasion),
+    block: metricDelta(bd.blockChance, ad.blockChance),
+    suppression: metricDelta(bd.spellSuppressionChance, ad.spellSuppressionChance),
+    moveSpeed: {
+      before: bMove ?? 0,
+      after: aMove ?? 0,
+      delta: (aMove ?? 0) - (bMove ?? 0),
+      pct: null
+    },
+    resistances: {
+      fire: resistDelta("fire"),
+      cold: resistDelta("cold"),
+      lightning: resistDelta("lightning"),
+      chaos: metricDelta(br.chaos, ar.chaos)
+    },
+    attributes: { str: attr("str"), dex: attr("dex"), int: attr("int") }
+  };
+}
+function evaluateScore(m, weights) {
+  const dpsPct = m.dps.pct ?? 0;
+  const ehpPct = m.ehp.pct ?? 0;
+  const physPct = m.physMaxHit.pct ?? 0;
+  const survivalScore = 0.55 * ehpPct + 0.45 * physPct;
+  const offenseScore = dpsPct;
+  let resistScore = 0;
+  let lostCapsCount = 0;
+  const lostCaps = [];
+  let deficitBefore = 0;
+  let deficitAfter = 0;
+  for (const key of ["fire", "cold", "lightning"]) {
+    const r = m.resistances[key];
+    deficitBefore += r.deficitBefore;
+    deficitAfter += r.deficitAfter;
+    if (r.deficitBefore <= 0 && r.deficitAfter > 0) {
+      resistScore -= 25;
+      lostCapsCount += 1;
+      lostCaps.push(`${key} ${round1(r.before)}\u2192${round1(r.after)}`);
+    }
+    if (r.deficitBefore > 0) {
+      resistScore += (r.deficitBefore - r.deficitAfter) * 0.8;
+    }
+  }
+  resistScore += clamp(m.resistances.chaos.delta * 0.35, -12, 12);
+  let utilityScore = 0;
+  utilityScore += clamp(m.moveSpeed.delta * 0.8, -10, 10);
+  utilityScore += clamp(m.block.delta, -25, 25) * 0.3;
+  utilityScore += clamp(m.suppression.delta, -30, 30) * 0.3;
+  let unmetBefore = false;
+  let fixedAttr = false;
+  const brokeAttrs = [];
+  const remainingUnmet = [];
+  for (const key of ["str", "dex", "int"]) {
+    const a = m.attributes[key];
+    if (a.req == null)
+      continue;
+    const okBefore = a.before >= a.req;
+    const okAfter = a.after >= a.req;
+    if (!okBefore)
+      unmetBefore = true;
+    if (!okAfter)
+      remainingUnmet.push(`${key.toUpperCase()} ${round1(a.after)}/${a.req}`);
+    if (!okBefore && okAfter) {
+      utilityScore += 10;
+      fixedAttr = true;
+    } else if (okBefore && !okAfter) {
+      utilityScore -= 20;
+      brokeAttrs.push(`${key.toUpperCase()} ${round1(a.before)}\u2192${round1(a.after)}/${a.req}`);
+    } else {
+      utilityScore += clamp(a.delta * 0.05, -3, 3);
+    }
+  }
+  let gainPct = weights.offense * offenseScore + weights.survival * survivalScore + weights.resist * resistScore + weights.utility * utilityScore;
+  let penalties = 0;
+  if (lostCapsCount > 0)
+    penalties -= 30 * lostCapsCount * (weights.resist / 0.12);
+  if (brokeAttrs.length > 0)
+    penalties -= 25 * brokeAttrs.length * (weights.utility / 0.1);
+  gainPct += penalties;
+  return {
+    gainPct,
+    breakdown: {
+      offense: round22(weights.offense * offenseScore),
+      survival: round22(weights.survival * survivalScore),
+      resist: round22(weights.resist * resistScore),
+      utility: round22(weights.utility * utilityScore),
+      penalties: round22(penalties)
+    },
+    survivalScore,
+    resistScore,
+    utilityScore,
+    lostCaps,
+    brokeAttrs,
+    remainingUnmet,
+    fixedDeficit: deficitBefore > 0 && deficitAfter < deficitBefore,
+    fixedAttr,
+    unmetBefore
+  };
+}
+function classifyProfile(m, scored, focus) {
+  if (scored.fixedDeficit || scored.lostCaps.length > 0)
+    return "resist";
+  if (scored.fixedAttr || scored.brokeAttrs.length > 0)
+    return "attribute";
+  const dpsPct = m.dps.pct ?? 0;
+  const ehpPct = m.ehp.pct ?? 0;
+  const physPct = m.physMaxHit.pct ?? 0;
+  const surv = 0.55 * ehpPct + 0.45 * physPct;
+  if (focus === "budget" && scored.gainPct > 0)
+    return "budget";
+  if (dpsPct >= 3 && dpsPct >= surv * 1.25)
+    return "dps";
+  if (surv >= 3 && surv >= dpsPct * 1.25)
+    return "tank";
+  return "balanced";
+}
+function formatPriceText(price) {
+  if (!price || price.amount == null || !price.currency)
+    return "\u2014";
+  const text = price.text && price.text.trim() ? price.text.trim() : null;
+  return text ?? `${price.amount} ${price.currency}`;
+}
+function profileLabel(profile) {
+  switch (profile) {
+    case "dps":
+      return "DPS \u5411";
+    case "tank":
+      return "\u8089\u5EA6\u5411";
+    case "resist":
+      return "\u8865\u6297\u5411";
+    case "attribute":
+      return "\u8865\u5C5E\u6027\u5411";
+    case "budget":
+      return "\u6027\u4EF7\u6BD4\u5411";
+    default:
+      return "\u5747\u8861\u5411";
+  }
+}
+function buildTradeoff(m) {
+  const parts = [
+    { label: "DPS", value: m.dps.pct ?? 0 },
+    { label: "EHP", value: m.ehp.pct ?? 0 },
+    { label: "\u7269\u627F", value: m.physMaxHit.pct ?? 0 }
+  ];
+  const gains = parts.filter((p) => p.value >= 1.5).sort((a, b) => b.value - a.value);
+  const losses = parts.filter((p) => p.value <= -1.5).sort((a, b) => a.value - b.value);
+  if (gains.length === 0 && losses.length === 0)
+    return "\u4E09\u7EF4\u53D8\u5316\u90FD\u4E0D\u5927";
+  if (gains.length === 0)
+    return `\u4E3B\u8981\u4EE3\u4EF7\uFF1A${losses.map((l) => `${l.label} ${l.value.toFixed(1)}%`).join("\u3001")}`;
+  if (losses.length === 0)
+    return `\u4E3B\u8981\u6536\u76CA\uFF1A${gains.map((g) => `${g.label} +${g.value.toFixed(1)}%`).join("\u3001")}`;
+  return `\u4EE5 ${losses.map((l) => `${l.label} ${l.value.toFixed(1)}%`).join("\u3001")} \u6362 ${gains.map((g) => `${g.label} +${g.value.toFixed(1)}%`).join("\u3001")}`;
+}
+function evaluateGearVariants(input) {
+  const focusInput = input.focus ?? "auto";
+  const { focus, weights, notes: weightNotes } = resolveGearWeights(focusInput, input.goal, input.before);
+  const topK = Math.max(1, Math.min(30, input.topK ?? 8));
+  const minGainPct = input.minGainPct ?? 2;
+  const baseline = baselineOf(input.before);
+  const rates = input.rates ?? { source: "unavailable" };
+  const notes = [...input.notes ?? []];
+  if (!(num(input.before.primaryDps) > 0)) {
+    notes.push("\u26A0 \u57FA\u7EBF DPS = 0\uFF1A\u5F53\u524D PoB \u6CA1\u6709\u7B97\u51FA\u4E3B\u6280\u80FD\u4F24\u5BB3\uFF08\u5E38\u89C1\u539F\u56E0\uFF1A\u5C5E\u6027\u9700\u6C42\u672A\u6EE1\u8DB3\u5BFC\u81F4\u6280\u80FD\u77F3\u88AB\u7981\u7528 / \u4E3B\u6280\u80FD\u7EC4\u672A\u542F\u7528 / \u5BFC\u51FA\u4E0D\u5B8C\u6574\uFF09\u3002DPS% \u7EF4\u5EA6\u4E0D\u53EF\u7528\uFF0C\u672C\u6B21\u6392\u5E8F\u53EA\u6309 EHP\u3001\u7269\u7406\u627F\u4F24\u3001\u6297\u6027\u3001\u5C5E\u6027\u7B49\u53EF\u7528\u7EF4\u5EA6\uFF1B\u8BF7\u5148\u4FEE PoB \u5BFC\u51FA\u6216\u8865\u9F50\u5C5E\u6027\u540E\u590D\u6838\u3002");
+  }
+  const baseAttrs = input.before.attributes;
+  const baseUnmet = [];
+  for (const key of ["str", "dex", "int"]) {
+    const req = baseAttrs[`${key}Req`];
+    if (req != null && num(baseAttrs[key]) < req)
+      baseUnmet.push(`${key.toUpperCase()} ${round1(num(baseAttrs[key]))}/${req}`);
+  }
+  if (baseUnmet.length) {
+    notes.push(`\u26A0 \u57FA\u7EBF PoB \u5C5E\u6027\u9700\u6C42\u672A\u6EE1\u8DB3\uFF08${baseUnmet.join("\u3001")}\uFF09\uFF1A\u5019\u9009\u4E0D\u4F1A\u56E0\u6B64\u88AB\u8BEF\u5224\u4E3A\u201C\u7834\u574F\u9700\u6C42\u201D\uFF0C\u4F46\u53EA\u6709\u8865\u8DB3\u5C5E\u6027\u624D\u4F1A\u83B7\u5F97\u6B63\u6536\u76CA\u3002`);
+  }
+  if (input.before.resistances && ["fire", "cold", "lightning"].some((k) => num(input.before.resistances[k]) < (num(input.before.resistances[`${k}Max`], 75) || 75))) {
+    notes.push("\u57FA\u7EBF\u5143\u7D20\u6297\u6027\u672A\u6EE1\uFF1A\u6297\u6027\u6743\u91CD\u5DF2\u81EA\u52A8\u4E0A\u8C03\uFF0C\u8865\u6297\u5019\u9009\u4F1A\u83B7\u5F97\u6B63\u6536\u76CA\uFF1B\u5EFA\u8BAE\u4F18\u5148\u8865\u6EE1\u518D\u8FFD DPS\u3002");
+  }
+  const candidates = [];
+  for (const v of input.variants) {
+    const untranslated = [...v.untranslatedMods ?? []];
+    const warnings = [...v.warnings ?? []];
+    const priceText = formatPriceText(v.price);
+    let costDivine = null;
+    if (v.price && v.price.amount != null && v.price.currency) {
+      costDivine = normalizePriceToDivine(v.price.amount, v.price.currency, rates);
+      if (costDivine == null)
+        warnings.push(`\u4EF7\u683C ${priceText} \u7684\u5E01\u79CD\u65E0\u6CD5\u7528\u5DF2\u67E5\u5230\u7684\u6C47\u7387\u6298\u7B97\u4E3A\u795E\u5723\u77F3\uFF0C\u6027\u4EF7\u6BD4\u672A\u77E5`);
+    }
+    const base = {
+      id: v.id,
+      label: v.label,
+      source: v.source,
+      changes: v.changes,
+      priceText,
+      costDivine,
+      costEfficiency: null,
+      tradeUrl: v.tradeUrl ?? null,
+      seller: v.seller ?? null,
+      ok: false,
+      untranslatedMods: untranslated,
+      warnings,
+      rank: null,
+      verdict: "skip",
+      isMaterial: false,
+      profile: "balanced",
+      gainPct: 0,
+      gainBreakdown: { offense: 0, survival: 0, resist: 0, utility: 0, penalties: 0 },
+      reasons: [],
+      tradeoff: "",
+      dominatedBy: null,
+      similarTo: null
+    };
+    if (!v.ok || !v.after) {
+      candidates.push({ ...base, error: v.error || "PoB \u5B9E\u7B97\u5931\u8D25", skipReason: `PoB \u5B9E\u7B97\u5931\u8D25\uFF1A${v.error || "\u672A\u77E5\u9519\u8BEF"}` });
+      continue;
+    }
+    if (v.untranslatedMods && v.untranslatedMods.length > 0) {
+      warnings.push(`\u6709 ${v.untranslatedMods.length} \u6761\u8BCD\u7F00\u672A\u80FD\u8F6C\u6210 PoB \u82F1\u6587\uFF08${v.untranslatedMods.slice(0, 3).join("\uFF1B")}\u2026\uFF09\u2192 \u5B9E\u7B97\u504F\u4F4E\uFF0C\u4EC5\u4F5C\u53C2\u8003`);
+    }
+    const m = buildMetrics(input.before, v.after);
+    const scored = evaluateScore(m, weights);
+    const profile = classifyProfile(m, scored, focus);
+    const gainPct = round22(scored.gainPct);
+    const costEfficiency = costDivine != null && costDivine > 0.05 && gainPct > 0 ? round22(gainPct / costDivine) : null;
+    const reasons = [];
+    const dpsTxt = `${(m.dps.pct ?? 0) >= 0 ? "+" : ""}${(m.dps.pct ?? 0).toFixed(1)}%`;
+    const ehpTxt = `${(m.ehp.pct ?? 0) >= 0 ? "+" : ""}${(m.ehp.pct ?? 0).toFixed(1)}%`;
+    const physTxt = `${(m.physMaxHit.pct ?? 0) >= 0 ? "+" : ""}${(m.physMaxHit.pct ?? 0).toFixed(1)}%`;
+    reasons.push(`DPS ${dpsTxt}`, `EHP ${ehpTxt}`, `\u7269\u627F ${physTxt}`);
+    if (scored.fixedDeficit) {
+      const parts = [];
+      for (const key of ["fire", "cold", "lightning"]) {
+        const r = m.resistances[key];
+        if (r.deficitBefore > 0 && r.deficitAfter < r.deficitBefore)
+          parts.push(`${key === "fire" ? "\u706B" : key === "cold" ? "\u51B0" : "\u7535"} ${round1(r.before)}\u2192${round1(r.after)}`);
+      }
+      if (parts.length)
+        reasons.push(`\u8865\u6297\uFF1A${parts.join("\u3001")}`);
+    }
+    if (m.resistances.chaos.delta > 0)
+      reasons.push(`\u6DF7\u6C8C\u6297 +${round1(m.resistances.chaos.delta)}%`);
+    if (scored.fixedAttr)
+      reasons.push("\u8865\u8DB3\u5C5E\u6027\u9700\u6C42");
+    if (profile === "dps")
+      reasons.push("\u63A8\u8350\u91CD\u70B9\uFF1ADPS");
+    else if (profile === "tank")
+      reasons.push("\u63A8\u8350\u91CD\u70B9\uFF1A\u8089\u5EA6/\u751F\u5B58");
+    else if (profile === "resist")
+      reasons.push("\u63A8\u8350\u91CD\u70B9\uFF1A\u6297\u6027");
+    else if (profile === "attribute")
+      reasons.push("\u63A8\u8350\u91CD\u70B9\uFF1A\u5C5E\u6027\u9700\u6C42");
+    for (const lost of scored.lostCaps)
+      warnings.push(`\u7834\u574F\u6297\u6027\u4E0A\u9650\uFF1A${lost}`);
+    if (scored.brokeAttrs.length)
+      warnings.push(`\u7834\u574F\u4E86\u539F\u672C\u6EE1\u8DB3\u7684\u5C5E\u6027\u9700\u6C42\uFF1A${scored.brokeAttrs.join("\u3001")}`);
+    if (scored.remainingUnmet.length) {
+      warnings.push(`\u5C5E\u6027\u9700\u6C42\u672A\u6EE1\u8DB3\uFF1A${scored.remainingUnmet.join("\u3001")}${scored.unmetBefore ? "\uFF08\u57FA\u7EBF PoB \u5C31\u672A\u6EE1\u8DB3\uFF0C\u5019\u9009\u6CA1\u6709\u52A0\u5267\uFF1B\u9700\u53E6\u8865\u5C5E\u6027\u6216\u68C0\u67E5 PoB \u5BFC\u51FA\uFF09" : ""}`);
+    }
+    if (costEfficiency != null)
+      reasons.push(`\u6027\u4EF7\u6BD4 ${costEfficiency} \u5206/D`);
+    if (input.budgetDivine != null && costDivine != null && costDivine > input.budgetDivine) {
+      warnings.push(`\u8D85\u51FA\u9884\u7B97 ${round22(costDivine)}D > ${round22(input.budgetDivine)}D`);
+    }
+    const tradeoff = buildTradeoff(m);
+    let skipReason;
+    let isMaterial = false;
+    const nearCurrent = Math.abs(m.dps.pct ?? 0) < 2 && Math.abs(m.ehp.pct ?? 0) < 3 && Math.abs(m.physMaxHit.pct ?? 0) < 3;
+    if (untranslated.length > 0 && !v.warnings?.includes("allowIncomplete")) {
+      skipReason = `\u6709 ${untranslated.length} \u6761\u8BCD\u7F00\u672A\u7FFB\u8BD1\uFF0C\u65E0\u6CD5\u7CBE\u786E\u6574\u5957\u5B9E\u7B97\uFF08\u4E0D\u53C2\u4E0E\u6392\u540D\uFF09`;
+    } else if (scored.lostCaps.length > 0) {
+      skipReason = `\u4F1A\u8BA9\u5DF2\u6EE1\u6297\u6027\u8DCC\u7834\u4E0A\u9650\uFF08${scored.lostCaps.join("\u3001")}\uFF09\uFF0C\u7EFC\u5408 ${gainPct >= 0 ? "+" : ""}${gainPct}%`;
+    } else if (scored.brokeAttrs.length > 0) {
+      skipReason = `\u4F1A\u5BFC\u81F4\u5C5E\u6027\u9700\u6C42\u4E0D\u6EE1\u8DB3\uFF08${scored.brokeAttrs.join("\u3001")}\uFF09`;
+    } else if (gainPct < 0) {
+      skipReason = `\u6574\u4F53\u4E0D\u5347\u53CD\u964D\uFF08\u7EFC\u5408 ${gainPct}%\uFF1A${tradeoff}\uFF09`;
+    } else if (!scored.fixedDeficit && !scored.fixedAttr && nearCurrent && gainPct < minGainPct) {
+      skipReason = `\u4E0E\u73B0\u88C5\u5907\u5DEE\u5F02\u4E0D\u5927\uFF08DPS ${dpsTxt} \xB7 EHP ${ehpTxt} \xB7 \u7269\u627F ${physTxt}\uFF0C\u7EFC\u5408 ${gainPct >= 0 ? "+" : ""}${gainPct}% < \u9608\u503C ${minGainPct}%\uFF09`;
+    } else if (gainPct < minGainPct && !(scored.fixedDeficit || scored.fixedAttr)) {
+      skipReason = `\u7EFC\u5408\u63D0\u5347 ${gainPct >= 0 ? "+" : ""}${gainPct}% \u4F4E\u4E8E\u9608\u503C +${minGainPct}%\uFF08${tradeoff}\uFF09\uFF0C\u4E0D\u503C\u5F97\u4E3A\u6B64\u82B1\u94B1`;
+    } else {
+      isMaterial = true;
+    }
+    candidates.push({
+      ...base,
+      ok: true,
+      costDivine,
+      costEfficiency,
+      isMaterial,
+      profile,
+      gainPct,
+      gainBreakdown: scored.breakdown,
+      metrics: m,
+      reasons,
+      tradeoff,
+      warnings,
+      ...skipReason ? { skipReason } : {}
+    });
+  }
+  const material = candidates.filter((c) => c.isMaterial);
+  const sortByBudget = focus === "budget";
+  material.sort((a, b) => {
+    if (sortByBudget) {
+      const ea = a.costEfficiency ?? -Infinity;
+      const eb = b.costEfficiency ?? -Infinity;
+      if (Math.abs(ea - eb) > 1e-6)
+        return eb - ea;
+    }
+    if (Math.abs(b.gainPct - a.gainPct) > 1e-6)
+      return b.gainPct - a.gainPct;
+    const ca = a.costDivine ?? Infinity;
+    const cb = b.costDivine ?? Infinity;
+    return ca - cb;
+  });
+  for (const b of material) {
+    if (b.costDivine == null)
+      continue;
+    const dominator = material.find((a) => a.id !== b.id && a.costDivine != null && a.costDivine <= b.costDivine + 1e-6 && a.gainPct >= b.gainPct + 0.5);
+    if (dominator) {
+      b.dominatedBy = dominator.id;
+      b.isMaterial = false;
+      b.verdict = "skip";
+      b.skipReason = `\u88AB ${dominator.label} \u538B\u5236\uFF1A\u7EFC\u5408\u589E\u76CA ${dominator.gainPct}% \u2265 ${b.gainPct}%\uFF0C\u4EF7\u683C ${formatCost(dominator.costDivine)} \u2264 ${formatCost(b.costDivine)}`;
+    }
+  }
+  const kept = [];
+  for (const c of material.filter((x) => x.isMaterial)) {
+    const dupIdx = kept.findIndex((k) => areSimilar(k, c));
+    if (dupIdx >= 0) {
+      const dup = kept[dupIdx];
+      const cheaper = c.costDivine != null && dup.costDivine != null && c.costDivine < dup.costDivine - 0.01 && c.gainPct >= dup.gainPct - 1;
+      if (cheaper) {
+        dup.isMaterial = false;
+        dup.verdict = "skip";
+        dup.rank = null;
+        dup.similarTo = c.id;
+        dup.skipReason = `\u4E0E ${c.label} \u6548\u679C\u51E0\u4E4E\u76F8\u540C\uFF08\u7EFC\u5408\u5DEE ${Math.abs(c.gainPct - dup.gainPct).toFixed(1)}% \u5185\uFF09\uFF0C\u4F46\u5B83\u66F4\u8D35\uFF08${formatCost(dup.costDivine)} vs ${formatCost(c.costDivine)}\uFF09\u2192 \u9009\u66F4\u4FBF\u5B9C\u7684`;
+        kept.splice(dupIdx, 1, c);
+        continue;
+      }
+      c.similarTo = dup.id;
+      c.isMaterial = false;
+      c.verdict = "skip";
+      c.skipReason = `\u4E0E ${dup.label} \u6548\u679C\u51E0\u4E4E\u76F8\u540C\uFF08\u7EFC\u5408\u5DEE ${Math.abs(c.gainPct - dup.gainPct).toFixed(1)}% \u5185\uFF09\uFF1B\u4FDD\u7559\u66F4\u4F18\u8005${c.costDivine != null && dup.costDivine != null && c.costDivine < dup.costDivine ? `\uFF08\u4F46\u5F53\u524D\u66F4\u4FBF\u5B9C ${formatCost(c.costDivine)} vs ${formatCost(dup.costDivine)}\uFF0C\u9884\u7B97\u7D27\u53EF\u9009\u5B83\uFF09` : ""}`;
+      continue;
+    }
+    kept.push(c);
+  }
+  kept.forEach((c, i) => {
+    c.rank = i + 1;
+    c.verdict = "recommend";
+  });
+  const ordered = [
+    ...kept,
+    ...candidates.filter((c) => c.verdict === "skip" && c.ok).sort((a, b) => b.gainPct - a.gainPct),
+    ...candidates.filter((c) => !c.ok)
+  ];
+  const recommended = kept;
+  const skipped = ordered.filter((c) => c.verdict === "skip");
+  const bestBy = {
+    dps: pickBest(kept, (c) => c.metrics?.dps.pct ?? -Infinity),
+    tank: pickBest(kept, (c) => {
+      const m = c.metrics;
+      if (!m)
+        return -Infinity;
+      return 0.55 * (m.ehp.pct ?? 0) + 0.45 * (m.physMaxHit.pct ?? 0);
+    }),
+    resist: pickBest(kept.filter((c) => c.profile === "resist"), (c) => {
+      const m = c.metrics;
+      if (!m)
+        return -Infinity;
+      return (m.resistances.fire.delta + m.resistances.cold.delta + m.resistances.lightning.delta) / 3 + m.resistances.chaos.delta * 0.5;
+    }) ?? null,
+    budget: pickBest(kept.filter((c) => c.costEfficiency != null), (c) => c.costEfficiency ?? -Infinity)
+  };
+  return {
+    game: input.game,
+    characterName: input.characterName ?? null,
+    slot: input.slot ?? null,
+    slotCn: input.slotCn ?? null,
+    focus,
+    weights,
+    weightNotes,
+    baseline,
+    candidates: ordered,
+    recommended,
+    skipped,
+    bestBy,
+    topK,
+    minGainPct,
+    generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    notes
+  };
+}
+function formatCost(cost) {
+  if (cost == null)
+    return "?";
+  return `${round22(cost)}D`;
+}
+function areSimilar(a, b) {
+  const am = a.metrics;
+  const bm = b.metrics;
+  if (!am || !bm)
+    return false;
+  if (Math.abs(a.gainPct - b.gainPct) > 1.5)
+    return false;
+  const diffs = [
+    Math.abs((am.dps.pct ?? 0) - (bm.dps.pct ?? 0)),
+    Math.abs((am.ehp.pct ?? 0) - (bm.ehp.pct ?? 0)),
+    Math.abs((am.physMaxHit.pct ?? 0) - (bm.physMaxHit.pct ?? 0))
+  ];
+  if (Math.max(...diffs) > 3)
+    return false;
+  return true;
+}
+function pickBest(list, score) {
+  let best = null;
+  let bestScore = -Infinity;
+  for (const c of list) {
+    const s = score(c);
+    if (Number.isFinite(s) && s > bestScore) {
+      best = c;
+      bestScore = s;
+    }
+  }
+  return best?.id ?? null;
+}
+function fmtPct(v) {
+  if (v == null || !Number.isFinite(v))
+    return "\u2014";
+  return `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
+}
+function fmtSigned(v, digits = 0) {
+  if (!Number.isFinite(v))
+    return "\u2014";
+  const f = digits === 0 ? Math.round(v).toLocaleString("en-US") : v.toFixed(digits);
+  return `${v >= 0 ? "+" : ""}${f}`;
+}
+function fmtNum2(v, digits = 0) {
+  if (!Number.isFinite(v))
+    return "\u2014";
+  return digits === 0 ? Math.round(v).toLocaleString("en-US") : v.toFixed(digits);
+}
+function renderGearEvalReport(result) {
+  const b = result.baseline;
+  const lines = [];
+  const titleParts = [`${result.game.toUpperCase()}`, result.characterName ?? null, result.slotCn || result.slot || null].filter(Boolean);
+  lines.push(`# \u88C5\u5907\u6574\u5957\u5B9E\u7B97\u5BF9\u6BD4 [${titleParts.join(" \xB7 ")}]`);
+  lines.push(`\u57FA\u7EBF\uFF1ADPS ${fmtNum2(b.dps)} \xB7 EHP ${fmtNum2(b.ehp)} \xB7 \u7269\u627F ${fmtNum2(b.physMaxHit)} \xB7 \u751F\u547D ${fmtNum2(b.life)} \xB7 ES ${fmtNum2(b.energyShield)} \xB7 \u62A4\u7532 ${fmtNum2(b.armour)} \xB7 \u95EA\u907F ${fmtNum2(b.evasion)} \xB7 \u6297\u6027 \u706B${round1(b.resistances.fire)}/\u51B0${round1(b.resistances.cold)}/\u7535${round1(b.resistances.lightning)}/\u6DF7${round1(b.resistances.chaos)}`);
+  lines.push(`\u6743\u91CD\uFF08focus=${result.focus}\uFF09\uFF1ADPS ${Math.round(result.weights.offense * 100)}% \xB7 \u8089\u5EA6 ${Math.round(result.weights.survival * 100)}% \xB7 \u6297\u6027 ${Math.round(result.weights.resist * 100)}% \xB7 \u5176\u4ED6 ${Math.round(result.weights.utility * 100)}%`);
+  for (const n of result.weightNotes)
+    lines.push(`- ${n}`);
+  lines.push(`\u5019\u9009 ${result.candidates.length} \u4E2A\uFF1A\u6709\u6548 ${result.recommended.length} \u4E2A\u8FDB\u5165\u6392\u5E8F\uFF1B${result.skipped.length} \u4E2A\u672A\u63A8\u8350\uFF08\u9608\u503C +${result.minGainPct}% \u7EFC\u5408\u589E\u76CA\uFF0C\u9ED8\u8BA4\u6700\u591A\u5C55\u793A ${result.topK} \u4E2A\uFF09`);
+  if (result.recommended.length === 0) {
+    lines.push("", "## \u7ED3\u8BBA", `\u6CA1\u6709\u5019\u9009\u8D8A\u8FC7\u300C\u503C\u5F97\u4E70\u300D\u7684\u95E8\u69DB\uFF1A\u73B0\u6709\u88C5\u5907\u4ECD\u662F\u5F53\u524D\u6700\u4F18/\u5DEE\u5F02\u4E0D\u8DB3\uFF0C\u4E0D\u5EFA\u8BAE\u4E3A\u8FD9\u4E9B\u5019\u9009\u82B1\u94B1\u3002`);
+  } else {
+    lines.push("", "## \u6392\u5E8F\u63A8\u8350\uFF08\u6574\u5957 PoB \u524D\u540E\u5BF9\u6BD4\uFF09");
+    lines.push("| # | \u5019\u9009 | \u4EF7\u683C | \u6298\u7B97 | DPS | EHP | \u7269\u627F | \u751F\u547D / ES | \u6297\u6027\u53D8\u5316 | \u7EFC\u5408\u5206 | \u5206/D | \u63A8\u8350\u91CD\u70B9 |");
+    lines.push("|---|---|---|---|---|---|---|---|---|---|---|---|");
+    for (const c of result.recommended) {
+      const m = c.metrics;
+      const resTxt = [];
+      for (const key of ["fire", "cold", "lightning"]) {
+        const r = m.resistances[key];
+        if (Math.abs(r.delta) >= 0.5)
+          resTxt.push(`${key === "fire" ? "\u706B" : key === "cold" ? "\u51B0" : "\u7535"}${fmtSigned(r.delta, 0)}`);
+      }
+      if (Math.abs(m.resistances.chaos.delta) >= 0.5)
+        resTxt.push(`\u6DF7${fmtSigned(m.resistances.chaos.delta, 0)}`);
+      lines.push(`| ${c.rank} | ${c.label} | ${c.priceText} | ${c.costDivine != null ? `${round22(c.costDivine)}D` : "\u2014"} | ${fmtPct(m.dps.pct)} | ${fmtPct(m.ehp.pct)} | ${fmtPct(m.physMaxHit.pct)} | ${fmtNum2(m.life.before)}\u2192${fmtNum2(m.life.after)} / ${fmtNum2(m.energyShield.before)}\u2192${fmtNum2(m.energyShield.after)} | ${resTxt.join(" ") || "\u4E0D\u53D8"} | ${c.gainPct >= 0 ? "+" : ""}${c.gainPct}% | ${c.costEfficiency ?? "\u2014"} | ${profileLabel(c.profile)} |`);
+    }
+    const top = result.recommended[0];
+    const topM = top.metrics;
+    lines.push("", `## \u9996\u63A8\uFF1A#${top.rank} ${top.label}\uFF08${profileLabel(top.profile)}\uFF0C\u7EFC\u5408 +${top.gainPct}%\uFF09`);
+    lines.push(`- \u91CF\u5316\uFF1ADPS ${fmtPct(topM.dps.pct)}\uFF08${fmtSigned(topM.dps.delta)}\uFF09\xB7 EHP ${fmtPct(topM.ehp.pct)}\uFF08${fmtSigned(topM.ehp.delta)}\uFF09\xB7 \u7269\u627F ${fmtPct(topM.physMaxHit.pct)}\uFF08${fmtSigned(topM.physMaxHit.delta)}\uFF09`);
+    lines.push(`- \u6743\u8861\uFF1A${top.tradeoff}`);
+    lines.push(`- \u6297\u6027\uFF1A\u706B ${round1(topM.resistances.fire.before)}\u2192${round1(topM.resistances.fire.after)} \xB7 \u51B0 ${round1(topM.resistances.cold.before)}\u2192${round1(topM.resistances.cold.after)} \xB7 \u7535 ${round1(topM.resistances.lightning.before)}\u2192${round1(topM.resistances.lightning.after)} \xB7 \u6DF7 ${round1(topM.resistances.chaos.before)}\u2192${round1(topM.resistances.chaos.after)}`);
+    lines.push(`- \u6210\u672C\uFF1A${top.priceText}${top.costDivine != null ? ` \u2248 ${round22(top.costDivine)}D` : ""}${top.costEfficiency != null ? ` \u2192 ${top.costEfficiency} \u7EFC\u5408\u5206/D` : ""}${top.untranslatedMods.length ? ` \xB7 \u26A0 ${top.untranslatedMods.length} \u6761\u8BCD\u7F00\u672A\u7FFB\u8BD1` : ""}`);
+    if (top.reasons.length)
+      lines.push(`- \u8981\u70B9\uFF1A${top.reasons.join("\uFF1B")}`);
+    if (top.tradeUrl)
+      lines.push(`- \u4EA4\u6613\u94FE\u63A5\uFF1A${top.tradeUrl}`);
+    const others = result.recommended.slice(1);
+    if (others.length) {
+      lines.push("", "## \u5176\u4F59\u63A8\u8350\uFF08\u6309\u7EFC\u5408\u5206\u6392\u5E8F\uFF09");
+      for (const c of others) {
+        lines.push(`- #${c.rank} ${c.label}\uFF08${c.priceText}${c.costDivine != null ? `\u2248${round22(c.costDivine)}D` : ""}\uFF09\uFF1A${c.tradeoff}\uFF1B\u7EFC\u5408 +${c.gainPct}%${c.costEfficiency != null ? ` \xB7 ${c.costEfficiency} \u5206/D` : ""} \xB7 ${profileLabel(c.profile)}${c.warnings.length ? ` \xB7 \u26A0 ${c.warnings[0]}` : ""}`);
+      }
+    }
+    const categories = [];
+    const byId = new Map(result.recommended.map((c) => [c.id, c]));
+    if (result.bestBy.dps && byId.has(result.bestBy.dps))
+      categories.push(`DPS \u6700\u9AD8\uFF1A${byId.get(result.bestBy.dps).label}\uFF08${fmtPct(byId.get(result.bestBy.dps).metrics.dps.pct)}\uFF09`);
+    if (result.bestBy.tank && byId.has(result.bestBy.tank))
+      categories.push(`\u6700\u8089\uFF1A${byId.get(result.bestBy.tank).label}\uFF08EHP ${fmtPct(byId.get(result.bestBy.tank).metrics.ehp.pct)} / \u7269\u627F ${fmtPct(byId.get(result.bestBy.tank).metrics.physMaxHit.pct)}\uFF09`);
+    if (result.bestBy.resist && byId.has(result.bestBy.resist))
+      categories.push(`\u8865\u6297\uFF1A${byId.get(result.bestBy.resist).label}`);
+    if (result.bestBy.budget && byId.has(result.bestBy.budget))
+      categories.push(`\u6027\u4EF7\u6BD4\uFF1A${byId.get(result.bestBy.budget).label}\uFF08${byId.get(result.bestBy.budget).costEfficiency} \u5206/D\uFF09`);
+    if (categories.length)
+      lines.push("", `## \u6309\u9700\u6C42\u6311\uFF1A${categories.join("\uFF1B")}`);
+  }
+  if (result.skipped.length) {
+    lines.push("", "## \u672A\u63A8\u8350 / \u5254\u9664\uFF08\u53CA\u539F\u56E0\uFF09");
+    for (const c of result.skipped) {
+      lines.push(`- ${c.label}\uFF08${c.priceText}${c.costDivine != null ? `\u2248${round22(c.costDivine)}D` : ""}\uFF09\uFF1A${c.skipReason ?? "\u672A\u8FBE\u95E8\u69DB"}${c.metrics ? `\uFF1B${c.tradeoff}` : ""}`);
+    }
+  }
+  if (result.notes.length) {
+    lines.push("", "## \u5907\u6CE8");
+    for (const n of result.notes)
+      lines.push(`- ${n}`);
+  }
+  lines.push("", `_\u751F\u6210\u65F6\u95F4 ${result.generatedAt} \xB7 \u6570\u503C\u6765\u81EA\u5F53\u524D\u89D2\u8272\u6574\u5957 PoB \u5B9E\u7B97\u524D\u540E\u5BF9\u6BD4\uFF1B\u4EF7\u683C\u6765\u81EA\u5E02\u96C6\u6302\u5355\uFF0C\u2260 \u6210\u4EA4\u4EF7_`);
+  return lines.join("\n");
+}
+
 // packages/runtime/dist/upstream.js
 var UpstreamToolError = class extends Error {
   detail;
@@ -34747,6 +35414,34 @@ var UpstreamMcpHub = class {
     if (opts.slotName)
       args.slotName = opts.slotName;
     return this.callRaw(this.pobCalc, "pob_diff_item", args, 45e3);
+  }
+  /**
+   * Whole-build variant diff (F-014): every variant swaps one or several slots at
+   * once on the same baseline build via `pob_diff_bundles`. Unlike diffPobItem
+   * this can express bundles (weapon + offhand, both rings, a full set).
+   */
+  async diffPobBundles(opts) {
+    const args = {
+      game: opts.game,
+      variants: opts.variants
+    };
+    if (opts.xmlPath)
+      args.xmlPath = opts.xmlPath;
+    if (opts.xmlText)
+      args.xmlText = opts.xmlText;
+    if (opts.configInputs && Object.keys(opts.configInputs).length > 0)
+      args.configInputs = opts.configInputs;
+    if (opts.customMods && opts.customMods.length > 0)
+      args.customMods = opts.customMods;
+    return this.callRaw(this.pobCalc, "pob_diff_bundles", args, 12e4);
+  }
+  /**
+   * F-014: convert a CN trade listing item (as normalized by poe-trade-mcp) into
+   * English PoB2 item text using character-mcp's PoE2 translator, so market
+   * candidates can be simulated exactly in the whole-build diff.
+   */
+  async poe2TradeItemPobText(item) {
+    return this.callRaw(this.character, "poe2_trade_item_pob_text", { item }, 6e4);
   }
   async simulatePobMod(opts) {
     const args = {
@@ -36989,33 +37684,33 @@ var CopilotRuntime = class {
         });
         const raw = res.keyData ?? null;
         if (raw) {
-          const num = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
+          const num2 = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
           const resists = raw.resistances ?? {};
           const attrs = raw.attributes ?? {};
           const skills = Array.isArray(raw.skills) ? raw.skills.map((s) => ({
             name: typeof s.name === "string" ? s.name : null,
-            totalDps: num(s.totalDps)
+            totalDps: num2(s.totalDps)
           })) : [];
           poe2KeyData = {
-            life: num(raw.life),
-            mana: num(raw.mana),
-            spirit: num(raw.spirit),
-            rarity: num(raw.rarity),
-            movementVelocity: num(raw.movementVelocity),
-            evasion: num(raw.evasion),
-            evasionRate: num(raw.evasionRate),
+            life: num2(raw.life),
+            mana: num2(raw.mana),
+            spirit: num2(raw.spirit),
+            rarity: num2(raw.rarity),
+            movementVelocity: num2(raw.movementVelocity),
+            evasion: num2(raw.evasion),
+            evasionRate: num2(raw.evasionRate),
             resistances: {
-              fire: num(resists.fire),
-              cold: num(resists.cold),
-              lightning: num(resists.lightning),
-              chaos: num(resists.chaos)
+              fire: num2(resists.fire),
+              cold: num2(resists.cold),
+              lightning: num2(resists.lightning),
+              chaos: num2(resists.chaos)
             },
             attributes: {
-              strength: num(attrs.strength),
-              dexterity: num(attrs.dexterity),
-              intelligence: num(attrs.intelligence)
+              strength: num2(attrs.strength),
+              dexterity: num2(attrs.dexterity),
+              intelligence: num2(attrs.intelligence)
             },
-            damageIncrease: num(raw.damageIncrease),
+            damageIncrease: num2(raw.damageIncrease),
             skills,
             snapshotId: typeof res.snapshotId === "string" ? res.snapshotId : snapshot.snapshotId
           };
@@ -37033,12 +37728,12 @@ var CopilotRuntime = class {
         });
         const raw = res.wealth ?? null;
         if (raw) {
-          const num = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
+          const num2 = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
           poe2Wealth = {
-            divine: num(raw.divine),
-            exalted: num(raw.exalted),
-            yesterdayDivine: num(raw.yesterdayDivine),
-            yesterdayExalted: num(raw.yesterdayExalted),
+            divine: num2(raw.divine),
+            exalted: num2(raw.exalted),
+            yesterdayDivine: num2(raw.yesterdayDivine),
+            yesterdayExalted: num2(raw.yesterdayExalted),
             snapshotId: typeof res.snapshotId === "string" ? res.snapshotId : snapshot.snapshotId,
             source: typeof raw.source === "string" ? raw.source : null
           };
@@ -37087,14 +37782,14 @@ var CopilotRuntime = class {
         limit: 6
       });
       const rawRows = Array.isArray(tl.snapshots) ? tl.snapshots : Array.isArray(tl.rows) ? tl.rows : [];
-      const num = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
+      const num2 = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
       const rows = rawRows.map((row) => {
         const metrics = row.metrics && typeof row.metrics === "object" ? row.metrics : null;
         const delta = row.delta && typeof row.delta === "object" ? row.delta : null;
         const deltaParts = [];
         if (delta) {
           for (const [key, label] of [["level", "Lv"], ["nodes", "\u5929\u8D4B"], ["gems", "\u5B9D\u77F3"], ["divine", "D"], ["chaos", "C"]]) {
-            const value = num(delta[key]);
+            const value = num2(delta[key]);
             if (value != null && value !== 0)
               deltaParts.push(`${label}${value > 0 ? "+" : ""}${value}`);
           }
@@ -37104,13 +37799,13 @@ var CopilotRuntime = class {
         return {
           snapshotId: String(row.snapshotId ?? ""),
           time: typeof row.time === "string" ? row.time : null,
-          level: num(row.level),
-          passiveNodes: num(row.passiveNodes),
-          gems: num(row.gems),
-          divine: num(row.divine),
-          chaos: num(row.chaos),
-          dps: metrics ? num(metrics.dps) : null,
-          ehp: metrics ? num(metrics.ehp) : null,
+          level: num2(row.level),
+          passiveNodes: num2(row.passiveNodes),
+          gems: num2(row.gems),
+          divine: num2(row.divine),
+          chaos: num2(row.chaos),
+          dps: metrics ? num2(metrics.dps) : null,
+          ehp: metrics ? num2(metrics.ehp) : null,
           delta: deltaParts.length ? deltaParts.join(" ") : null
         };
       });
@@ -37719,6 +38414,368 @@ var CopilotRuntime = class {
       this.milestones.recordPoint(game, charName, goal.id, updatedPoint);
     }
     return this.milestones.buildTrackingPayload(game, charName, goal.id, specs);
+  }
+  // ── F-014: whole-build, cost-aware gear evaluation ─────────────────────────
+  /** Live exchange rates (poecurrency.top via poe-trade-mcp), never fabricated. */
+  async queryGearEvalRates(game, league, cacheMode, maxAgeSec) {
+    const exchangeRates = {
+      divineToExalted: null,
+      divineToChaos: null,
+      chaosToExalted: null,
+      source: "poecurrency.top",
+      fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    try {
+      const divRes = await this.upstream.searchTrade({
+        game,
+        league: league ?? void 0,
+        term: "\u795E\u5723\u77F3",
+        cacheMode,
+        maxAgeSec
+      });
+      const parsedDiv = parseExchangeRateFromTradeResult(divRes, "\u795E\u5723\u77F3");
+      if (parsedDiv.divineToExalted)
+        exchangeRates.divineToExalted = parsedDiv.divineToExalted;
+      if (parsedDiv.divineToChaos)
+        exchangeRates.divineToChaos = parsedDiv.divineToChaos;
+      if (divRes.freshness?.fetchedAt)
+        exchangeRates.fetchedAt = divRes.freshness.fetchedAt;
+    } catch {
+    }
+    if (game === "poe2" && !exchangeRates.chaosToExalted) {
+      try {
+        const chaosRes = await this.upstream.searchTrade({
+          game,
+          league: league ?? void 0,
+          term: "\u6DF7\u6C8C\u77F3",
+          cacheMode,
+          maxAgeSec
+        });
+        const parsedChaos = parseExchangeRateFromTradeResult(chaosRes, "\u6DF7\u6C8C\u77F3");
+        if (parsedChaos.chaosToExalted)
+          exchangeRates.chaosToExalted = parsedChaos.chaosToExalted;
+        if (parsedChaos.divineToChaos && !exchangeRates.divineToChaos)
+          exchangeRates.divineToChaos = parsedChaos.divineToChaos;
+        if (parsedChaos.divineToExalted && !exchangeRates.divineToExalted)
+          exchangeRates.divineToExalted = parsedChaos.divineToExalted;
+      } catch {
+      }
+    }
+    if (!exchangeRates.divineToChaos && exchangeRates.divineToExalted && exchangeRates.divineToExalted > 0 && exchangeRates.chaosToExalted && exchangeRates.chaosToExalted > 0) {
+      exchangeRates.divineToChaos = round2(exchangeRates.divineToExalted / exchangeRates.chaosToExalted);
+    }
+    return exchangeRates;
+  }
+  /**
+   * F-014 — Whole-build gear upgrade evaluation.
+   *
+   * Two entry paths, same scoring:
+   *  - market mode (opts.slot): scout the CN trade market for the slot, convert
+   *    each PoE2 listing into English PoB2 item text via character-mcp, then apply
+   *    every candidate to the CURRENT character build in PoB;
+   *  - explicit variants (opts.variants): caller passes PoB item text (English);
+   *    each variant may swap one or several slots (bundle) at once.
+   *
+   * Every candidate is a whole-build before/after PoB result; `gear-eval.ts` adds
+   * multi-dimensional % deltas, goal-derived weights, real cost / cost-efficiency,
+   * noise/dominance/near-duplicate filtering and a ranked report with a focus.
+   */
+  async evaluateGearCandidates(opts) {
+    const ui = this.uiState.read().ui;
+    const uiGame = ui.activeGame === "poe2" ? "poe2" : ui.activeGame === "poe1" ? "poe1" : null;
+    const game = opts.game ?? uiGame ?? "poe1";
+    const uiSnapshots = ui.activeSnapshotByGame && typeof ui.activeSnapshotByGame === "object" ? ui.activeSnapshotByGame : {};
+    const uiSnapshot = typeof uiSnapshots[game] === "string" ? uiSnapshots[game] : void 0;
+    const snapshotArg = opts.snapshot ?? uiSnapshot;
+    const dashboard = await this.buildDashboardState({
+      game,
+      goalId: opts.goalId,
+      snapshot: snapshotArg,
+      includeUpstreamHealth: false
+    });
+    const snapshot = dashboard.snapshot;
+    const snapshotId = snapshot.snapshotId;
+    const charName = snapshot.character.name;
+    const league = dashboard.context.league ?? dashboard.activeGoal.league ?? null;
+    const cacheMode = opts.cacheMode ?? "prefer_cache";
+    const maxAgeSec = opts.maxAgeSec ?? 21600;
+    const xmlPath = await this.resolveSnapshotPobXml(game, snapshotId, true, {
+      characterName: charName,
+      snapshotGeneratedAt: snapshot.generatedAt
+    });
+    if (!xmlPath) {
+      throw new Error("\u65E0\u6CD5\u5BFC\u51FA\u5F53\u524D\u5FEB\u7167\u7684 PoB XML\uFF08pob_export \u672A\u8FD4\u56DE\u8DEF\u5F84\uFF09\u2014\u2014\u8BF7\u5148\u5728\u9762\u677F\u5237\u65B0\u5FEB\u7167/\u5BFC\u51FA PoB \u540E\u518D\u8BC4\u4F30");
+    }
+    let configInputs;
+    let customMods;
+    try {
+      const sup = await this.upstream.getCharacterSupplement(game, charName, snapshotId) ?? this.pobSupplements.get(game, charName);
+      if (sup?.configInputs)
+        configInputs = sup.configInputs;
+      if (sup?.customMods?.length)
+        customMods = sup.customMods;
+    } catch {
+    }
+    const metaById = /* @__PURE__ */ new Map();
+    const preFailures = /* @__PURE__ */ new Map();
+    const poeVariants = [];
+    const notes = [
+      `\u57FA\u7EBF\u6765\u81EA\u5F53\u524D\u5FEB\u7167\u7684\u6574\u5957 PoB\uFF08${path18.basename(xmlPath)} \xB7 \u5FEB\u7167 ${snapshotId}\uFF09\uFF1B\u6BCF\u4E2A\u5019\u9009/\u7EC4\u5408\u90FD\u66FF\u6362\u5230\u5F53\u524D build \u4E0A\u91CD\u65B0\u5B9E\u7B97\uFF0C\u5355\u4EF6\u5F3A\u4E0D\u5F3A\u4E0D\u770B\u5B64\u7ACB\u9762\u677F\u3002`
+    ];
+    for (const [i, v] of (opts.variants ?? []).entries()) {
+      const id = v.id ?? `manual-${i + 1}`;
+      const label = v.label ?? `\u624B\u52A8\u5019\u9009 ${i + 1}`;
+      const changes = v.changes.map((c) => ({
+        slotName: c.slotName ?? c.slot,
+        itemText: c.itemText
+      }));
+      const price = v.price != null || v.currency ? { amount: v.price ?? null, currency: v.currency ?? null, text: `${v.price ?? "?"} ${v.currency ?? ""}`.trim() } : null;
+      poeVariants.push({ id, label, changes, price: price?.amount ?? null, currency: price?.currency ?? null });
+      metaById.set(id, {
+        source: v.changes.length > 1 ? "bundle" : "manual",
+        label,
+        changes: v.changes.map((c) => ({ slot: c.slotName ?? c.slot ?? "auto", candidateName: label })),
+        price,
+        warnings: opts.allowIncomplete ? ["allowIncomplete"] : []
+      });
+    }
+    const wantMarket = Boolean(opts.slot) && (opts.includeMarket ?? true);
+    let advice;
+    let searchResult = null;
+    let effectiveQuery = null;
+    if (wantMarket) {
+      if (game !== "poe2") {
+        throw new Error("\u5E02\u96C6\u6302\u5355\u2192PoB \u7269\u54C1\u6587\u672C\u7684\u81EA\u52A8\u8F6C\u6362\u76EE\u524D\u53EA\u8986\u76D6 PoE2\uFF08CN trade2 \u2192 PoB2 item text\uFF09\uFF1BPoE1 \u8BF7\u7528 variants \u4F20\u82F1\u6587 itemText\uFF08pob_diff_item \u540C\u683C\u5F0F\uFF09\uFF0C\u6216\u5148\u770B advise_slot_upgrades \u7684\u8BCD\u7F00\u6307\u5357\u3002");
+      }
+      const slots = dashboard.slotUpgrades ?? [];
+      const targetKey = (opts.slot ?? "").trim().toLowerCase();
+      advice = slots.find((s) => s.slot.toLowerCase() === targetKey || s.slotCn.toLowerCase() === targetKey);
+      if (!advice) {
+        throw new Error(`\u672A\u627E\u5230\u53EF\u626B\u63CF\u7684\u88C5\u5907\u90E8\u4F4D\u300C${opts.slot}\u300D\uFF08\u53EF\u7528\uFF1A${slots.map((s) => s.slot).join(", ")}\uFF09`);
+      }
+      const strategies = [advice.tradeQuery, ...advice.altTradeQueries ?? []];
+      const idx = Math.max(0, Math.min(strategies.length - 1, opts.strategyIndex ?? 0));
+      const baseQuery = strategies[idx];
+      effectiveQuery = {
+        ...baseQuery,
+        game,
+        status: baseQuery.status ?? "securable",
+        limit: baseQuery.limit ?? 16,
+        price: opts.maxPrice != null || opts.currency ? {
+          ...baseQuery.price ?? {},
+          ...opts.maxPrice != null ? { max: opts.maxPrice } : {},
+          ...opts.currency ? { currency: opts.currency } : {}
+        } : baseQuery.price
+      };
+      const { label: _ignoreLabel, ...searchArgs } = effectiveQuery;
+      const maxCandidates = Math.max(1, Math.min(20, opts.maxCandidates ?? 12));
+      const baseSearchArgs = {
+        ...searchArgs,
+        game,
+        league: league ?? void 0,
+        cacheMode,
+        maxAgeSec
+      };
+      const priceCfg = effectiveQuery.price;
+      const maxP = priceCfg && typeof priceCfg.max === "number" && priceCfg.max > 0 ? priceCfg.max : null;
+      const priceCur = priceCfg && typeof priceCfg.currency === "string" ? priceCfg.currency : null;
+      let listings = [];
+      let matchedTotal = 0;
+      let searchUrl = null;
+      let bandNote = "";
+      if (maxP != null && priceCur && maxP >= 0.2) {
+        const split = Math.round(maxP * 0.3 * 100) / 100;
+        const bandLimit = Math.min(20, Math.max(8, maxCandidates));
+        const lowRes = await this.upstream.searchTrade({
+          ...baseSearchArgs,
+          price: { ...priceCfg, max: split },
+          limit: bandLimit
+        });
+        const highRes = await this.upstream.searchTrade({
+          ...baseSearchArgs,
+          price: { ...priceCfg, min: split, max: maxP },
+          limit: bandLimit
+        });
+        searchResult = lowRes;
+        searchUrl = highRes.tradeUrl ?? lowRes.tradeUrl ?? null;
+        matchedTotal = (lowRes.total ?? 0) + (highRes.total ?? 0);
+        const seen = /* @__PURE__ */ new Set();
+        const combined = [];
+        const take = (l) => {
+          if (seen.has(l.listingId))
+            return;
+          seen.add(l.listingId);
+          combined.push(l);
+        };
+        for (let i = 0; i < Math.max(lowRes.listings.length, highRes.listings.length); i += 1) {
+          if (lowRes.listings[i])
+            take(lowRes.listings[i]);
+          if (highRes.listings[i])
+            take(highRes.listings[i]);
+        }
+        listings = combined.slice(0, maxCandidates);
+        bandNote = `\uFF1B\u4EF7\u683C\u5E26\u91C7\u6837 0\u2013${split}D \u4E0E ${split}\u2013${maxP}D \u4EA4\u9519\u53D6 ${listings.length} \u6761`;
+      } else {
+        searchResult = await this.upstream.searchTrade(baseSearchArgs);
+        searchUrl = searchResult.tradeUrl ?? null;
+        matchedTotal = searchResult.total ?? 0;
+        listings = searchResult.listings.slice(0, maxCandidates);
+      }
+      const priceTextOf = (price) => {
+        if (!price || price.amount == null)
+          return null;
+        const labels = {
+          divine: "\u795E\u5723\u77F3",
+          exalted: "\u5D07\u9AD8\u77F3",
+          chaos: "\u6DF7\u6C8C\u77F3",
+          regal: "\u5BCC\u8C6A\u77F3",
+          alch: "\u70B9\u91D1\u77F3",
+          vaal: "\u74E6\u5C14\u5B9D\u73E0"
+        };
+        return `${price.amount} ${labels[price.currency ?? ""] ?? price.currency ?? ""}`.trim();
+      };
+      notes.push(`\u5E02\u96C6\u67E5\u8BE2\uFF1A${effectiveQuery.label ?? "auto"}\uFF08\u5339\u914D\u7EA6 ${matchedTotal} \u6761${bandNote}\uFF0C\u9010\u4E2A\u6574\u5957\u5B9E\u7B97\uFF09`);
+      for (const [i, listing] of listings.entries()) {
+        const id = `market-${i + 1}`;
+        const item = listing.item;
+        const label = item.name && item.name !== item.typeLine ? `${item.name}\uFF08${item.typeLine || item.baseType}\uFF09` : item.typeLine || item.baseType || "\u672A\u77E5\u7269\u54C1";
+        const price = listing.price && listing.price.amount != null ? { amount: listing.price.amount, currency: listing.price.currency, text: priceTextOf(listing.price) } : null;
+        const tradeUrl = searchUrl ?? null;
+        if (!item || !item.typeLine && !item.baseType) {
+          preFailures.set(id, "\u5E02\u96C6\u6761\u76EE\u7F3A\u5C11\u7269\u54C1\u540D/\u57FA\u5E95\uFF0C\u65E0\u6CD5\u8F6C\u6362\u6210 PoB \u6587\u672C");
+          metaById.set(id, { source: "market", label, changes: [{ slot: advice.slot, slotCn: advice.slotCn }], price, tradeUrl, seller: listing.seller.account ?? null });
+          continue;
+        }
+        try {
+          const conv = await this.upstream.poe2TradeItemPobText(item);
+          if (!conv?.itemText || !conv.itemText.trim())
+            throw new Error("\u8F6C\u6362\u7ED3\u679C\u4E3A\u7A7A");
+          poeVariants.push({
+            id,
+            label,
+            changes: [{ slotName: advice.slot, itemText: conv.itemText }],
+            price: price?.amount ?? null,
+            currency: price?.currency ?? null
+          });
+          metaById.set(id, {
+            source: "market",
+            label,
+            changes: [{ slot: advice.slot, slotCn: advice.slotCn, candidateName: item.name || item.typeLine || null }],
+            price,
+            tradeUrl,
+            seller: listing.seller.account ?? null,
+            untranslatedMods: conv.untranslatedMods ?? [],
+            warnings: [...conv.warnings ?? [], ...opts.allowIncomplete ? ["allowIncomplete"] : []]
+          });
+        } catch (error2) {
+          const message = error2 instanceof Error ? error2.message : String(error2);
+          preFailures.set(id, `\u65E0\u6CD5\u8F6C\u6362\u6210 PoB2 \u7269\u54C1\u6587\u672C\uFF1A${message}`);
+          metaById.set(id, {
+            source: "market",
+            label,
+            changes: [{ slot: advice.slot, slotCn: advice.slotCn, candidateName: item.name || item.typeLine || null }],
+            price,
+            tradeUrl,
+            seller: listing.seller.account ?? null
+          });
+        }
+      }
+    }
+    const evalVariants = [];
+    let before = null;
+    if (poeVariants.length > 0) {
+      const diff = await this.upstream.diffPobBundles({
+        game,
+        xmlPath,
+        configInputs,
+        customMods,
+        variants: poeVariants
+      });
+      before = diff.before;
+      for (const res of diff.results) {
+        const meta = metaById.get(res.id);
+        const preErr = preFailures.get(res.id);
+        const changes = res.changes?.length ? res.changes.map((c) => ({
+          slot: c.slotName,
+          slotCn: meta?.changes.find((x) => x.slot === c.slotName)?.slotCn,
+          candidateName: meta?.label ?? c.candidateName,
+          replacedItem: c.replacedItem
+        })) : meta?.changes ?? [];
+        evalVariants.push({
+          id: res.id,
+          label: meta?.label ?? res.label ?? res.id,
+          source: meta?.source ?? "manual",
+          changes,
+          price: meta?.price ?? null,
+          tradeUrl: meta?.tradeUrl ?? null,
+          seller: meta?.seller ?? null,
+          ok: Boolean(res.ok) && !preErr,
+          error: preErr ?? res.error,
+          after: res.after,
+          delta: res.delta,
+          untranslatedMods: meta?.untranslatedMods ?? [],
+          warnings: meta?.warnings ?? []
+        });
+      }
+    } else {
+      const summary = await this.upstream.loadPobBuild({ game, xmlPath, configInputs, customMods });
+      before = summary.metrics;
+    }
+    for (const [id, error2] of preFailures) {
+      if (evalVariants.some((v) => v.id === id))
+        continue;
+      const meta = metaById.get(id);
+      evalVariants.push({
+        id,
+        label: meta?.label ?? id,
+        source: meta?.source ?? "market",
+        changes: meta?.changes ?? [],
+        price: meta?.price ?? null,
+        tradeUrl: meta?.tradeUrl ?? null,
+        seller: meta?.seller ?? null,
+        ok: false,
+        error: error2,
+        untranslatedMods: [],
+        warnings: meta?.warnings ?? []
+      });
+    }
+    if (!before)
+      throw new Error("PoB \u57FA\u7EBF\u8BA1\u7B97\u5931\u8D25\uFF1A\u672A\u53D6\u5F97\u5F53\u524D build \u7684\u6307\u6807");
+    const hasPrices = evalVariants.some((v) => v.price && v.price.amount != null && v.price.currency);
+    let rates = { source: "unavailable" };
+    if (hasPrices) {
+      rates = await this.queryGearEvalRates(game, league, cacheMode, maxAgeSec);
+      const rateParts = [];
+      if (rates.divineToExalted)
+        rateParts.push(`1D\u2248${round2(rates.divineToExalted)}E`);
+      if (rates.divineToChaos)
+        rateParts.push(`1D\u2248${round2(rates.divineToChaos)}C`);
+      notes.push(rateParts.length ? `\u6C47\u7387\uFF08\u5B9E\u67E5 poecurrency.top\uFF09\uFF1A${rateParts.join(" \xB7 ")}\uFF1B\u4EC5\u795E\u5723/\u5D07\u9AD8/\u6DF7\u6C8C\u53EF\u6298\u7B97\uFF0C\u5176\u4F59\u5E01\u79CD\u5982\u5B9E\u6807\u6CE8\u300C\u672A\u6298\u7B97\u300D\u3002` : "\u672A\u67E5\u5230\u53EF\u7528\u6C47\u7387\uFF1A\u975E\u795E\u5723\u77F3\u6807\u4EF7\u7684\u5019\u9009\u4E0D\u8BA1\u7B97\u300C\u5206/D\u300D\uFF0C\u53EA\u663E\u793A\u539F\u4EF7\u4E0E\u7EFC\u5408\u589E\u76CA\u3002");
+    }
+    const walletText = game === "poe2" ? dashboard.poe2Wealth?.divine != null ? `${dashboard.poe2Wealth.divine}D${dashboard.poe2Wealth.exalted != null ? ` + ${dashboard.poe2Wealth.exalted}E` : ""}` : null : dashboard.wealth?.liquidUnbound?.divine != null ? `${dashboard.wealth.liquidUnbound.divine}D` : null;
+    if (walletText)
+      notes.push(`\u5F53\u524D\u53EF\u7528\u8D44\u91D1\u7EA6 ${walletText}\uFF08\u4EC5\u63D0\u793A\uFF0C\u4E0D\u786C\u6027\u622A\u65AD\uFF1B\u5982\u8981\u8BBE\u9884\u7B97\u8BF7\u4F20 budgetDivine\uFF09\u3002`);
+    const evaluation = evaluateGearVariants({
+      game,
+      characterName: charName,
+      slot: advice?.slot ?? opts.slot ?? null,
+      slotCn: advice?.slotCn ?? null,
+      focus: opts.focus ?? "auto",
+      goal: dashboard.activeGoal,
+      before,
+      variants: evalVariants,
+      rates,
+      budgetDivine: opts.budgetDivine ?? null,
+      minGainPct: opts.minGainPct,
+      topK: opts.topK,
+      notes
+    });
+    return {
+      evaluation,
+      text: renderGearEvalReport(evaluation),
+      xmlPath,
+      snapshotId
+    };
   }
   /**
    * Auto-scout the CN trade market for a specific gear slot using the advisor's
@@ -40967,6 +42024,50 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
     try {
       const res = await runtime2.scoutSlotUpgrade(args);
       return okResult(formatScoutSummary(res), res);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("evaluate_gear_candidates", {
+    title: "Whole-build gear upgrade evaluation & cost-aware ranking (F-014)",
+    description: "\u6807\u51C6\u88C5\u5907\u5BF9\u6BD4\u6D41\u7A0B\uFF1A\u628A\u5E02\u96C6\u5019\u9009\uFF08\u4F20 slot\uFF09\u6216\u663E\u5F0F\u5019\u9009\uFF08\u4F20 variants \u7684\u82F1\u6587 PoB itemText\uFF0C\u53EF\u4E00\u6B21\u6362\u591A\u4E2A\u90E8\u4F4D\u7684\u7EC4\u5408\uFF09\u66FF\u6362\u5230\u3010\u5F53\u524D\u6574\u5957 build\u3011\u4E0A\u7528 PoB \u5B9E\u7B97\u524D\u540E\u5BF9\u6BD4\uFF1B\u8FD4\u56DE\u591A\u7EF4\u767E\u5206\u6BD4\u589E\u76CA\uFF08DPS / EHP / \u7269\u7406\u627F\u4F24 / \u751F\u547D / \u62A4\u76FE / \u6297\u6027\u53CA\u4E0A\u9650 / \u5C5E\u6027\u9700\u6C42 / \u79FB\u901F\u7B49\uFF09\u3001\u771F\u5B9E\u5E02\u96C6\u6807\u4EF7\u4E0E\u6298\u7B97\u6210\u672C\u3001\u6027\u4EF7\u6BD4\uFF08\u5206/D\uFF09\u3001\u6309\u76EE\u6807\u7B56\u7565\u52A0\u6743\u7684\u7EFC\u5408\u5206\u3001\u566A\u58F0\u9608\u503C/\u88AB\u538B\u5236/\u8FD1\u4F3C\u91CD\u590D\u8FC7\u6EE4\uFF0C\u4EE5\u53CA\u5E26\u63A8\u8350\u91CD\u70B9\u7684\u6392\u5E8F\u3002\u8BF7\u7528\u5B83\u53D6\u4EE3\u300C\u5B64\u7ACB\u770B\u5355\u4EF6\u88C5\u5907\u300D\u6216\u300C\u6309\u8BCD\u7F00\u5206\u53EA\u63A8\u4E09\u6761\u300D\u7684\u65E7\u505A\u6CD5\u3002PoE2 \u5E02\u96C6\u5019\u9009\u81EA\u52A8\u8F6C PoB2 \u7269\u54C1\u6587\u672C\uFF1BPoE1 \u8BF7\u4F20\u82F1\u6587 itemText \u7684 variants\u3002",
+    inputSchema: {
+      game: gameEnum,
+      goalId: external_exports.string().optional(),
+      snapshot: external_exports.string().optional(),
+      slot: external_exports.string().optional().describe("Target slot for market scouting, e.g. Helm / BodyArmour / Gloves / Boots / Belt / Ring / Ring2 / Amulet / Weapon / Offhand"),
+      strategyIndex: external_exports.number().int().min(0).max(5).optional(),
+      maxPrice: external_exports.number().positive().optional(),
+      currency: external_exports.string().optional(),
+      cacheMode: external_exports.enum(["prefer_cache", "live", "cache_only"]).optional(),
+      maxAgeSec: external_exports.number().int().min(0).optional(),
+      focus: external_exports.enum(["auto", "dps", "tank", "balanced", "budget", "resist", "attribute"]).optional().describe("User priority. auto follows goal.strategy.survivalVsDps and baseline resist/attribute deficits"),
+      topK: external_exports.number().int().min(1).max(20).optional().describe("How many ranked recommendations to surface (default 8, not 3)"),
+      maxCandidates: external_exports.number().int().min(1).max(20).optional().describe("How many market listings to evaluate in PoB (default 12)"),
+      budgetDivine: external_exports.number().min(0).optional().describe("Optional budget in Divine; over-budget candidates are flagged"),
+      minGainPct: external_exports.number().min(0).max(50).optional().describe("Minimum weighted composite gain % to recommend (default 2.0)"),
+      variants: external_exports.array(external_exports.object({
+        id: external_exports.string().optional(),
+        label: external_exports.string().optional(),
+        changes: external_exports.array(external_exports.object({
+          slot: external_exports.string().optional(),
+          slotName: external_exports.string().optional(),
+          itemText: external_exports.string().min(5)
+        })).min(1).max(10),
+        price: external_exports.number().nullable().optional(),
+        currency: external_exports.string().nullable().optional()
+      })).max(30).optional().describe("Explicit PoB-English item text variants; each may swap several slots (bundle). Omit slot to evaluate only these."),
+      includeMarket: external_exports.boolean().optional().describe("When slot + variants are both given, set false to skip market scouting"),
+      allowIncomplete: external_exports.boolean().optional().describe("Allow ranking candidates whose CN mods were only partially translated (default: excluded from ranking)")
+    }
+  }, async (args) => {
+    try {
+      const res = await runtime2.evaluateGearCandidates(args);
+      return okResult(res.text, {
+        ...res.evaluation,
+        xmlPath: res.xmlPath,
+        snapshotId: res.snapshotId
+      });
     } catch (error2) {
       return errResult(error2);
     }
