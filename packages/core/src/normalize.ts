@@ -287,6 +287,12 @@ export function normalizeTradeSearchResult(
         : {}) as Record<string, unknown>;
 
       const cleanList = (v: unknown): string[] => (Array.isArray(v) ? asStringArray(v).map(cleanPoeMarkup).filter(Boolean) : []);
+      const properties = Array.isArray(itemObj.properties)
+        ? (itemObj.properties as unknown[])
+            .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
+            .map((p) => ({ name: asString(p.name, ''), value: asString(p.value, '') }))
+            .filter((p) => p.name)
+        : [];
       const implicitMods = cleanList(itemObj.implicitMods);
       const fracturedMods = cleanList(itemObj.fracturedMods);
       const explicitMods = cleanList(itemObj.explicitMods);
@@ -339,6 +345,7 @@ export function normalizeTradeSearchResult(
           ...(enchantMods.length ? { enchantMods } : {}),
           ...(runeMods.length ? { runeMods } : {}),
           ...(affixes ? { affixes } : {}),
+          ...(properties.length ? { properties } : {}),
           pobText: typeof itemObj.pobText === 'string' ? itemObj.pobText : undefined
         },
         whisper: asNullableString(entry.whisper)

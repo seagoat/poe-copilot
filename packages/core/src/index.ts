@@ -16,3 +16,4 @@ export * from './shopping-list-store.js';
 export * from './milestone-store.js';
 export * from './report-html.js';
 export * from './slot-advisor.js';
+export * from './gear-eval.js';

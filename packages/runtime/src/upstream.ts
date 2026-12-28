@@ -20,6 +20,7 @@ import {
   type MyMarketPayload,
   type NinjaLeagueMetaOverview,
   type PobAgGearEntry,
+  type PobBundleDiffResult,
   type PobCalcSnapshotSummary,
   type PobCharacterSupplement,
   type PobItemDiffResult,
@@ -1212,6 +1213,51 @@ export class UpstreamMcpHub {
     if (opts.xmlText) args.xmlText = opts.xmlText;
     if (opts.slotName) args.slotName = opts.slotName;
     return this.callRaw<PobItemDiffResult>(this.pobCalc, 'pob_diff_item', args, 45000);
+  }
+
+  /**
+   * Whole-build variant diff (F-014): every variant swaps one or several slots at
+   * once on the same baseline build via `pob_diff_bundles`. Unlike diffPobItem
+   * this can express bundles (weapon + offhand, both rings, a full set).
+   */
+  async diffPobBundles(opts: {
+    game: GameId;
+    xmlPath?: string;
+    xmlText?: string;
+    configInputs?: Record<string, string | number | boolean>;
+    customMods?: string[];
+    variants: Array<{
+      id?: string;
+      label?: string;
+      changes: Array<{ slotName?: string; itemText: string }>;
+      price?: number | null;
+      currency?: string | null;
+    }>;
+  }): Promise<PobBundleDiffResult> {
+    const args: Record<string, unknown> = {
+      game: opts.game,
+      variants: opts.variants
+    };
+    if (opts.xmlPath) args.xmlPath = opts.xmlPath;
+    if (opts.xmlText) args.xmlText = opts.xmlText;
+    if (opts.configInputs && Object.keys(opts.configInputs).length > 0) args.configInputs = opts.configInputs;
+    if (opts.customMods && opts.customMods.length > 0) args.customMods = opts.customMods;
+    return this.callRaw<PobBundleDiffResult>(this.pobCalc, 'pob_diff_bundles', args, 120000);
+  }
+
+  /**
+   * F-014: convert a CN trade listing item (as normalized by poe-trade-mcp) into
+   * English PoB2 item text using character-mcp's PoE2 translator, so market
+   * candidates can be simulated exactly in the whole-build diff.
+   */
+  async poe2TradeItemPobText(item: Record<string, unknown>): Promise<{
+    itemText: string;
+    baseEn?: string | null;
+    translatedMods?: string[];
+    untranslatedMods?: string[];
+    warnings?: string[];
+  }> {
+    return this.callRaw(this.character, 'poe2_trade_item_pob_text', { item }, 60000);
   }
 
   async simulatePobMod(opts: {

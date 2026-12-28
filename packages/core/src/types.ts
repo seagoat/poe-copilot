@@ -493,6 +493,27 @@ export interface PobItemDiffResult {
   calcMs: number;
 }
 
+/** A whole-build variant result: one or several slots swapped at once. */
+export interface PobBundleDiffEntry {
+  id: string;
+  label: string;
+  ok: boolean;
+  price?: number | null;
+  currency?: string | null;
+  changes?: Array<{ slotName: string; candidateName: string | null; replacedItem: string | null }>;
+  after?: PobCalcMetrics;
+  delta?: PobCalcDelta;
+  error?: string;
+}
+
+export interface PobBundleDiffResult {
+  game: GameId;
+  before: PobCalcMetrics;
+  count: number;
+  results: PobBundleDiffEntry[];
+  calcMs: number;
+}
+
 export interface PobModSimulateResult {
   game: GameId;
   slotName: string;
@@ -705,6 +726,8 @@ export interface TradeListing {
     enchantMods?: string[];
     runeMods?: string[];
     affixes?: TradeAffixSummary | null;
+    /** Local item properties (defence values, weapon damage, quality, …) in CN text. */
+    properties?: Array<{ name: string; value: string }>;
     pobText?: string;
   };
   whisper: string | null;

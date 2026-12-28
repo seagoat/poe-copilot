@@ -71,6 +71,8 @@ Linux / macOS 想用 PoB 实算只有两条路：wine/Lutris 跑 Windows 版，�
 
 > 网络必须能访问 `poe.game.qq.com`。历史快照只能从安装后开始累积，脚本无法重建过去的数据。
 
+**装备升级量化评估（F-014）**：`evaluate_gear_candidates` 把市集候选（或显式 `variants`，可一次换多个部位的组合）替换到**当前整套 build** 上做 PoB 前后实算，返回 DPS / EHP / 物理承伤 / 生命·ES / 抗性上限 / 属性需求等多维百分比变化、真实市集成本与「综合分/神圣石」、按目标策略（DPS 向 / 肉度向 / 均衡 / 补抗 / 补属性 / 性价比）加权的排序和推荐重点；低于阈值（默认综合 +2%）、跌破抗性上限、属性不满足、被压制或近似重复的候选会被剔除并说明原因，默认最多列 8 条而不是只推三条。配套标准流程/模板见 DSH 运行时技能 `poe-gear-eval`。PoE2 市集挂单自动转 PoB2 物品文本（`poe2_trade_item_pob_text`）；PoE1 请传英文 `itemText` 的 variants。
+
 ### 非 Windows 主机（Linux / macOS）
 
 管线是按 Windows PowerShell 5.1 写的，但它依赖的东西都能在别处满足：PowerShell 7 有便携版，

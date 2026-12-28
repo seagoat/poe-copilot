@@ -156,6 +156,7 @@ const NATIVE_TOOLS: ReadonlyArray<readonly [modelName: string, tableName: string
   ['poe_list_goals', 'list_goals'],
   ['poe_save_goal', 'save_goal'],
   ['poe_search_trade', 'search_trade'],
+  ['poe_evaluate_gear_candidates', 'evaluate_gear_candidates'],
   ['poe_appraise_item', 'appraise_item'],
   ['poe_shopping_list', 'manage_shopping_list'],
   ['poe_manage_dossier', 'manage_dossier'],
@@ -502,37 +503,54 @@ setTimeout(() => {
     return result;
   };
 
-  // ── Computer Use bridge (DSH's new built-in cua_run_code) ──────────────────
-  // DSH ships `cua_run_code` to standard agents, so the plugin does not need to
-  // call the desktop itself: it contributes a model-invocable runtime skill that
-  // teaches how to combine the PoE tools with Computer Use (trade site, market
-  // stall, read-only in-game checks) and where the safety boundaries are
-  // (confirm whispers/trades, never automate gameplay). Registered through
-  // ctx.skills; skipped transparently on hosts without the skill service.
+  // ── Runtime skills (model-invocable workflows) ─────────────────────────────
+  // 1) `poe-desktop-operator`: DSH ships `cua_run_code` to standard agents, so the
+  //    plugin contributes how to combine PoE tools with Computer Use (trade site,
+  //    market stall, read-only in-game checks) and where the safety boundaries are
+  //    (confirm whispers/trades, never automate gameplay).
+  // 2) `poe-gear-eval` (F-014): the standard whole-build, cost-aware gear upgrade
+  //    evaluation workflow/template — multi-dimensional % gains, real cost and
+  //    cost-efficiency, ranked recommendations with an explicit focus.
+  // Registered through ctx.skills; skipped transparently on hosts without it.
+  const RUNTIME_SKILLS: Array<{ name: string; file: string; description: string }> = [
+    {
+      name: 'poe-desktop-operator',
+      file: 'poe-desktop-operator.md',
+      description:
+        '用 DSH 的 Computer Use（cua_run_code）配合 PoE Copilot 工具操作市集网页、个人摊位与游戏界面：打开交易链接、核对挂单/物价、读取仓库与角色面板、在用户确认后发私聊或改价。涉及点击/截图/浏览器/游戏窗口时先读本技能。'
+    },
+    {
+      name: 'poe-gear-eval',
+      file: 'poe-gear-eval.md',
+      description:
+        '装备升级/换装/市集候选的标准量化评估流程：对当前整套 build 做 PoB 前后实算，给多维百分比增益、真实成本与性价比、综合加权排序和推荐重点。用户问“换什么装备/值不值得买/提升多少/市集哪件好/为什么推荐它”时先读本技能，不要孤立看单件装备或只推三条词缀分。'
+    }
+  ];
   ctx.inject(['skills'], (skillCtx: any) => {
-    try {
-      const skillFile = path.join(PACKAGE_DIR, 'docs', 'skills', 'poe-desktop-operator.md');
-      if (!fs.existsSync(skillFile)) return;
-      const content = fs
-        .readFileSync(skillFile, 'utf8')
-        .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
-        .trim();
-      if (!content) return;
-      const register = () =>
-        skillCtx.skills.register({
-          name: 'poe-desktop-operator',
-          description:
-            '用 DSH 的 Computer Use（cua_run_code）配合 PoE Copilot 工具操作市集网页、个人摊位与游戏界面：打开交易链接、核对挂单/物价、读取仓库与角色面板、在用户确认后发私聊或改价。涉及点击/截图/浏览器/游戏窗口时先读本技能。',
-          source: 'runtime',
-          provider: 'poe-copilot-dsh',
-          content
-        });
-      if (typeof skillCtx.effect === 'function') skillCtx.effect(register);
-      else register();
-    } catch (error) {
-      process.stderr.write(
-        `[poe-copilot] poe-desktop-operator skill skipped: ${error instanceof Error ? error.message : String(error)}\n`
-      );
+    for (const skill of RUNTIME_SKILLS) {
+      try {
+        const skillFile = path.join(PACKAGE_DIR, 'docs', 'skills', skill.file);
+        if (!fs.existsSync(skillFile)) continue;
+        const content = fs
+          .readFileSync(skillFile, 'utf8')
+          .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+          .trim();
+        if (!content) continue;
+        const register = () =>
+          skillCtx.skills.register({
+            name: skill.name,
+            description: skill.description,
+            source: 'runtime',
+            provider: 'poe-copilot-dsh',
+            content
+          });
+        if (typeof skillCtx.effect === 'function') skillCtx.effect(register);
+        else register();
+      } catch (error) {
+        process.stderr.write(
+          `[poe-copilot] ${skill.name} skill skipped: ${error instanceof Error ? error.message : String(error)}\n`
+        );
+      }
     }
   });
 

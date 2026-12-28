@@ -12,6 +12,7 @@ import {
   defaultSortByFromGoalStrategy,
   detectItemDip,
   diagnoseBuild,
+  evaluateGearVariants,
   extractXmlTreeSignature,
   formatShortPrice,
   loadGoalsFromDir,
@@ -21,6 +22,7 @@ import {
   parseExchangeRateFromTradeResult,
   PinnedBenchmarkStore,
   PobSupplementStore,
+  renderGearEvalReport,
   round2,
   saveGoalToDir,
   scoreAndRankTradeCandidates,
@@ -39,6 +41,9 @@ import {
   type ContextDriftWarning,
   type CopilotDashboardState,
   type GameId,
+  type GearEvalFocus,
+  type GearEvalResult,
+  type GearEvalVariantInput,
   type ItemAnnotation,
   type ItemEvalStatus,
   type MilestoneCostSnapshot,
@@ -47,6 +52,7 @@ import {
   type MilestoneItemQuoteSnapshot,
   type MilestoneTrackingPayload,
   type PinnedBenchmark,
+  type PobCalcMetrics,
   type PobCalcSnapshotSummary,
   type PobCharacterSupplement,
   type PobTreeScanCacheEntry,
@@ -57,7 +63,9 @@ import {
   type StashLayoutItem,
   type StashLayoutPayload,
   type TradeCacheMode,
+  type TradeListing,
   type TradeQueryHint,
+  type TradeSearchResult,
   type WealthSummary
 } from '@poe-copilot/core';
 import type { ServerConfig } from './config.js';
@@ -1454,6 +1462,457 @@ export class CopilotRuntime {
     }
 
     return this.milestones.buildTrackingPayload(game, charName, goal.id, specs);
+  }
+
+  // ── F-014: whole-build, cost-aware gear evaluation ─────────────────────────
+  /** Live exchange rates (poecurrency.top via poe-trade-mcp), never fabricated. */
+  private async queryGearEvalRates(
+    game: GameId,
+    league: string | null | undefined,
+    cacheMode: TradeCacheMode,
+    maxAgeSec?: number
+  ): Promise<MilestoneExchangeRates> {
+    const exchangeRates: MilestoneExchangeRates = {
+      divineToExalted: null,
+      divineToChaos: null,
+      chaosToExalted: null,
+      source: 'poecurrency.top',
+      fetchedAt: new Date().toISOString()
+    };
+    try {
+      const divRes = await this.upstream.searchTrade({
+        game,
+        league: league ?? undefined,
+        term: '神圣石',
+        cacheMode,
+        maxAgeSec
+      });
+      const parsedDiv = parseExchangeRateFromTradeResult(divRes, '神圣石');
+      if (parsedDiv.divineToExalted) exchangeRates.divineToExalted = parsedDiv.divineToExalted;
+      if (parsedDiv.divineToChaos) exchangeRates.divineToChaos = parsedDiv.divineToChaos;
+      if (divRes.freshness?.fetchedAt) exchangeRates.fetchedAt = divRes.freshness.fetchedAt;
+    } catch {
+      /* rates unavailable → costs stay unknown, never fabricate */
+    }
+    if (game === 'poe2' && !exchangeRates.chaosToExalted) {
+      try {
+        const chaosRes = await this.upstream.searchTrade({
+          game,
+          league: league ?? undefined,
+          term: '混沌石',
+          cacheMode,
+          maxAgeSec
+        });
+        const parsedChaos = parseExchangeRateFromTradeResult(chaosRes, '混沌石');
+        if (parsedChaos.chaosToExalted) exchangeRates.chaosToExalted = parsedChaos.chaosToExalted;
+        if (parsedChaos.divineToChaos && !exchangeRates.divineToChaos) exchangeRates.divineToChaos = parsedChaos.divineToChaos;
+        if (parsedChaos.divineToExalted && !exchangeRates.divineToExalted) exchangeRates.divineToExalted = parsedChaos.divineToExalted;
+      } catch {
+        /* non-fatal */
+      }
+    }
+    if (
+      !exchangeRates.divineToChaos &&
+      exchangeRates.divineToExalted &&
+      exchangeRates.divineToExalted > 0 &&
+      exchangeRates.chaosToExalted &&
+      exchangeRates.chaosToExalted > 0
+    ) {
+      exchangeRates.divineToChaos = round2(exchangeRates.divineToExalted / exchangeRates.chaosToExalted);
+    }
+    return exchangeRates;
+  }
+
+  /**
+   * F-014 — Whole-build gear upgrade evaluation.
+   *
+   * Two entry paths, same scoring:
+   *  - market mode (opts.slot): scout the CN trade market for the slot, convert
+   *    each PoE2 listing into English PoB2 item text via character-mcp, then apply
+   *    every candidate to the CURRENT character build in PoB;
+   *  - explicit variants (opts.variants): caller passes PoB item text (English);
+   *    each variant may swap one or several slots (bundle) at once.
+   *
+   * Every candidate is a whole-build before/after PoB result; `gear-eval.ts` adds
+   * multi-dimensional % deltas, goal-derived weights, real cost / cost-efficiency,
+   * noise/dominance/near-duplicate filtering and a ranked report with a focus.
+   */
+  async evaluateGearCandidates(opts: {
+    game?: GameId;
+    goalId?: string;
+    snapshot?: string;
+    slot?: string;
+    strategyIndex?: number;
+    maxPrice?: number;
+    currency?: string;
+    cacheMode?: TradeCacheMode;
+    maxAgeSec?: number;
+    focus?: GearEvalFocus;
+    topK?: number;
+    maxCandidates?: number;
+    budgetDivine?: number | null;
+    minGainPct?: number;
+    variants?: Array<{
+      id?: string;
+      label?: string;
+      changes: Array<{ slot?: string; slotName?: string; itemText: string }>;
+      price?: number | null;
+      currency?: string | null;
+    }>;
+    includeMarket?: boolean;
+    allowIncomplete?: boolean;
+  }): Promise<{ evaluation: GearEvalResult; text: string; xmlPath: string; snapshotId: string }> {
+    // Follow the panel's current game/snapshot when the caller did not pin them:
+    // the user's "现在这套装备" is the snapshot they were just looking at, not
+    // whichever character happens to be first in the character API.
+    const ui = this.uiState.read().ui as Record<string, unknown>;
+    const uiGame = ui.activeGame === 'poe2' ? 'poe2' : ui.activeGame === 'poe1' ? 'poe1' : null;
+    const game: GameId = opts.game ?? uiGame ?? 'poe1';
+    const uiSnapshots = (ui.activeSnapshotByGame && typeof ui.activeSnapshotByGame === 'object'
+      ? ui.activeSnapshotByGame
+      : {}) as Record<string, unknown>;
+    const uiSnapshot = typeof uiSnapshots[game] === 'string' ? (uiSnapshots[game] as string) : undefined;
+    const snapshotArg = opts.snapshot ?? uiSnapshot;
+    const dashboard = await this.buildDashboardState({
+      game,
+      goalId: opts.goalId,
+      snapshot: snapshotArg,
+      includeUpstreamHealth: false
+    });
+    const snapshot = dashboard.snapshot;
+    const snapshotId = snapshot.snapshotId;
+    const charName = snapshot.character.name;
+    const league = dashboard.context.league ?? dashboard.activeGoal.league ?? null;
+    const cacheMode: TradeCacheMode = opts.cacheMode ?? 'prefer_cache';
+    const maxAgeSec = opts.maxAgeSec ?? 21600;
+
+    const xmlPath = await this.resolveSnapshotPobXml(game, snapshotId, true, {
+      characterName: charName,
+      snapshotGeneratedAt: snapshot.generatedAt
+    });
+    if (!xmlPath) {
+      throw new Error('无法导出当前快照的 PoB XML（pob_export 未返回路径）——请先在面板刷新快照/导出 PoB 后再评估');
+    }
+
+    // PoB supplements are part of the exact build (config inputs / custom mods).
+    let configInputs: Record<string, string | number | boolean> | undefined;
+    let customMods: string[] | undefined;
+    try {
+      const sup =
+        (await this.upstream.getCharacterSupplement(game, charName, snapshotId)) ?? this.pobSupplements.get(game, charName);
+      if (sup?.configInputs) configInputs = sup.configInputs as Record<string, string | number | boolean>;
+      if (sup?.customMods?.length) customMods = sup.customMods;
+    } catch {
+      /* supplements are optional */
+    }
+
+    type Meta = {
+      source: GearEvalVariantInput['source'];
+      label: string;
+      changes: GearEvalVariantInput['changes'];
+      price: GearEvalVariantInput['price'];
+      tradeUrl?: string | null;
+      seller?: string | null;
+      untranslatedMods?: string[];
+      warnings?: string[];
+    };
+    const metaById = new Map<string, Meta>();
+    const preFailures = new Map<string, string>();
+    const poeVariants: Array<{
+      id: string;
+      label: string;
+      changes: Array<{ slotName?: string; itemText: string }>;
+      price?: number | null;
+      currency?: string | null;
+    }> = [];
+    const notes: string[] = [
+      `基线来自当前快照的整套 PoB（${path.basename(xmlPath)} · 快照 ${snapshotId}）；每个候选/组合都替换到当前 build 上重新实算，单件强不强不看孤立面板。`
+    ];
+
+    // 1) explicit / manual variants (English PoB item text; may be multi-slot bundles)
+    for (const [i, v] of (opts.variants ?? []).entries()) {
+      const id = v.id ?? `manual-${i + 1}`;
+      const label = v.label ?? `手动候选 ${i + 1}`;
+      const changes = v.changes.map((c) => ({
+        slotName: c.slotName ?? c.slot,
+        itemText: c.itemText
+      }));
+      const price =
+        v.price != null || v.currency
+          ? { amount: v.price ?? null, currency: v.currency ?? null, text: `${v.price ?? '?'} ${v.currency ?? ''}`.trim() }
+          : null;
+      poeVariants.push({ id, label, changes, price: price?.amount ?? null, currency: price?.currency ?? null });
+      metaById.set(id, {
+        source: v.changes.length > 1 ? 'bundle' : 'manual',
+        label,
+        changes: v.changes.map((c) => ({ slot: c.slotName ?? c.slot ?? 'auto', candidateName: label })),
+        price,
+        warnings: opts.allowIncomplete ? ['allowIncomplete'] : []
+      });
+    }
+
+    // 2) market mode: scout the slot and convert each listing to PoB item text
+    const wantMarket = Boolean(opts.slot) && (opts.includeMarket ?? true);
+    let advice: SlotUpgradeAdvice | undefined;
+    let searchResult: TradeSearchResult | null = null;
+    let effectiveQuery: TradeQueryHint | null = null;
+    if (wantMarket) {
+      if (game !== 'poe2') {
+        throw new Error(
+          '市集挂单→PoB 物品文本的自动转换目前只覆盖 PoE2（CN trade2 → PoB2 item text）；PoE1 请用 variants 传英文 itemText（pob_diff_item 同格式），或先看 advise_slot_upgrades 的词缀指南。'
+        );
+      }
+      const slots = dashboard.slotUpgrades ?? [];
+      const targetKey = (opts.slot ?? '').trim().toLowerCase();
+      advice = slots.find((s) => s.slot.toLowerCase() === targetKey || s.slotCn.toLowerCase() === targetKey);
+      if (!advice) {
+        throw new Error(`未找到可扫描的装备部位「${opts.slot}」（可用：${slots.map((s) => s.slot).join(', ')}）`);
+      }
+      const strategies: TradeQueryHint[] = [advice.tradeQuery, ...(advice.altTradeQueries ?? [])];
+      const idx = Math.max(0, Math.min(strategies.length - 1, opts.strategyIndex ?? 0));
+      const baseQuery = strategies[idx];
+      effectiveQuery = {
+        ...baseQuery,
+        game,
+        status: baseQuery.status ?? 'securable',
+        limit: baseQuery.limit ?? 16,
+        price:
+          opts.maxPrice != null || opts.currency
+            ? {
+                ...(baseQuery.price ?? {}),
+                ...(opts.maxPrice != null ? { max: opts.maxPrice } : {}),
+                ...(opts.currency ? { currency: opts.currency } : {})
+              }
+            : baseQuery.price
+      };
+      const { label: _ignoreLabel, ...searchArgs } = effectiveQuery;
+      const maxCandidates = Math.max(1, Math.min(20, opts.maxCandidates ?? 12));
+      const baseSearchArgs = {
+        ...searchArgs,
+        game,
+        league: league ?? undefined,
+        cacheMode,
+        maxAgeSec
+      };
+      const priceCfg = effectiveQuery.price;
+      const maxP = priceCfg && typeof priceCfg.max === 'number' && priceCfg.max > 0 ? priceCfg.max : null;
+      const priceCur = priceCfg && typeof priceCfg.currency === 'string' ? priceCfg.currency : null;
+      let listings: TradeListing[] = [];
+      let matchedTotal = 0;
+      let searchUrl: string | null = null;
+      let bandNote = '';
+      if (maxP != null && priceCur && maxP >= 0.2) {
+        // Price-band sampling: cheapest-first alone returns a wall of 1D junk while
+        // real upgrades sit in the mid band. Query low + high halves and interleave
+        // so the evaluated candidates actually span the cost range.
+        const split = Math.round(maxP * 0.3 * 100) / 100;
+        const bandLimit = Math.min(20, Math.max(8, maxCandidates));
+        const lowRes = await this.upstream.searchTrade({
+          ...baseSearchArgs,
+          price: { ...priceCfg, max: split },
+          limit: bandLimit
+        });
+        const highRes = await this.upstream.searchTrade({
+          ...baseSearchArgs,
+          price: { ...priceCfg, min: split, max: maxP },
+          limit: bandLimit
+        });
+        searchResult = lowRes;
+        searchUrl = highRes.tradeUrl ?? lowRes.tradeUrl ?? null;
+        matchedTotal = (lowRes.total ?? 0) + (highRes.total ?? 0);
+        const seen = new Set<string>();
+        const combined: TradeListing[] = [];
+        const take = (l: TradeListing) => {
+          if (seen.has(l.listingId)) return;
+          seen.add(l.listingId);
+          combined.push(l);
+        };
+        for (let i = 0; i < Math.max(lowRes.listings.length, highRes.listings.length); i += 1) {
+          if (lowRes.listings[i]) take(lowRes.listings[i]);
+          if (highRes.listings[i]) take(highRes.listings[i]);
+        }
+        listings = combined.slice(0, maxCandidates);
+        bandNote = `；价格带采样 0–${split}D 与 ${split}–${maxP}D 交错取 ${listings.length} 条`;
+      } else {
+        searchResult = await this.upstream.searchTrade(baseSearchArgs);
+        searchUrl = searchResult.tradeUrl ?? null;
+        matchedTotal = searchResult.total ?? 0;
+        listings = searchResult.listings.slice(0, maxCandidates);
+      }
+      const priceTextOf = (price: TradeListing['price']): string | null => {
+        if (!price || price.amount == null) return null;
+        const labels: Record<string, string> = {
+          divine: '神圣石',
+          exalted: '崇高石',
+          chaos: '混沌石',
+          regal: '富豪石',
+          alch: '点金石',
+          vaal: '瓦尔宝珠'
+        };
+        return `${price.amount} ${labels[price.currency ?? ''] ?? price.currency ?? ''}`.trim();
+      };
+      notes.push(
+        `市集查询：${effectiveQuery.label ?? 'auto'}（匹配约 ${matchedTotal} 条${bandNote}，逐个整套实算）`
+      );
+      for (const [i, listing] of listings.entries()) {
+        const id = `market-${i + 1}`;
+        const item = listing.item;
+        const label =
+          item.name && item.name !== item.typeLine
+            ? `${item.name}（${item.typeLine || item.baseType}）`
+            : item.typeLine || item.baseType || '未知物品';
+        const price = listing.price && listing.price.amount != null
+          ? { amount: listing.price.amount, currency: listing.price.currency, text: priceTextOf(listing.price) }
+          : null;
+        const tradeUrl = searchUrl ?? null;
+        if (!item || !item.typeLine && !item.baseType) {
+          preFailures.set(id, '市集条目缺少物品名/基底，无法转换成 PoB 文本');
+          metaById.set(id, { source: 'market', label, changes: [{ slot: advice.slot, slotCn: advice.slotCn }], price, tradeUrl, seller: listing.seller.account ?? null });
+          continue;
+        }
+        try {
+          const conv = await this.upstream.poe2TradeItemPobText(item as unknown as Record<string, unknown>);
+          if (!conv?.itemText || !conv.itemText.trim()) throw new Error('转换结果为空');
+          poeVariants.push({
+            id,
+            label,
+            changes: [{ slotName: advice.slot, itemText: conv.itemText }],
+            price: price?.amount ?? null,
+            currency: price?.currency ?? null
+          });
+          metaById.set(id, {
+            source: 'market',
+            label,
+            changes: [{ slot: advice.slot, slotCn: advice.slotCn, candidateName: item.name || item.typeLine || null }],
+            price,
+            tradeUrl,
+            seller: listing.seller.account ?? null,
+            untranslatedMods: conv.untranslatedMods ?? [],
+            warnings: [...(conv.warnings ?? []), ...(opts.allowIncomplete ? ['allowIncomplete'] : [])]
+          });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          preFailures.set(id, `无法转换成 PoB2 物品文本：${message}`);
+          metaById.set(id, {
+            source: 'market',
+            label,
+            changes: [{ slot: advice.slot, slotCn: advice.slotCn, candidateName: item.name || item.typeLine || null }],
+            price,
+            tradeUrl,
+            seller: listing.seller.account ?? null
+          });
+        }
+      }
+    }
+
+    // 3) exact whole-build PoB diff (all variants share the same baseline)
+    const evalVariants: GearEvalVariantInput[] = [];
+    let before: PobCalcMetrics | null = null;
+    if (poeVariants.length > 0) {
+      const diff = await this.upstream.diffPobBundles({
+        game,
+        xmlPath,
+        configInputs,
+        customMods,
+        variants: poeVariants
+      });
+      before = diff.before;
+      for (const res of diff.results) {
+        const meta = metaById.get(res.id);
+        const preErr = preFailures.get(res.id);
+        const changes = res.changes?.length
+          ? res.changes.map((c) => ({
+              slot: c.slotName,
+              slotCn: meta?.changes.find((x) => x.slot === c.slotName)?.slotCn,
+              candidateName: meta?.label ?? c.candidateName,
+              replacedItem: c.replacedItem
+            }))
+          : meta?.changes ?? [];
+        evalVariants.push({
+          id: res.id,
+          label: meta?.label ?? res.label ?? res.id,
+          source: meta?.source ?? 'manual',
+          changes,
+          price: meta?.price ?? null,
+          tradeUrl: meta?.tradeUrl ?? null,
+          seller: meta?.seller ?? null,
+          ok: Boolean(res.ok) && !preErr,
+          error: preErr ?? res.error,
+          after: res.after,
+          delta: res.delta,
+          untranslatedMods: meta?.untranslatedMods ?? [],
+          warnings: meta?.warnings ?? []
+        });
+      }
+    } else {
+      const summary = await this.upstream.loadPobBuild({ game, xmlPath, configInputs, customMods });
+      before = summary.metrics;
+    }
+    for (const [id, error] of preFailures) {
+      if (evalVariants.some((v) => v.id === id)) continue;
+      const meta = metaById.get(id);
+      evalVariants.push({
+        id,
+        label: meta?.label ?? id,
+        source: meta?.source ?? 'market',
+        changes: meta?.changes ?? [],
+        price: meta?.price ?? null,
+        tradeUrl: meta?.tradeUrl ?? null,
+        seller: meta?.seller ?? null,
+        ok: false,
+        error,
+        untranslatedMods: [],
+        warnings: meta?.warnings ?? []
+      });
+    }
+    if (!before) throw new Error('PoB 基线计算失败：未取得当前 build 的指标');
+
+    // 4) live exchange rates only when a candidate actually carries a price
+    const hasPrices = evalVariants.some((v) => v.price && v.price.amount != null && v.price.currency);
+    let rates: MilestoneExchangeRates = { source: 'unavailable' };
+    if (hasPrices) {
+      rates = await this.queryGearEvalRates(game, league, cacheMode, maxAgeSec);
+      const rateParts: string[] = [];
+      if (rates.divineToExalted) rateParts.push(`1D≈${round2(rates.divineToExalted)}E`);
+      if (rates.divineToChaos) rateParts.push(`1D≈${round2(rates.divineToChaos)}C`);
+      notes.push(
+        rateParts.length
+          ? `汇率（实查 poecurrency.top）：${rateParts.join(' · ')}；仅神圣/崇高/混沌可折算，其余币种如实标注「未折算」。`
+          : '未查到可用汇率：非神圣石标价的候选不计算「分/D」，只显示原价与综合增益。'
+      );
+    }
+
+    const walletText =
+      game === 'poe2'
+        ? dashboard.poe2Wealth?.divine != null
+          ? `${dashboard.poe2Wealth.divine}D${dashboard.poe2Wealth.exalted != null ? ` + ${dashboard.poe2Wealth.exalted}E` : ''}`
+          : null
+        : dashboard.wealth?.liquidUnbound?.divine != null
+          ? `${dashboard.wealth.liquidUnbound.divine}D`
+          : null;
+    if (walletText) notes.push(`当前可用资金约 ${walletText}（仅提示，不硬性截断；如要设预算请传 budgetDivine）。`);
+
+    const evaluation = evaluateGearVariants({
+      game,
+      characterName: charName,
+      slot: advice?.slot ?? opts.slot ?? null,
+      slotCn: advice?.slotCn ?? null,
+      focus: opts.focus ?? 'auto',
+      goal: dashboard.activeGoal,
+      before,
+      variants: evalVariants,
+      rates,
+      budgetDivine: opts.budgetDivine ?? null,
+      minGainPct: opts.minGainPct,
+      topK: opts.topK,
+      notes
+    });
+    return {
+      evaluation,
+      text: renderGearEvalReport(evaluation),
+      xmlPath,
+      snapshotId
+    };
   }
 
   /**

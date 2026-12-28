@@ -3702,6 +3702,76 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
   );
 
   registrar.registerTool(
+    'evaluate_gear_candidates',
+    {
+      title: 'Whole-build gear upgrade evaluation & cost-aware ranking (F-014)',
+      description:
+        '标准装备对比流程：把市集候选（传 slot）或显式候选（传 variants 的英文 PoB itemText，可一次换多个部位的组合）替换到【当前整套 build】上用 PoB 实算前后对比；返回多维百分比增益（DPS / EHP / 物理承伤 / 生命 / 护盾 / 抗性及上限 / 属性需求 / 移速等）、真实市集标价与折算成本、性价比（分/D）、按目标策略加权的综合分、噪声阈值/被压制/近似重复过滤，以及带推荐重点的排序。请用它取代「孤立看单件装备」或「按词缀分只推三条」的旧做法。PoE2 市集候选自动转 PoB2 物品文本；PoE1 请传英文 itemText 的 variants。',
+      inputSchema: {
+        game: gameEnum,
+        goalId: z.string().optional(),
+        snapshot: z.string().optional(),
+        slot: z
+          .string()
+          .optional()
+          .describe('Target slot for market scouting, e.g. Helm / BodyArmour / Gloves / Boots / Belt / Ring / Ring2 / Amulet / Weapon / Offhand'),
+        strategyIndex: z.number().int().min(0).max(5).optional(),
+        maxPrice: z.number().positive().optional(),
+        currency: z.string().optional(),
+        cacheMode: z.enum(['prefer_cache', 'live', 'cache_only']).optional(),
+        maxAgeSec: z.number().int().min(0).optional(),
+        focus: z
+          .enum(['auto', 'dps', 'tank', 'balanced', 'budget', 'resist', 'attribute'])
+          .optional()
+          .describe('User priority. auto follows goal.strategy.survivalVsDps and baseline resist/attribute deficits'),
+        topK: z.number().int().min(1).max(20).optional().describe('How many ranked recommendations to surface (default 8, not 3)'),
+        maxCandidates: z.number().int().min(1).max(20).optional().describe('How many market listings to evaluate in PoB (default 12)'),
+        budgetDivine: z.number().min(0).optional().describe('Optional budget in Divine; over-budget candidates are flagged'),
+        minGainPct: z.number().min(0).max(50).optional().describe('Minimum weighted composite gain % to recommend (default 2.0)'),
+        variants: z
+          .array(
+            z.object({
+              id: z.string().optional(),
+              label: z.string().optional(),
+              changes: z
+                .array(
+                  z.object({
+                    slot: z.string().optional(),
+                    slotName: z.string().optional(),
+                    itemText: z.string().min(5)
+                  })
+                )
+                .min(1)
+                .max(10),
+              price: z.number().nullable().optional(),
+              currency: z.string().nullable().optional()
+            })
+          )
+          .max(30)
+          .optional()
+          .describe('Explicit PoB-English item text variants; each may swap several slots (bundle). Omit slot to evaluate only these.'),
+        includeMarket: z.boolean().optional().describe('When slot + variants are both given, set false to skip market scouting'),
+        allowIncomplete: z
+          .boolean()
+          .optional()
+          .describe('Allow ranking candidates whose CN mods were only partially translated (default: excluded from ranking)')
+      }
+    },
+    async (args) => {
+      try {
+        const res = await runtime.evaluateGearCandidates(args as Parameters<CopilotRuntime['evaluateGearCandidates']>[0]);
+        return okResult(res.text, {
+          ...res.evaluation,
+          xmlPath: res.xmlPath,
+          snapshotId: res.snapshotId
+        } as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
     'app_scout_slot_upgrade',
     {
       title: 'App zero-token auto-scout for a gear slot upgrade',
