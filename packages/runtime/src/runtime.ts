@@ -479,6 +479,27 @@ export class CopilotRuntime {
     return [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
   }
 
+  /**
+   * The snapshot the user is actually looking at in the panel (shared ui-state),
+   * used as the default whenever a tool caller omitted `snapshot`. Without this,
+   * tools silently fall back to the character API's primary character (e.g. an
+   * old 黄瓜不 snapshot) while the panel shows 丝翼零瓜 — every DSH/agent call
+   * would then simulate the wrong build.
+   */
+  preferredSnapshotId(game: GameId): string | undefined {
+    try {
+      const ui = this.uiState.read().ui as Record<string, unknown>;
+      const byGame = ui.activeSnapshotByGame;
+      if (byGame && typeof byGame === 'object') {
+        const v = (byGame as Record<string, unknown>)[game];
+        if (typeof v === 'string' && v.trim()) return v.trim();
+      }
+    } catch {
+      /* ui-state is optional */
+    }
+    return undefined;
+  }
+
   // A dashboard build is expensive on the first call (spawn the PoB calculation MCP,
   // load the build, sometimes a full tree scan). The host prewarms it, and concurrent
   // opens share the same promise instead of each paying the cold start.
@@ -490,7 +511,12 @@ export class CopilotRuntime {
     snapshot?: string;
     includeUpstreamHealth?: boolean;
   } = {}): Promise<CopilotDashboardState> {
-    const key = [opts.game ?? 'poe1', opts.goalId ?? '', opts.snapshot ?? '', opts.includeUpstreamHealth ? '1' : '0'].join('|');
+    const key = [
+      opts.game ?? 'poe1',
+      opts.goalId ?? '',
+      opts.snapshot ?? this.preferredSnapshotId(opts.game ?? 'poe1') ?? '',
+      opts.includeUpstreamHealth ? '1' : '0'
+    ].join('|');
     const cached = this.dashboardWarm.get(key);
     if (cached && Date.now() - cached.at < 15000) return cached.promise;
     const promise = this.buildDashboardStateUncached(opts).catch((error) => {
@@ -557,7 +583,16 @@ export class CopilotRuntime {
   } = {}): Promise<CopilotDashboardState> {
     const game: GameId = opts.game ?? 'poe1';
     const goals = this.loadAllGoals();
-    const snapshot = await this.upstream.getCharacterSnapshot(game, opts.snapshot);
+    // Follow the panel's active snapshot by default; if that snapshot has been
+    // pruned on the server, fall back to the upstream default instead of failing.
+    const preferredSnapshot = opts.snapshot ?? this.preferredSnapshotId(game);
+    let snapshot: CharacterSnapshot;
+    try {
+      snapshot = await this.upstream.getCharacterSnapshot(game, preferredSnapshot);
+    } catch (error) {
+      if (opts.snapshot || !preferredSnapshot) throw error;
+      snapshot = await this.upstream.getCharacterSnapshot(game, undefined);
+    }
     const activeGoal = selectGoalForCharacter(goals, game, snapshot.character.name, opts.goalId);
     // Prefer poe-character-mcp's C-10 side table as Single Source of Truth; fall back to local cache
     const upstreamSupplement = await this.upstream.getCharacterSupplement(

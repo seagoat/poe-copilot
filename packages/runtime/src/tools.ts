@@ -4086,7 +4086,21 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     candidates: Array<z.infer<typeof evCandidateSchema>>;
   }) => {
     const game: GameId = args.game ?? 'poe1';
-    const ctx = runtime.activeContextByGame[game];
+    let ctx = runtime.activeContextByGame[game];
+    // If a caller supplies a PoB item text but this host process has not built a
+    // dashboard yet (cold DSH session), lazily load the active build so the PoB
+    // delta step isn't silently skipped. Falls back to cost-only EV on failure.
+    if (
+      !ctx?.pobXmlPath &&
+      args.candidates.some((c) => c.pobItemText && c.deltaDps == null && c.deltaEhp == null)
+    ) {
+      try {
+        await runtime.buildDashboardState({ game, includeUpstreamHealth: false });
+        ctx = runtime.activeContextByGame[game];
+      } catch {
+        /* non-fatal; cost-only EV remains available */
+      }
+    }
     const rates =
       args.useLiveRates !== false
         ? await runtime.fetchLiveExchangeRates(game, ctx?.league ?? undefined).catch(() => ({ source: 'none' }))
@@ -4439,7 +4453,17 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
   // -------------------------------------------------------------------------
   const resolveXmlForSandbox = async (game: GameId, xmlPath?: string, snapshot?: string): Promise<string> => {
     if (xmlPath) return xmlPath;
-    const snap = await runtime.upstream.getCharacterSnapshot(game, snapshot);
+    // Default to the snapshot the panel is showing (ui-state), not the character
+    // API's primary character: sandbox simulations must target the build the
+    // user is actually looking at. An explicit `snapshot` still wins.
+    const preferred = snapshot ?? runtime.preferredSnapshotId(game);
+    let snap;
+    try {
+      snap = await runtime.upstream.getCharacterSnapshot(game, preferred);
+    } catch (error) {
+      if (snapshot || !preferred) throw error;
+      snap = await runtime.upstream.getCharacterSnapshot(game, undefined);
+    }
     const resolved = await runtime.resolveSnapshotPobXml(game, snap.snapshotId, true, {
       characterName: snap.character.name,
       snapshotGeneratedAt: snap.generatedAt
