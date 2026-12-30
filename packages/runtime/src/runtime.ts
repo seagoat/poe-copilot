@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readSessionStatus, writeSessionCookie, readPipelineAccount, updatePipelineAccount, type SessionStatus } from './session.js';
+import { OfflineGamedataIndex } from './gamedata-index.js';
 import {
   AnnotationStore,
   BuildGoalSpecSchema,
@@ -150,6 +151,7 @@ export class CopilotRuntime {
   readonly dossiers: CharacterDossierStore;
   readonly shoppingList: ShoppingListStore;
   readonly milestones: MilestoneHistoryStore;
+  readonly gamedata: OfflineGamedataIndex;
   /** Cross-harness UI state (active panel, preferences) kept in the shared data dir. */
   readonly uiState: UiStateStore;
   readonly appraisalJobs = new Map<string, AppraisalJobRecord>();
@@ -169,7 +171,60 @@ export class CopilotRuntime {
     this.dossiers = new CharacterDossierStore(cfg.dataDir);
     this.shoppingList = new ShoppingListStore(cfg.dataDir);
     this.milestones = new MilestoneHistoryStore(cfg.dataDir);
+    this.gamedata = new OfflineGamedataIndex();
     this.uiState = new UiStateStore(cfg.dataDir);
+  }
+
+  /** Fetch live CN D:E / D:C exchange rates via poecurrency.top (0 trade API rate-limit cost). */
+  async fetchLiveExchangeRates(
+    game: GameId,
+    league?: string,
+    cacheMode: TradeCacheMode = 'prefer_cache',
+    maxAgeSec = 21600
+  ): Promise<MilestoneExchangeRates> {
+    const rates: MilestoneExchangeRates = {
+      divineToExalted: null,
+      divineToChaos: null,
+      chaosToExalted: null,
+      source: 'poecurrency.top',
+      fetchedAt: new Date().toISOString()
+    };
+    try {
+      const divRes = await this.upstream.searchTrade({
+        game,
+        league,
+        term: '神圣石',
+        cacheMode,
+        maxAgeSec
+      });
+      const parsedDiv = parseExchangeRateFromTradeResult(divRes, '神圣石');
+      if (parsedDiv.divineToExalted) rates.divineToExalted = parsedDiv.divineToExalted;
+      if (parsedDiv.divineToChaos) rates.divineToChaos = parsedDiv.divineToChaos;
+      if (divRes.freshness?.fetchedAt) rates.fetchedAt = divRes.freshness.fetchedAt;
+    } catch {
+      // keep null if unavailable; never fabricate rates
+    }
+    if (game === 'poe2' && !rates.chaosToExalted) {
+      try {
+        const chaosRes = await this.upstream.searchTrade({
+          game,
+          league,
+          term: '混沌石',
+          cacheMode,
+          maxAgeSec
+        });
+        const parsedChaos = parseExchangeRateFromTradeResult(chaosRes, '混沌石');
+        if (parsedChaos.chaosToExalted) rates.chaosToExalted = parsedChaos.chaosToExalted;
+        if (parsedChaos.divineToChaos && !rates.divineToChaos) rates.divineToChaos = parsedChaos.divineToChaos;
+        if (parsedChaos.divineToExalted && !rates.divineToExalted) rates.divineToExalted = parsedChaos.divineToExalted;
+      } catch {
+        // non-fatal
+      }
+    }
+    if (!rates.divineToChaos && rates.divineToExalted && rates.divineToExalted > 0 && rates.chaosToExalted && rates.chaosToExalted > 0) {
+      rates.divineToChaos = round2(rates.divineToExalted / rates.chaosToExalted);
+    }
+    return rates;
   }
 
   /** Fast (<1ms) mtime fingerprint of every shared file in dataDir for cross-harness sync. */

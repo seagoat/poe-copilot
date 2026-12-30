@@ -17,3 +17,5 @@ export * from './milestone-store.js';
 export * from './report-html.js';
 export * from './slot-advisor.js';
 export * from './gear-eval.js';
+export * from './upgrade-ev.js';
+export * from './loot-filter.js';

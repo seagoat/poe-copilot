@@ -1517,6 +1517,8 @@ export class UpstreamMcpHub {
     game: GameId;
     ascendancy?: string;
     skillQuery?: string;
+    exclude?: string[];
+    preset?: 'sleeper' | 'league_start' | 'boss_killer' | 'hc_tank';
     onlyWithPobbIn?: boolean;
     limit?: number;
     autoImportTop?: number;
@@ -1525,6 +1527,8 @@ export class UpstreamMcpHub {
     url: string;
     fromCache: boolean;
     fetchedAt: string;
+    appliedExclude?: string[];
+    appliedPreset?: 'sleeper' | 'league_start' | 'boss_killer' | 'hc_tank' | null;
     guides: DiscoveredBuildGuide[];
     imported: BenchmarkSummary[];
     importErrors: Array<{ url: string; error: string }>;

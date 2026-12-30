@@ -106,3 +106,22 @@
 - **AC-013.1（紧凑可折叠评估账本 · `App.tsx`）**：角色方向卡片默认收起决策明细，仅保留当前主线、当前阶段、主路线徽章与 `✅ 已采纳/完成` / `⛔ 已否决/搁置` 计数；点击展开后支持按全部 / 已否决搁置 / 已采纳筛选明细。
 - **AC-013.2（四源并列探索与相关性分层 · `BenchmarkView.tsx`）**：内置 PoE1 / PoE2 职业-升华-官译映射表，默认选中「同升华」并仅展示主 SC 大盘（可选勾选含 HC/SSF）；「同职业」支持一键切换同底子职业下的其他升华（免重练）；「本赛季热门」展示全职业大盘；「手动 / 自定义来源」与前三项并列作为一级评估入口。
 - **AC-013.3（先评估后入库交互闭环 · `BenchmarkView.tsx`）**：所有天梯徽章、在线攻略条目与手动输入来源均以「评估换线性价比」作为主按钮（自动注入当前主技能与 PoE1/PoE2 真实身家）；移除侵略性的「一键拉取前 3 入库」，将「入库」降级为确认切线后的次级操作。
+
+### F-014：升级性价比与「买 vs 做 EV」量化引擎（`packages/core` + `packages/runtime` + `packages/ui`）✅ 已完成（2026-12-30）
+- **US-014**：作为正在对比多个换装/自制方案的玩家，我希望系统结合 PoB 实算的 `ΔDPS / ΔEHP / ΔMaxHit`、实时汇率折算后的神圣石成本、以及做装概率（含坏底风险），自动给出 **每 D 收益（DPS/D、EHP/D）** 排序和 **买现成 vs 自制（期望 / P50 / P63 / P80 / P90 防上头预算）** 量化结论。
+- **AC-014.1（纯确定性核心算法 · `packages/core/src/upgrade-ev.ts`）**：支持几何分布多步工艺期望/分位（`mean` / `p50` / `p63` / `p80` / `p90`）、坏底重来成本折算、按 `survival-first / balanced / dps-first` 加权的综合性价比评分、`hoursToFund` 刷图回本时间计算，以及 100% 单元测试覆盖。
+- **AC-014.2（MCP 与 0-token App 工具 · `packages/runtime`）**：暴露 `evaluate_upgrade_ev` 与 `app_evaluate_upgrade_ev`，自动复用 `poecurrency.top` 实时汇率、当前流动身家与 Goal 策略，并支持传入 `pobItemText` 自动调用 `pob_diff_item` 补全 `ΔDPS / ΔEHP`。
+
+### F-015：里程碑专属掉落过滤器生成器与 1/2 代语法校验器（`packages/core` + `packages/runtime` + `packages/ui`）✅ 已完成（2026-12-30）
+- **US-015**：作为推进 BD 里程碑的玩家，我希望系统基于当前快照与下一阶段 `upgradeRoadmap` / `milestones` / `shoppingList` / 诊断缺口，自动生成一段只高亮我下一步急需底材、暗金、珠宝与做装材料的 `.filter` 补丁，并在输出前完成 PoE1 / PoE2 1.0 语法与防串台校验。
+- **AC-015.1（生成与校验引擎 · `packages/core/src/loot-filter.ts`）**：提供 `generateMilestoneFilterPatch()` 与 `validateLootFilter()`，支持 PoE1 / PoE2 差异化规则（检出 PoE2 禁用关键字如 `LinkedSockets` / `SocketGroup` / `ElderItem`、RGB 越界、FontSize 越界、未闭合引号及可选 BaseType 校验）。
+- **AC-015.2（工具与侧边栏入口）**：暴露 `generate_loot_filter`、`validate_loot_filter` 与 `app_generate_loot_filter`，支持一键复制或安全写入游戏过滤器目录（不覆盖非 Copilot 过滤器）。
+
+### F-016：本地离线 PoE1/PoE2 游戏知识库（SQLite FTS5，防 1/2 代机制串台）✅ 已完成（2026-12-30）
+- **US-016**：作为双修 PoE1 与 PoE2 1.0 的玩家，我希望 Agent 在讨论宝石、底材、暗金、基石和 1/2 代机制差异时，直接检索从本机 PoB1 / PoB2 `src/Data` 自动构建的离线索引，而不是靠大模型记忆把 PoE1 机制错套到 PoE2 1.0。
+- **AC-016.1（自动索引与 FTS5 检索 · `packages/runtime/src/gamedata-index.ts`）**：从本机 PoB1/PoB2 `src/Data`（`Gems.lua`、`Bases/*.lua`、`Uniques/*.lua`）与内置 PoE1/PoE2 1.0 机制防踩坑条目构建版本化 SQLite FTS5 缓存（支持无 `node:sqlite` 环境自动回退内存词法索引），支持按 `game` / `kind` / 中英文关键词检索。
+- **AC-016.2（工具注册与过滤器联动）**：暴露 `search_gamedata` 工具，并将本地底材表透传给 `validate_loot_filter` 做真实 BaseType 校验。
+
+### F-017：`poe-ninja-mcp` 反选排除语法（`!`）与场景预设过滤（`sleeper` / `league_start` / `boss_killer` / `hc_tank`）✅ 已完成（2026-12-30）
+- **US-017**：作为在参考系页找抄作业目标的玩家，我希望支持 `!Mageblood !Headhunter` 排除语法以及「开荒向 / 冷门黑马 / 攻坚 / 硬核肉盾」场景预设一键筛选在线 BD 攻略。
+- **AC-017.1（`poe-ninja-mcp` 过滤引擎）**：`benchmark_discover` 支持 `exclude: string[]`、`skillQuery` 内联 `!关键词` 语法及 `preset`（`sleeper` / `league_start` / `boss_killer` / `hc_tank`），同步透传至 `poe-copilot` `upstream.ts` / `tools.ts` 与 `BenchmarkView.tsx` 快捷筛选胶囊。

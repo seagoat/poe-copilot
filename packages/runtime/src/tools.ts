@@ -1,6 +1,7 @@
 // The single tool table. Every host (MCP stdio server, DSH HTTP bridge,
 // tests) implements ToolRegistrar and receives exactly these tools.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -8,17 +9,21 @@ import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
   BuildGoalSpecSchema,
   defaultSortByFromGoalStrategy,
+  evaluateUpgradeEv,
   extractXmlTreeSignature,
   formatShortPrice,
+  generateMilestoneFilterPatch,
   parseBuildGoalYaml,
   renderShareableReportHtml,
   saveGoalToDir,
   selectGoalForCharacter,
+  validateLootFilter,
   type BuildGoalSpec,
   type CopilotDashboardState,
   type GameId,
   type ItemEvalStatus,
-  type PobTreeScanSortBy
+  type PobTreeScanSortBy,
+  type UpgradeEvCandidateInput
 } from '@poe-copilot/core';
 import {
   APP_ONLY_META,
@@ -2506,7 +2511,9 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       inputSchema: {
         game: gameEnum,
         ascendancy: z.string().optional(),
-        skillQuery: z.string().optional(),
+        skillQuery: z.string().optional().describe('Supports inline !negation, e.g. "Spark !Mageblood"'),
+        exclude: z.array(z.string()).optional().describe('Terms to exclude, e.g. ["Mageblood","Headhunter"]'),
+        preset: z.enum(['sleeper', 'league_start', 'boss_killer', 'hc_tank']).optional(),
         onlyWithPobbIn: z.boolean().optional(),
         limit: z.number().int().min(1).max(30).optional(),
         autoImportTop: z.number().int().min(0).max(5).optional(),
@@ -2519,6 +2526,8 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           game: args.game ?? 'poe1',
           ascendancy: args.ascendancy,
           skillQuery: args.skillQuery,
+          exclude: args.exclude,
+          preset: args.preset,
           onlyWithPobbIn: args.onlyWithPobbIn ?? true,
           limit: args.limit ?? 12,
           autoImportTop: args.autoImportTop ?? 0,
@@ -2576,6 +2585,8 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         game: gameEnum,
         ascendancy: z.string().optional(),
         skillQuery: z.string().optional(),
+        exclude: z.array(z.string()).optional(),
+        preset: z.enum(['sleeper', 'league_start', 'boss_killer', 'hc_tank']).optional(),
         autoImportTop: z.number().int().min(0).max(5).optional(),
         forceRefresh: z.boolean().optional()
       },
@@ -2587,6 +2598,8 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           game: args.game ?? 'poe1',
           ascendancy: args.ascendancy,
           skillQuery: args.skillQuery,
+          exclude: args.exclude,
+          preset: args.preset,
           onlyWithPobbIn: true,
           limit: 12,
           autoImportTop: args.autoImportTop ?? 0,
@@ -4021,6 +4034,347 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       try {
         const payload = await runtime.toggleMilestoneItemOwned(args);
         return okResult('ok', payload as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  // -------------------------------------------------------------------------
+  // F-014: Upgrade Value-per-Divine & Buy-vs-Craft EV Engine
+  // -------------------------------------------------------------------------
+  const craftStepSchema = z.object({
+    name: z.string().optional(),
+    attemptCostDivine: z.number().min(0),
+    hitProbability: z.number().gt(0).lte(1),
+    brickProbability: z.number().min(0).lt(1).optional(),
+    restartOnBrick: z.boolean().optional()
+  });
+
+  const craftPlanSchema = z.object({
+    baseCostDivine: z.number().min(0),
+    attemptCostDivine: z.number().min(0).optional(),
+    hitProbability: z.number().gt(0).lte(1).optional(),
+    brickProbability: z.number().min(0).lt(1).optional(),
+    steps: z.array(craftStepSchema).optional(),
+    method: z.string().optional()
+  });
+
+  const evCandidateSchema = z.object({
+    id: z.string().optional(),
+    title: z.string().min(1),
+    slot: z.string().optional(),
+    deltaDps: z.number().nullable().optional(),
+    deltaDpsPct: z.number().nullable().optional(),
+    deltaEhp: z.number().nullable().optional(),
+    deltaEhpPct: z.number().nullable().optional(),
+    deltaPhysMaxHit: z.number().nullable().optional(),
+    deltaLife: z.number().nullable().optional(),
+    buyPrice: z.object({ amount: z.number().min(0), currency: z.string().min(1) }).nullable().optional(),
+    buyPriceDivine: z.number().min(0).nullable().optional(),
+    craftPlan: craftPlanSchema.nullable().optional(),
+    pobItemText: z.string().optional().describe('Optional PoB item text; auto-runs pob_diff_item if deltas omitted'),
+    note: z.string().optional()
+  });
+
+  const runUpgradeEv = async (args: {
+    game?: GameId;
+    strategy?: 'survival-first' | 'balanced' | 'dps-first';
+    currentLiquidDivine?: number;
+    divPerHour?: number;
+    useLiveRates?: boolean;
+    candidates: Array<z.infer<typeof evCandidateSchema>>;
+  }) => {
+    const game: GameId = args.game ?? 'poe1';
+    const ctx = runtime.activeContextByGame[game];
+    const rates =
+      args.useLiveRates !== false
+        ? await runtime.fetchLiveExchangeRates(game, ctx?.league ?? undefined).catch(() => ({ source: 'none' }))
+        : { source: 'none' };
+
+    const resolvedCandidates: UpgradeEvCandidateInput[] = [];
+    for (const c of args.candidates) {
+      let deltaDps = c.deltaDps ?? null;
+      let deltaDpsPct = c.deltaDpsPct ?? null;
+      let deltaEhp = c.deltaEhp ?? null;
+      let deltaEhpPct = c.deltaEhpPct ?? null;
+      let deltaPhysMaxHit = c.deltaPhysMaxHit ?? null;
+      let deltaLife = c.deltaLife ?? null;
+
+      if (c.pobItemText && deltaDps == null && deltaEhp == null && ctx?.pobXmlPath) {
+        try {
+          const diff = await runtime.upstream.diffPobItem({
+            game,
+            xmlPath: ctx.pobXmlPath,
+            slotName: c.slot,
+            itemText: c.pobItemText
+          });
+          deltaDps = diff.delta.primaryDps;
+          deltaDpsPct = diff.delta.primaryDpsPct ?? null;
+          deltaEhp = diff.delta.totalEhp;
+          const beforeEhp = diff.before?.defence?.totalEhp;
+          deltaEhpPct = beforeEhp && beforeEhp > 0 ? Math.round((diff.delta.totalEhp / beforeEhp) * 1000) / 10 : null;
+          deltaPhysMaxHit = diff.delta.physMaxHit;
+          deltaLife = diff.delta.life;
+        } catch {
+          // non-fatal; proceed with cost-only EV evaluation
+        }
+      }
+
+      resolvedCandidates.push({
+        id: c.id,
+        title: c.title,
+        slot: c.slot ?? null,
+        deltaDps,
+        deltaDpsPct,
+        deltaEhp,
+        deltaEhpPct,
+        deltaPhysMaxHit,
+        deltaLife,
+        buyPrice: c.buyPrice ?? null,
+        buyPriceDivine: c.buyPriceDivine ?? null,
+        craftPlan: c.craftPlan ?? null,
+        note: c.note ?? null
+      });
+    }
+
+    return evaluateUpgradeEv({
+      candidates: resolvedCandidates,
+      rates,
+      strategy: args.strategy ?? 'balanced',
+      currentLiquidDivine: args.currentLiquidDivine ?? null,
+      divPerHour: args.divPerHour ?? null
+    });
+  };
+
+  registrar.registerTool(
+    'evaluate_upgrade_ev',
+    {
+      title: 'Rank upgrades by DPS/EHP per Divine & Buy-vs-Craft EV (mean/P80/P90)',
+      description:
+        'Deterministically rank gear upgrade candidates by DPS/EHP per Divine, exact geometric craft EV ' +
+        '(mean / P50 / P63 / P80 / P90 safety budget with brick restarts), Buy-vs-Craft verdict, and hours_to_fund. ' +
+        'Automatically uses live poecurrency.top exchange rates and optionally runs pob_diff_item when pobItemText is supplied.',
+      inputSchema: {
+        game: gameEnum,
+        strategy: z.enum(['survival-first', 'balanced', 'dps-first']).optional(),
+        currentLiquidDivine: z.number().min(0).optional(),
+        divPerHour: z.number().positive().optional(),
+        useLiveRates: z.boolean().optional(),
+        candidates: z.array(evCandidateSchema).min(1)
+      }
+    },
+    async (args) => {
+      try {
+        const report = await runUpgradeEv(args);
+        return okResult(report.summaryText, report as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_evaluate_upgrade_ev',
+    {
+      title: 'App zero-token upgrade EV & Buy-vs-Craft calculator',
+      description: 'Zero-token UI calculator for Buy-vs-Craft EV (mean/P50/P80/P90) and DPS/EHP per Divine ranking.',
+      inputSchema: {
+        game: gameEnum,
+        strategy: z.enum(['survival-first', 'balanced', 'dps-first']).optional(),
+        currentLiquidDivine: z.number().min(0).optional(),
+        divPerHour: z.number().positive().optional(),
+        useLiveRates: z.boolean().optional(),
+        candidates: z.array(evCandidateSchema).min(1)
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const report = await runUpgradeEv(args);
+        return okResult('ok', report as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  // -------------------------------------------------------------------------
+  // F-015: Milestone-Diff Loot Filter Generator & Validator (PoE1 + PoE2 1.0)
+  // -------------------------------------------------------------------------
+  const resolveGameFilterDir = (game: GameId): string => {
+    const folder = game === 'poe2' ? 'Path of Exile 2' : 'Path of Exile';
+    return path.join(os.homedir(), 'Documents', 'My Games', folder);
+  };
+
+  const buildMilestoneFilter = async (args: {
+    game?: GameId;
+    goalId?: string;
+    snapshot?: string;
+    extraBaseTypes?: string[];
+    extraUniques?: string[];
+    minItemLevel?: number;
+    saveToGameDir?: boolean;
+  }) => {
+    const game: GameId = args.game ?? 'poe1';
+    const dashboard = await runtime.buildDashboardState({
+      game,
+      goalId: args.goalId,
+      snapshot: args.snapshot,
+      includeUpstreamHealth: false
+    });
+    const knownBaseTypes = await runtime.gamedata.getKnownBaseTypes(game).catch(() => new Set<string>());
+    const generated = generateMilestoneFilterPatch({
+      game,
+      snapshot: dashboard.snapshot,
+      goal: dashboard.activeGoal,
+      report: dashboard.report,
+      shoppingList: dashboard.shoppingList ?? [],
+      extraBaseTypes: args.extraBaseTypes,
+      extraUniques: args.extraUniques,
+      minItemLevel: args.minItemLevel ?? null,
+      knownBaseTypes
+    });
+
+    let savedPath: string | null = null;
+    if (args.saveToGameDir) {
+      const targetDir = resolveGameFilterDir(game);
+      fs.mkdirSync(targetDir, { recursive: true });
+      // Always write under our dedicated `poe_copilot_*.filter` prefix so we NEVER overwrite user/NeverSink filters.
+      savedPath = path.join(targetDir, generated.fileName);
+      fs.writeFileSync(savedPath, generated.filterText, 'utf8');
+    }
+    return { ...generated, savedPath };
+  };
+
+  registrar.registerTool(
+    'generate_loot_filter',
+    {
+      title: 'Generate build-aware milestone-diff .filter patch (PoE1 / PoE2 1.0)',
+      description:
+        'Generate a validated PoE1 or PoE2 1.0 `.filter` patch spotlighting ONLY the next-tier upgrade base types, ' +
+        'chase uniques, jewels, and craft materials needed by the character active shopping list, milestones, roadmap, and resist gaps. ' +
+        'Optionally saves to Documents/My Games/Path of Exile [2]/poe_copilot_*.filter without overwriting user filters.',
+      inputSchema: {
+        game: gameEnum,
+        goalId: z.string().optional(),
+        snapshot: z.string().optional(),
+        extraBaseTypes: z.array(z.string()).optional(),
+        extraUniques: z.array(z.string()).optional(),
+        minItemLevel: z.number().int().min(1).max(100).optional(),
+        saveToGameDir: z.boolean().optional()
+      }
+    },
+    async (args) => {
+      try {
+        const res = await buildMilestoneFilter(args);
+        const summary = [
+          `已生成 ${res.game.toUpperCase()} 里程碑过滤器补丁：\`${res.fileName}\`（${res.targetCount} 组目标，${res.validation.blockCount} 个规则块，校验 ${res.validation.ok ? '✅ 通过' : `❌ ${res.validation.errors.length} 错`}）`,
+          res.savedPath ? `已写入游戏过滤器目录：${res.savedPath}` : '（未写入磁盘；传 saveToGameDir=true 可直接保存至 My Games 过滤器目录）',
+          ...res.targets.map((t) => `- [${t.label}] ${t.baseTypes.slice(0, 6).join(' / ')} — ${t.reason}`)
+        ].join('\n');
+        return okResult(summary, res as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'validate_loot_filter',
+    {
+      title: 'Validate a PoE1 or PoE2 1.0 .filter file or text',
+      description:
+        'Check a `.filter` script (raw text or local filePath) for syntax errors, PoE1-vs-PoE2 cross-game keyword ' +
+        'mistakes (e.g. LinkedSockets/ElderItem in PoE2 1.0), RGB/FontSize/Sound ranges, and local PoB BaseType existence.',
+      inputSchema: {
+        game: gameEnum,
+        filterText: z.string().optional(),
+        filePath: z.string().optional()
+      }
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        let text = args.filterText ?? '';
+        if (!text && args.filePath) {
+          text = fs.readFileSync(path.resolve(args.filePath), 'utf8');
+        }
+        if (!text.trim()) throw new Error('请提供 filterText 或有效的 filePath');
+        const knownBaseTypes = await runtime.gamedata.getKnownBaseTypes(game).catch(() => new Set<string>());
+        const report = validateLootFilter(text, { game, knownBaseTypes });
+        const summary = [
+          `[${game.toUpperCase()} 过滤器校验] ${report.ok ? '✅ 通过' : `❌ 发现 ${report.errors.length} 个错误`}（${report.blockCount} 个规则块，${report.lineCount} 行，${report.warnings.length} 条告警）`,
+          ...report.errors.slice(0, 10).map((e) => `- [ERR L${e.line}] ${e.code}: ${e.message}`),
+          ...report.warnings.slice(0, 10).map((w) => `- [WARN L${w.line}] ${w.code}: ${w.message}`)
+        ].join('\n');
+        return okResult(summary, report as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_generate_loot_filter',
+    {
+      title: 'App zero-token milestone loot filter generator',
+      description: 'Zero-token UI action to generate, validate, and optionally save a milestone-diff .filter patch.',
+      inputSchema: {
+        game: gameEnum,
+        goalId: z.string().optional(),
+        snapshot: z.string().optional(),
+        extraBaseTypes: z.array(z.string()).optional(),
+        extraUniques: z.array(z.string()).optional(),
+        minItemLevel: z.number().int().min(1).max(100).optional(),
+        saveToGameDir: z.boolean().optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const res = await buildMilestoneFilter(args);
+        return okResult('ok', res as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  // -------------------------------------------------------------------------
+  // F-016: Offline PoE1 / PoE2 SQLite FTS5 Gamedata & Anti-Hallucination Search
+  // -------------------------------------------------------------------------
+  registrar.registerTool(
+    'search_gamedata',
+    {
+      title: 'Search offline PoE1 / PoE2 1.0 SQLite FTS5 knowledge base',
+      description:
+        'Query the locally indexed PoE1 or PoE2 1.0 gamedata (Gems, BaseTypes, Uniques parsed directly from local PoB ' +
+        'src/Data + curated game-scoped mechanics guardrails) via SQLite FTS5 to prevent PoE1<->PoE2 mechanics hallucinations.',
+      inputSchema: {
+        game: gameEnum,
+        query: z.string().describe('Keyword in EN or ZH, e.g. "Oil Grenade", "Withered Wand", "格挡", "预兆"'),
+        kind: z.enum(['all', 'gem', 'base', 'unique', 'mechanic']).optional(),
+        limit: z.number().int().min(1).max(30).optional(),
+        forceRebuild: z.boolean().optional()
+      }
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        const res = await runtime.gamedata.search({
+          game,
+          query: args.query,
+          kind: args.kind ?? 'all',
+          limit: args.limit ?? 10,
+          forceRebuild: Boolean(args.forceRebuild)
+        });
+        const lines = [
+          `[${res.game.toUpperCase()} 离线知识库 · PoB ${res.pobVersion ?? '未安装'} · ${res.backend}] 索引规模：技能 ${res.indexedCounts.gem} / 底材 ${res.indexedCounts.base} / 暗金 ${res.indexedCounts.unique} / 机制 ${res.indexedCounts.mechanic}；命中 ${res.hits.length} 条：`,
+          ...res.warnings.map((w) => `⚠ ${w}`),
+          ...res.hits.map((h, i) => `${i + 1}. [${h.kind}] **${h.name}** (${h.category}) — ${h.summary}`)
+        ];
+        return okResult(lines.join('\n'), res as unknown as Record<string, unknown>);
       } catch (error) {
         return errResult(error);
       }

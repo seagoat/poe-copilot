@@ -28,6 +28,7 @@ import { PobWorkbench } from './PobWorkbench';
 import { PobEnginePanel, type PobEnvStatusPayload } from './PobEnginePanel';
 import { HistoryPanel } from './HistoryView';
 import { SlotUpgradeAdvisor } from './SlotUpgradeAdvisor';
+import { TodoToolkitCards } from './ToolkitCards';
 
 type TabKey = 'character' | 'benchmark' | 'diagnostics' | 'todos' | 'gear' | 'trade';
 
@@ -2651,6 +2652,21 @@ export function AppView() {
                 )}
               </div>
             )}
+
+            <TodoToolkitCards
+              game={state.game}
+              goalId={activeGoal.id}
+              snapshotId={snapshot.snapshotId}
+              currentLiquidDivine={
+                state.game === 'poe2'
+                  ? (state.poe2Wealth?.divine ?? null)
+                  : (state.wealth?.liquidUnbound.divine ?? null)
+              }
+              canCallServer={canCallServer}
+              onCallServer={callServer}
+              onToast={showToast}
+              onError={setErrorMsg}
+            />
 
             <form className="card" onSubmit={handleAddTodo}>
               <div className="section-title">新增待办（自动绑定快照 {snapshot.snapshotId}）</div>

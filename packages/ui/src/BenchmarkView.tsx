@@ -276,6 +276,8 @@ export function BenchmarkView(props: BenchmarkViewProps) {
   const [exploreTab, setExploreTab] = useState<ExploreTab>('ascendancy');
   const [selectedSiblingAsc, setSelectedSiblingAsc] = useState<string>('');
   const [skillFilter, setSkillFilter] = useState('');
+  const [discoverPreset, setDiscoverPreset] = useState<'' | 'league_start' | 'sleeper' | 'boss_killer' | 'hc_tank'>('');
+  const [excludeChase, setExcludeChase] = useState(true);
   const [guidesByKey, setGuidesByKey] = useState<Record<string, DiscoveredBuildGuide[]>>({});
   const [discoverBusy, setDiscoverBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
@@ -319,11 +321,19 @@ export function BenchmarkView(props: BenchmarkViewProps) {
     return '';
   }, [exploreTab, currentAsc, selectedSiblingAsc, currentFamily]);
 
-  const discoverCacheKey = `${game}|${exploreTab}|${activeDiscoverQueryAsc.toLowerCase()}|${skillFilter.trim().toLowerCase()}`;
+  const discoverCacheKey = `${game}|${exploreTab}|${activeDiscoverQueryAsc.toLowerCase()}|${skillFilter.trim().toLowerCase()}|${discoverPreset}|${excludeChase ? 'nochase' : 'all'}`;
   const activeGuides = guidesByKey[discoverCacheKey] ?? [];
 
-  const fetchGuides = async (asc: string, skill: string, cacheKey: string) => {
+  const fetchGuides = async (
+    asc: string,
+    skill: string,
+    cacheKey: string,
+    presetOverride?: '' | 'league_start' | 'sleeper' | 'boss_killer' | 'hc_tank',
+    excludeChaseOverride?: boolean
+  ) => {
     if (!canCallServer) return;
+    const presetToUse = presetOverride !== undefined ? presetOverride : discoverPreset;
+    const noChase = excludeChaseOverride !== undefined ? excludeChaseOverride : excludeChase;
     setDiscoverBusy(true);
     try {
       const res = await onCallServer<{
@@ -332,6 +342,8 @@ export function BenchmarkView(props: BenchmarkViewProps) {
         game,
         ascendancy: asc.trim() || undefined,
         skillQuery: skill.trim() || undefined,
+        ...(presetToUse ? { preset: presetToUse } : {}),
+        ...(noChase ? { exclude: ['Mageblood', 'Headhunter', 'Mirror'] } : {}),
         autoImportTop: 0
       });
       setGuidesByKey((prev) => ({ ...prev, [cacheKey]: res.guides ?? [] }));
@@ -393,7 +405,7 @@ export function BenchmarkView(props: BenchmarkViewProps) {
     if (!canCallServer || exploreTab === 'manual') return;
     if (guidesByKey[discoverCacheKey] !== undefined) return;
     void fetchGuides(activeDiscoverQueryAsc, skillFilter, discoverCacheKey);
-  }, [exploreTab, activeDiscoverQueryAsc, canCallServer]);
+  }, [exploreTab, activeDiscoverQueryAsc, discoverPreset, excludeChase, canCallServer]);
 
   const activeBench = benchmarks.find((b) => b.id === selectedBenchId) ?? null;
 
@@ -1187,16 +1199,44 @@ export function BenchmarkView(props: BenchmarkViewProps) {
 
             {/* Online Popular Build Guides filtered to active tab */}
             <div>
+              <div className="actions-row" style={{ gap: 5, flexWrap: 'wrap', marginBottom: 6 }}>
+                {(
+                  [
+                    ['', '全部'],
+                    ['league_start', '开荒向'],
+                    ['sleeper', '冷门黑马'],
+                    ['boss_killer', '攻坚'],
+                    ['hc_tank', '硬核肉盾']
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key || 'all'}
+                    type="button"
+                    className={`btn btn-xs ${discoverPreset === key ? 'btn-primary' : ''}`}
+                    onClick={() => setDiscoverPreset(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, marginLeft: 4, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={excludeChase}
+                    onChange={(e) => setExcludeChase(e.target.checked)}
+                  />
+                  排除法血/猎首/镜子
+                </label>
+              </div>
               <div className="actions-row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
                 <input
                   className="input"
                   style={{ flex: 1, minWidth: 160, fontSize: 11 }}
                   placeholder={
                     exploreTab === 'ascendancy'
-                      ? `在「${currentAscCn || currentAsc}」里按技能筛（可选，如 Gas Arrow / Trap）`
+                      ? `在「${currentAscCn || currentAsc}」里筛技能（支持 !排除，如 Spark !Mageblood）`
                       : exploreTab === 'base_class'
-                        ? `在「${selectedSiblingAsc || currentFamily?.baseEn}」里按技能筛（可选）`
-                        : '按技能关键词搜全赛季热门（可选，如 Spark / Lightning Arrow）'
+                        ? `在「${selectedSiblingAsc || currentFamily?.baseEn}」里筛技能（支持 !排除）`
+                        : '按技能关键词搜全赛季热门（支持 !排除，如 Spark !Mageblood）'
                   }
                   value={skillFilter}
                   onChange={(e) => setSkillFilter(e.target.value)}
