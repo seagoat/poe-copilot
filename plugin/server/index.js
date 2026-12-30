@@ -38961,12 +38961,37 @@ var CopilotRuntime = class {
     }
     return [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
   }
+  /**
+   * The snapshot the user is actually looking at in the panel (shared ui-state),
+   * used as the default whenever a tool caller omitted `snapshot`. Without this,
+   * tools silently fall back to the character API's primary character (e.g. an
+   * old 黄瓜不 snapshot) while the panel shows 丝翼零瓜 — every DSH/agent call
+   * would then simulate the wrong build.
+   */
+  preferredSnapshotId(game) {
+    try {
+      const ui = this.uiState.read().ui;
+      const byGame = ui.activeSnapshotByGame;
+      if (byGame && typeof byGame === "object") {
+        const v = byGame[game];
+        if (typeof v === "string" && v.trim())
+          return v.trim();
+      }
+    } catch {
+    }
+    return void 0;
+  }
   // A dashboard build is expensive on the first call (spawn the PoB calculation MCP,
   // load the build, sometimes a full tree scan). The host prewarms it, and concurrent
   // opens share the same promise instead of each paying the cold start.
   dashboardWarm = /* @__PURE__ */ new Map();
   async buildDashboardState(opts = {}) {
-    const key = [opts.game ?? "poe1", opts.goalId ?? "", opts.snapshot ?? "", opts.includeUpstreamHealth ? "1" : "0"].join("|");
+    const key = [
+      opts.game ?? "poe1",
+      opts.goalId ?? "",
+      opts.snapshot ?? this.preferredSnapshotId(opts.game ?? "poe1") ?? "",
+      opts.includeUpstreamHealth ? "1" : "0"
+    ].join("|");
     const cached3 = this.dashboardWarm.get(key);
     if (cached3 && Date.now() - cached3.at < 15e3)
       return cached3.promise;
@@ -39014,7 +39039,15 @@ var CopilotRuntime = class {
   async buildDashboardStateUncached(opts = {}) {
     const game = opts.game ?? "poe1";
     const goals = this.loadAllGoals();
-    const snapshot = await this.upstream.getCharacterSnapshot(game, opts.snapshot);
+    const preferredSnapshot = opts.snapshot ?? this.preferredSnapshotId(game);
+    let snapshot;
+    try {
+      snapshot = await this.upstream.getCharacterSnapshot(game, preferredSnapshot);
+    } catch (error2) {
+      if (opts.snapshot || !preferredSnapshot)
+        throw error2;
+      snapshot = await this.upstream.getCharacterSnapshot(game, void 0);
+    }
     const activeGoal = selectGoalForCharacter(goals, game, snapshot.character.name, opts.goalId);
     const upstreamSupplement = await this.upstream.getCharacterSupplement(game, snapshot.character.name, snapshot.snapshotId);
     const pobSupplement = upstreamSupplement ?? this.pobSupplements.get(game, snapshot.character.name);
@@ -43709,7 +43742,14 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
   });
   const runUpgradeEv = async (args) => {
     const game = args.game ?? "poe1";
-    const ctx = runtime2.activeContextByGame[game];
+    let ctx = runtime2.activeContextByGame[game];
+    if (!ctx?.pobXmlPath && args.candidates.some((c) => c.pobItemText && c.deltaDps == null && c.deltaEhp == null)) {
+      try {
+        await runtime2.buildDashboardState({ game, includeUpstreamHealth: false });
+        ctx = runtime2.activeContextByGame[game];
+      } catch {
+      }
+    }
     const rates = args.useLiveRates !== false ? await runtime2.fetchLiveExchangeRates(game, ctx?.league ?? void 0).catch(() => ({ source: "none" })) : { source: "none" };
     const resolvedCandidates = [];
     for (const c of args.candidates) {
@@ -43984,7 +44024,15 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
   const resolveXmlForSandbox = async (game, xmlPath, snapshot) => {
     if (xmlPath)
       return xmlPath;
-    const snap = await runtime2.upstream.getCharacterSnapshot(game, snapshot);
+    const preferred = snapshot ?? runtime2.preferredSnapshotId(game);
+    let snap;
+    try {
+      snap = await runtime2.upstream.getCharacterSnapshot(game, preferred);
+    } catch (error2) {
+      if (snapshot || !preferred)
+        throw error2;
+      snap = await runtime2.upstream.getCharacterSnapshot(game, void 0);
+    }
     const resolved = await runtime2.resolveSnapshotPobXml(game, snap.snapshotId, true, {
       characterName: snap.character.name,
       snapshotGeneratedAt: snap.generatedAt
