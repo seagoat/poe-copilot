@@ -23,6 +23,7 @@ import {
   type PobBundleDiffResult,
   type PobCalcSnapshotSummary,
   type PobCharacterSupplement,
+  type PobGemSimulateResult,
   type PobItemDiffResult,
   type PobModSimulateResult,
   type PobSpectreEntry,
@@ -1279,6 +1280,29 @@ export class UpstreamMcpHub {
     if (opts.replaceMods) args.replaceMods = opts.replaceMods;
     if (opts.quality != null) args.quality = opts.quality;
     return this.callRaw<PobModSimulateResult>(this.pobCalc, 'pob_simulate_mod', args, 45000);
+  }
+
+  async simulatePobGem(opts: {
+    game: GameId;
+    xmlPath?: string;
+    xmlText?: string;
+    gemIndex: number;
+    level?: number;
+    quality?: number;
+    enabled?: boolean;
+    replaceWithName?: string;
+  }): Promise<PobGemSimulateResult> {
+    const args: Record<string, unknown> = {
+      game: opts.game,
+      gemIndex: opts.gemIndex
+    };
+    if (opts.xmlPath) args.xmlPath = opts.xmlPath;
+    if (opts.xmlText) args.xmlText = opts.xmlText;
+    if (opts.level != null) args.level = opts.level;
+    if (opts.quality != null) args.quality = opts.quality;
+    if (opts.enabled != null) args.enabled = opts.enabled;
+    if (opts.replaceWithName) args.replaceWithName = opts.replaceWithName;
+    return this.callRaw<PobGemSimulateResult>(this.pobCalc, 'pob_simulate_gem', args, 45000);
   }
 
   async scanPobTree(opts: {

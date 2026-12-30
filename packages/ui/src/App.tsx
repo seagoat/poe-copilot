@@ -28,11 +28,11 @@ import { PobWorkbench } from './PobWorkbench';
 import { PobEnginePanel, type PobEnvStatusPayload } from './PobEnginePanel';
 import { HistoryPanel } from './HistoryView';
 import { SlotUpgradeAdvisor } from './SlotUpgradeAdvisor';
-import { TodoToolkitCards } from './ToolkitCards';
+import { ToolkitView } from './ToolkitView';
 
-type TabKey = 'character' | 'benchmark' | 'diagnostics' | 'todos' | 'gear' | 'trade';
+type TabKey = 'character' | 'benchmark' | 'diagnostics' | 'todos' | 'gear' | 'trade' | 'toolkit';
 
-const TAB_KEYS: TabKey[] = ['character', 'benchmark', 'diagnostics', 'todos', 'gear', 'trade'];
+const TAB_KEYS: TabKey[] = ['character', 'benchmark', 'diagnostics', 'todos', 'gear', 'trade', 'toolkit'];
 
 type SkillRow = CopilotDashboardState['snapshot']['skills'][number];
 
@@ -1645,6 +1645,9 @@ export function AppView() {
           <button className={`tab ${tab === 'trade' ? 'active' : ''}`} onClick={() => setTab('trade')}>
             市集速查
           </button>
+          <button className={`tab ${tab === 'toolkit' ? 'active' : ''}`} onClick={() => setTab('toolkit')}>
+            🧰 工具箱
+          </button>
         </nav>
       </header>
 
@@ -2653,20 +2656,18 @@ export function AppView() {
               </div>
             )}
 
-            <TodoToolkitCards
-              game={state.game}
-              goalId={activeGoal.id}
-              snapshotId={snapshot.snapshotId}
-              currentLiquidDivine={
-                state.game === 'poe2'
-                  ? (state.poe2Wealth?.divine ?? null)
-                  : (state.wealth?.liquidUnbound.divine ?? null)
-              }
-              canCallServer={canCallServer}
-              onCallServer={callServer}
-              onToast={showToast}
-              onError={setErrorMsg}
-            />
+            <div className="card" style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div className="muted" style={{ fontSize: 11.5 }}>
+                🧮 <strong>买 vs 做 EV 排雷</strong> · 🎯 <strong>里程碑掉落过滤器生成/校验</strong> · 📚 <strong>离线知识库</strong> 已升级为独立顶栏工作区
+              </div>
+              <button
+                type="button"
+                className="btn btn-xs btn-primary"
+                onClick={() => setTab('toolkit')}
+              >
+                打开 🧰 工具箱 →
+              </button>
+            </div>
 
             <form className="card" onSubmit={handleAddTodo}>
               <div className="section-title">新增待办（自动绑定快照 {snapshot.snapshotId}）</div>
@@ -3727,6 +3728,26 @@ export function AppView() {
             onPinnedChange={(pinned: PinnedBenchmark | null) =>
               setState((prev) => (prev ? { ...prev, pinnedBenchmark: pinned } : prev))
             }
+            onToast={showToast}
+            onError={setErrorMsg}
+          />
+        )}
+        {/* TAB 6: TOOLKIT (EV RANKER / LOOT FILTER / OFFLINE FTS5 GAMEDATA) */}
+        {tab === 'toolkit' && (
+          <ToolkitView
+            game={state.game}
+            characterName={snapshot.character.name}
+            goalId={activeGoal.id}
+            snapshotId={snapshot.snapshotId}
+            currentLiquidDivine={
+              state.game === 'poe2'
+                ? (state.poe2Wealth?.divine ?? null)
+                : (state.wealth?.liquidUnbound.divine ?? null)
+            }
+            canCallServer={canCallServer}
+            canMessage={canMessage}
+            onCallServer={callServer}
+            onSendChat={sendChatPrompt}
             onToast={showToast}
             onError={setErrorMsg}
           />

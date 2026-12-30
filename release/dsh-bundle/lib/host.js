@@ -3268,8 +3268,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path21) {
-      let input = path21;
+    function removeDotSegments(path22) {
+      let input = path22;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3343,11 +3343,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path21) {
-      if (path21 === "" || path21[0] === "/") {
-        return removeDotSegments(path21);
+    function removeDotSegmentsRelative(path22) {
+      if (path22 === "" || path22[0] === "/") {
+        return removeDotSegments(path22);
       }
-      const segments = path21.split("/");
+      const segments = path22.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3710,8 +3710,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path21 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path21 && path21 !== "/" ? path21 : void 0;
+        const path22 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path22 && path22 !== "/" ? path22 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7248,12 +7248,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name2}"`);
       return f;
     };
-    function addFormats(ajv, list, fs21, exportName) {
+    function addFormats(ajv, list, fs22, exportName) {
       var _a;
       var _b;
       (_a = (_b = ajv.opts.code).formats) !== null && _a !== void 0 ? _a : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs21[f]);
+        ajv.addFormat(f, fs22[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -7266,8 +7266,8 @@ var require_windows = __commonJS({
   "../../node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/windows.js"(exports, module) {
     module.exports = isexe;
     isexe.sync = sync;
-    var fs21 = __require("fs");
-    function checkPathExt(path21, options) {
+    var fs22 = __require("fs");
+    function checkPathExt(path22, options) {
       var pathext = options.pathExt !== void 0 ? options.pathExt : process.env.PATHEXT;
       if (!pathext) {
         return true;
@@ -7278,25 +7278,25 @@ var require_windows = __commonJS({
       }
       for (var i = 0; i < pathext.length; i++) {
         var p = pathext[i].toLowerCase();
-        if (p && path21.substr(-p.length).toLowerCase() === p) {
+        if (p && path22.substr(-p.length).toLowerCase() === p) {
           return true;
         }
       }
       return false;
     }
-    function checkStat(stat, path21, options) {
+    function checkStat(stat, path22, options) {
       if (!stat.isSymbolicLink() && !stat.isFile()) {
         return false;
       }
-      return checkPathExt(path21, options);
+      return checkPathExt(path22, options);
     }
-    function isexe(path21, options, cb) {
-      fs21.stat(path21, function(er, stat) {
-        cb(er, er ? false : checkStat(stat, path21, options));
+    function isexe(path22, options, cb) {
+      fs22.stat(path22, function(er, stat) {
+        cb(er, er ? false : checkStat(stat, path22, options));
       });
     }
-    function sync(path21, options) {
-      return checkStat(fs21.statSync(path21), path21, options);
+    function sync(path22, options) {
+      return checkStat(fs22.statSync(path22), path22, options);
     }
   }
 });
@@ -7306,14 +7306,14 @@ var require_mode = __commonJS({
   "../../node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/mode.js"(exports, module) {
     module.exports = isexe;
     isexe.sync = sync;
-    var fs21 = __require("fs");
-    function isexe(path21, options, cb) {
-      fs21.stat(path21, function(er, stat) {
+    var fs22 = __require("fs");
+    function isexe(path22, options, cb) {
+      fs22.stat(path22, function(er, stat) {
         cb(er, er ? false : checkStat(stat, options));
       });
     }
-    function sync(path21, options) {
-      return checkStat(fs21.statSync(path21), options);
+    function sync(path22, options) {
+      return checkStat(fs22.statSync(path22), options);
     }
     function checkStat(stat, options) {
       return stat.isFile() && checkMode(stat, options);
@@ -7337,7 +7337,7 @@ var require_mode = __commonJS({
 // ../../node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/index.js
 var require_isexe = __commonJS({
   "../../node_modules/.pnpm/isexe@2.0.0/node_modules/isexe/index.js"(exports, module) {
-    var fs21 = __require("fs");
+    var fs22 = __require("fs");
     var core;
     if (process.platform === "win32" || global.TESTING_WINDOWS) {
       core = require_windows();
@@ -7346,7 +7346,7 @@ var require_isexe = __commonJS({
     }
     module.exports = isexe;
     isexe.sync = sync;
-    function isexe(path21, options, cb) {
+    function isexe(path22, options, cb) {
       if (typeof options === "function") {
         cb = options;
         options = {};
@@ -7356,7 +7356,7 @@ var require_isexe = __commonJS({
           throw new TypeError("callback not provided");
         }
         return new Promise(function(resolve, reject) {
-          isexe(path21, options || {}, function(er, is) {
+          isexe(path22, options || {}, function(er, is) {
             if (er) {
               reject(er);
             } else {
@@ -7365,7 +7365,7 @@ var require_isexe = __commonJS({
           });
         });
       }
-      core(path21, options || {}, function(er, is) {
+      core(path22, options || {}, function(er, is) {
         if (er) {
           if (er.code === "EACCES" || options && options.ignoreErrors) {
             er = null;
@@ -7375,9 +7375,9 @@ var require_isexe = __commonJS({
         cb(er, is);
       });
     }
-    function sync(path21, options) {
+    function sync(path22, options) {
       try {
-        return core.sync(path21, options || {});
+        return core.sync(path22, options || {});
       } catch (er) {
         if (options && options.ignoreErrors || er.code === "EACCES") {
           return false;
@@ -7393,7 +7393,7 @@ var require_isexe = __commonJS({
 var require_which = __commonJS({
   "../../node_modules/.pnpm/which@2.0.2/node_modules/which/which.js"(exports, module) {
     var isWindows = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
-    var path21 = __require("path");
+    var path22 = __require("path");
     var COLON = isWindows ? ";" : ":";
     var isexe = require_isexe();
     var getNotFoundError = (cmd) => Object.assign(new Error(`not found: ${cmd}`), { code: "ENOENT" });
@@ -7431,7 +7431,7 @@ var require_which = __commonJS({
           return opt.all && found.length ? resolve(found) : reject(getNotFoundError(cmd));
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path21.join(pathPart, cmd);
+        const pCmd = path22.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
         resolve(subStep(p, i, 0));
       });
@@ -7458,7 +7458,7 @@ var require_which = __commonJS({
       for (let i = 0; i < pathEnv.length; i++) {
         const ppRaw = pathEnv[i];
         const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
-        const pCmd = path21.join(pathPart, cmd);
+        const pCmd = path22.join(pathPart, cmd);
         const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
         for (let j = 0; j < pathExt.length; j++) {
           const cur = p + pathExt[j];
@@ -7506,7 +7506,7 @@ var require_path_key = __commonJS({
 var require_resolveCommand = __commonJS({
   "../../node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/resolveCommand.js"(exports, module) {
     "use strict";
-    var path21 = __require("path");
+    var path22 = __require("path");
     var which = require_which();
     var getPathKey = require_path_key();
     function getPathExt(env) {
@@ -7528,7 +7528,7 @@ var require_resolveCommand = __commonJS({
       try {
         resolved = which.sync(parsed.command, {
           path: env[getPathKey({ env })],
-          pathExt: withoutPathExt ? path21.delimiter : getPathExt(env)
+          pathExt: withoutPathExt ? path22.delimiter : getPathExt(env)
         });
       } catch (e) {
       } finally {
@@ -7537,7 +7537,7 @@ var require_resolveCommand = __commonJS({
         }
       }
       if (resolved) {
-        resolved = path21.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
+        resolved = path22.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
       }
       return resolved;
     }
@@ -7624,8 +7624,8 @@ var require_shebang_command = __commonJS({
       if (!match) {
         return null;
       }
-      const [path21, argument] = match[0].replace(/#! ?/, "").split(" ");
-      const binary = path21.split("/").pop();
+      const [path22, argument] = match[0].replace(/#! ?/, "").split(" ");
+      const binary = path22.split("/").pop();
       if (binary === "env") {
         return argument;
       }
@@ -7638,20 +7638,20 @@ var require_shebang_command = __commonJS({
 var require_readShebang = __commonJS({
   "../../node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/util/readShebang.js"(exports, module) {
     "use strict";
-    var fs21 = __require("fs");
+    var fs22 = __require("fs");
     var shebangCommand = require_shebang_command();
     function readShebang(command) {
       const size = 150;
       const buffer = Buffer.alloc(size);
       let fd;
       try {
-        fd = fs21.openSync(command, "r");
-        fs21.readSync(fd, buffer, 0, size, 0);
+        fd = fs22.openSync(command, "r");
+        fs22.readSync(fd, buffer, 0, size, 0);
       } catch (e) {
       } finally {
         if (fd !== void 0) {
           try {
-            fs21.closeSync(fd);
+            fs22.closeSync(fd);
           } catch (e) {
           }
         }
@@ -7666,7 +7666,7 @@ var require_readShebang = __commonJS({
 var require_parse = __commonJS({
   "../../node_modules/.pnpm/cross-spawn@7.1.2/node_modules/cross-spawn/lib/parse.js"(exports, module) {
     "use strict";
-    var path21 = __require("path");
+    var path22 = __require("path");
     var resolveCommand = require_resolveCommand();
     var escape2 = require_escape();
     var readShebang = require_readShebang();
@@ -7700,9 +7700,9 @@ var require_parse = __commonJS({
       const commandFile = detectShebang(parsed);
       const needsShell = !isExecutableRegExp.test(commandFile);
       if (parsed.options.forceShell || needsShell) {
-        parsed.command = path21.normalize(parsed.command);
+        parsed.command = path22.normalize(parsed.command);
         if (isBatchFile(parsed, commandFile)) {
-          parsed.command = escape2.batchCommand(commandFile ? path21.normalize(commandFile) : parsed.command);
+          parsed.command = escape2.batchCommand(commandFile ? path22.normalize(commandFile) : parsed.command);
           parsed.args = parsed.args.map((arg) => escape2.batchArgument(arg));
         } else {
           parsed.command = escape2.command(parsed.command);
@@ -7892,17 +7892,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path21) {
-      const ctrl = callVisitor(key, node, visitor, path21);
+    function visit_(key, node, visitor, path22) {
+      const ctrl = callVisitor(key, node, visitor, path22);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path21, ctrl);
-        return visit_(key, ctrl, visitor, path21);
+        replaceNode(key, path22, ctrl);
+        return visit_(key, ctrl, visitor, path22);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path21 = Object.freeze(path21.concat(node));
+          path22 = Object.freeze(path22.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path21);
+            const ci = visit_(i, node.items[i], visitor, path22);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -7913,13 +7913,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path21 = Object.freeze(path21.concat(node));
-          const ck = visit_("key", node.key, visitor, path21);
+          path22 = Object.freeze(path22.concat(node));
+          const ck = visit_("key", node.key, visitor, path22);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path21);
+          const cv = visit_("value", node.value, visitor, path22);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -7940,17 +7940,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path21) {
-      const ctrl = await callVisitor(key, node, visitor, path21);
+    async function visitAsync_(key, node, visitor, path22) {
+      const ctrl = await callVisitor(key, node, visitor, path22);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path21, ctrl);
-        return visitAsync_(key, ctrl, visitor, path21);
+        replaceNode(key, path22, ctrl);
+        return visitAsync_(key, ctrl, visitor, path22);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path21 = Object.freeze(path21.concat(node));
+          path22 = Object.freeze(path22.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path21);
+            const ci = await visitAsync_(i, node.items[i], visitor, path22);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -7961,13 +7961,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path21 = Object.freeze(path21.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path21);
+          path22 = Object.freeze(path22.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path22);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path21);
+          const cv = await visitAsync_("value", node.value, visitor, path22);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -7994,23 +7994,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path21) {
+    function callVisitor(key, node, visitor, path22) {
       if (typeof visitor === "function")
-        return visitor(key, node, path21);
+        return visitor(key, node, path22);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path21);
+        return visitor.Map?.(key, node, path22);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path21);
+        return visitor.Seq?.(key, node, path22);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path21);
+        return visitor.Pair?.(key, node, path22);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path21);
+        return visitor.Scalar?.(key, node, path22);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path21);
+        return visitor.Alias?.(key, node, path22);
       return void 0;
     }
-    function replaceNode(key, path21, node) {
-      const parent = path21[path21.length - 1];
+    function replaceNode(key, path22, node) {
+      const parent = path22[path22.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -8622,10 +8622,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path21, value) {
+    function collectionFromPath(schema, path22, value) {
       let v = value;
-      for (let i = path21.length - 1; i >= 0; --i) {
-        const k = path21[i];
+      for (let i = path22.length - 1; i >= 0; --i) {
+        const k = path22[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -8644,7 +8644,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path21) => path21 == null || typeof path21 === "object" && !!path21[Symbol.iterator]().next().done;
+    var isEmptyPath = (path22) => path22 == null || typeof path22 === "object" && !!path22[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -8674,11 +8674,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path21, value) {
-        if (isEmptyPath(path21))
+      addIn(path22, value) {
+        if (isEmptyPath(path22))
           this.add(value);
         else {
-          const [key, ...rest] = path21;
+          const [key, ...rest] = path22;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -8692,8 +8692,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path21) {
-        const [key, ...rest] = path21;
+      deleteIn(path22) {
+        const [key, ...rest] = path22;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -8707,8 +8707,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path21, keepScalar) {
-        const [key, ...rest] = path21;
+      getIn(path22, keepScalar) {
+        const [key, ...rest] = path22;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -8726,8 +8726,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path21) {
-        const [key, ...rest] = path21;
+      hasIn(path22) {
+        const [key, ...rest] = path22;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -8737,8 +8737,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path21, value) {
-        const [key, ...rest] = path21;
+      setIn(path22, value) {
+        const [key, ...rest] = path22;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -11253,9 +11253,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path21, value) {
+      addIn(path22, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path21, value);
+          this.contents.addIn(path22, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -11330,14 +11330,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path21) {
-        if (Collection.isEmptyPath(path21)) {
+      deleteIn(path22) {
+        if (Collection.isEmptyPath(path22)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path21) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path22) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -11352,10 +11352,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path21, keepScalar) {
-        if (Collection.isEmptyPath(path21))
+      getIn(path22, keepScalar) {
+        if (Collection.isEmptyPath(path22))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path21, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path22, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -11366,10 +11366,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path21) {
-        if (Collection.isEmptyPath(path21))
+      hasIn(path22) {
+        if (Collection.isEmptyPath(path22))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path21) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path22) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -11386,13 +11386,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path21, value) {
-        if (Collection.isEmptyPath(path21)) {
+      setIn(path22, value) {
+        if (Collection.isEmptyPath(path22)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path21), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path22), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path21, value);
+          this.contents.setIn(path22, value);
         }
       }
       /**
@@ -13353,9 +13353,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path21) => {
+    visit.itemAtPath = (cst, path22) => {
       let item = cst;
-      for (const [field, index] of path21) {
+      for (const [field, index] of path22) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -13364,23 +13364,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path21) => {
-      const parent = visit.itemAtPath(cst, path21.slice(0, -1));
-      const field = path21[path21.length - 1][0];
+    visit.parentCollection = (cst, path22) => {
+      const parent = visit.itemAtPath(cst, path22.slice(0, -1));
+      const field = path22[path22.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path21, item, visitor) {
-      let ctrl = visitor(item, path21);
+    function _visit(path22, item, visitor) {
+      let ctrl = visitor(item, path22);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path21.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path22.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -13391,10 +13391,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path21);
+            ctrl = ctrl(item, path22);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path21) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path22) : ctrl;
     }
     exports.visit = visit;
   }
@@ -14696,14 +14696,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs21 = this.flowScalar(this.type);
+              const fs22 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs21, sep: [] });
+                map.items.push({ start, key: fs22, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs21);
+                this.stack.push(fs22);
               } else {
-                Object.assign(it, { key: fs21, sep: [] });
+                Object.assign(it, { key: fs22, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -14831,13 +14831,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs21 = this.flowScalar(this.type);
+              const fs22 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs21, sep: [] });
+                fc.items.push({ start: [], key: fs22, sep: [] });
               else if (it.sep)
-                this.stack.push(fs21);
+                this.stack.push(fs22);
               else
-                Object.assign(it, { key: fs21, sep: [] });
+                Object.assign(it, { key: fs22, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -15146,9 +15146,9 @@ var require_dist2 = __commonJS({
 });
 
 // src/host.ts
-import fs20 from "node:fs";
-import os5 from "node:os";
-import path20 from "node:path";
+import fs21 from "node:fs";
+import os6 from "node:os";
+import path21 from "node:path";
 import { createRequire } from "node:module";
 import { spawn as spawn2, spawnSync as spawnSync3 } from "node:child_process";
 
@@ -15759,8 +15759,8 @@ function getErrorMap() {
 
 // ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path21, errorMaps, issueData } = params;
-  const fullPath = [...path21, ...issueData.path || []];
+  const { data, path: path22, errorMaps, issueData } = params;
+  const fullPath = [...path22, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -15876,11 +15876,11 @@ var errorUtil;
 
 // ../../node_modules/.pnpm/zod@3.25.76/node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path21, key) {
+  constructor(parent, value, path22, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path21;
+    this._path = path22;
     this._key = key;
   }
   get path() {
@@ -19518,10 +19518,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path21) {
-  if (!path21)
+function getElementAtPath(obj, path22) {
+  if (!path22)
     return obj;
-  return path21.reduce((acc, key) => acc?.[key], obj);
+  return path22.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -19841,11 +19841,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path21, issues) {
+function prefixIssues(path22, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path21);
+    iss.path.unshift(path22);
     return iss;
   });
 }
@@ -33497,6 +33497,845 @@ function renderGearEvalReport(result) {
   return lines.join("\n");
 }
 
+// ../core/dist/upgrade-ev.js
+function geometricQuantileAttempts(p, q) {
+  if (!Number.isFinite(p) || p <= 0) {
+    throw new Error(`hitProbability must be in (0, 1], got ${p}`);
+  }
+  if (p >= 1)
+    return 1;
+  if (q <= 0)
+    return 1;
+  if (q >= 1)
+    return Number.POSITIVE_INFINITY;
+  return Math.max(1, Math.ceil(Math.log(1 - q) / Math.log(1 - p)));
+}
+function computeCraftEv(plan) {
+  const baseCost = Math.max(0, Number(plan.baseCostDivine) || 0);
+  const rawSteps = plan.steps && plan.steps.length > 0 ? plan.steps : [
+    {
+      name: plan.method || "\u6838\u5FC3\u8BCD\u7F00\u5236\u4F5C",
+      attemptCostDivine: Number(plan.attemptCostDivine ?? 0),
+      hitProbability: Number(plan.hitProbability ?? 0),
+      brickProbability: Number(plan.brickProbability ?? 0),
+      restartOnBrick: true
+    }
+  ];
+  const breakdowns = [];
+  let cumulativeMean = baseCost;
+  let cumulativeP50 = baseCost;
+  let cumulativeP63 = baseCost;
+  let cumulativeP80 = baseCost;
+  let cumulativeP90 = baseCost;
+  let totalExpectedAttempts = 0;
+  let totalExpectedBricks = 0;
+  for (let i = 0; i < rawSteps.length; i += 1) {
+    const step = rawSteps[i];
+    const p = Number(step.hitProbability);
+    if (!Number.isFinite(p) || p <= 0 || p > 1) {
+      throw new Error(`Step #${i + 1} (${step.name ?? "unnamed"}) hitProbability must be in (0, 1], got ${p}`);
+    }
+    const attemptCost = Math.max(0, Number(step.attemptCostDivine) || 0);
+    const bRaw = Math.max(0, Number(step.brickProbability ?? 0));
+    const b = Math.min(bRaw, Math.max(0, 1 - p - 1e-9));
+    const restartOnBrick = step.restartOnBrick !== false;
+    const expAttempts = 1 / p;
+    const p50Attempts = geometricQuantileAttempts(p, 0.5);
+    const p63Attempts = geometricQuantileAttempts(p, 1 - Math.exp(-1));
+    const p80Attempts = geometricQuantileAttempts(p, 0.8);
+    const p90Attempts = geometricQuantileAttempts(p, 0.9);
+    const brickPenaltyPerAttempt = restartOnBrick && b > 0 ? b * cumulativeMean : 0;
+    const effectivePerAttempt = attemptCost + brickPenaltyPerAttempt;
+    const stepMean = expAttempts * effectivePerAttempt;
+    const stepP50 = p50Attempts * effectivePerAttempt;
+    const stepP63 = p63Attempts * effectivePerAttempt;
+    const stepP80 = p80Attempts * effectivePerAttempt;
+    const stepP90 = p90Attempts * effectivePerAttempt;
+    totalExpectedAttempts += expAttempts;
+    totalExpectedBricks += b * expAttempts;
+    cumulativeMean += stepMean;
+    cumulativeP50 += stepP50;
+    cumulativeP63 += stepP63;
+    cumulativeP80 += stepP80;
+    cumulativeP90 += stepP90;
+    breakdowns.push({
+      name: step.name?.trim() || `\u6B65\u9AA4 ${i + 1}`,
+      hitProbability: round2(p * 1e4) / 1e4,
+      brickProbability: round2(b * 1e4) / 1e4,
+      attemptCostDivine: round2(attemptCost),
+      expectedAttempts: round2(expAttempts),
+      p50Attempts,
+      p80Attempts,
+      p90Attempts,
+      meanCostDivine: round2(stepMean),
+      p80CostDivine: round2(stepP80),
+      p90CostDivine: round2(stepP90)
+    });
+  }
+  return {
+    baseCostDivine: round2(baseCost),
+    expectedAttempts: round2(totalExpectedAttempts),
+    expectedBricks: round2(totalExpectedBricks),
+    meanCostDivine: round2(cumulativeMean),
+    p50CostDivine: round2(cumulativeP50),
+    p63CostDivine: round2(cumulativeP63),
+    p80CostDivine: round2(cumulativeP80),
+    p90CostDivine: round2(cumulativeP90),
+    steps: breakdowns,
+    ...plan.method ? { method: plan.method } : {}
+  };
+}
+function resolveBuyVsCraft(buyPriceDivine, craftEv) {
+  if (buyPriceDivine != null && craftEv != null) {
+    const savings = round2(buyPriceDivine - craftEv.meanCostDivine);
+    const p80Exceeds = craftEv.p80CostDivine > buyPriceDivine;
+    const ratio = buyPriceDivine > 0 ? craftEv.meanCostDivine / buyPriceDivine : 1;
+    if (ratio <= 0.85 && !p80Exceeds) {
+      return {
+        verdict: "craft",
+        recommendedPath: "craft",
+        effectiveCostDivine: craftEv.meanCostDivine,
+        savingsDivine: savings,
+        p80RiskExceedsBuy: false,
+        reason: `\u81EA\u5236\u660E\u663E\u66F4\u7701\uFF1A\u671F\u671B ${craftEv.meanCostDivine}D\uFF08P80 \u9632\u8138\u9ED1 ${craftEv.p80CostDivine}D\uFF09\u4ECD\u4F4E\u4E8E\u5E02\u96C6\u73B0\u4E70 ${buyPriceDivine}D\uFF0C\u9884\u8BA1\u7701 ${savings}D\u3002`
+      };
+    }
+    if (ratio <= 0.88 && p80Exceeds) {
+      return {
+        verdict: "close_call",
+        recommendedPath: "craft",
+        effectiveCostDivine: craftEv.meanCostDivine,
+        savingsDivine: savings,
+        p80RiskExceedsBuy: true,
+        reason: `\u81EA\u5236\u671F\u671B\u4FBF\u5B9C\uFF08${craftEv.meanCostDivine}D vs \u4E70 ${buyPriceDivine}D\uFF09\uFF0C\u4F46\u65B9\u5DEE\u504F\u5927\uFF1AP80 \u9700 ${craftEv.p80CostDivine}D\uFF08\u5DF2\u8D85\u4E70\u4EF7\uFF09\uFF0C\u624B\u5934\u7D27\u5EFA\u8BAE\u76F4\u63A5\u4E70\u73B0\u6210\u3002`
+      };
+    }
+    if (ratio >= 1.05) {
+      return {
+        verdict: "buy",
+        recommendedPath: "buy",
+        effectiveCostDivine: buyPriceDivine,
+        savingsDivine: savings,
+        p80RiskExceedsBuy: p80Exceeds,
+        reason: `\u76F4\u63A5\u4E70\u66F4\u7A33\uFF1A\u5E02\u96C6\u73B0\u4E70 ${buyPriceDivine}D < \u81EA\u5236\u671F\u671B ${craftEv.meanCostDivine}D\uFF08P80 \u9700 ${craftEv.p80CostDivine}D\uFF09\uFF0C\u6CA1\u5FC5\u8981\u81EA\u5DF1\u8D4C\u3002`
+      };
+    }
+    return {
+      verdict: "close_call",
+      recommendedPath: "buy",
+      effectiveCostDivine: buyPriceDivine,
+      savingsDivine: savings,
+      p80RiskExceedsBuy: p80Exceeds,
+      reason: `\u4E70\u505A\u63A5\u8FD1\uFF08\u4E70 ${buyPriceDivine}D vs \u81EA\u5236\u671F\u671B ${craftEv.meanCostDivine}D / P80 ${craftEv.p80CostDivine}D\uFF09\uFF0C\u7701\u5FC3\u9632\u4E0A\u5934\u4F18\u5148\u76F4\u63A5\u4E70\u3002`
+    };
+  }
+  if (buyPriceDivine != null) {
+    return {
+      verdict: "buy_only",
+      recommendedPath: "buy",
+      effectiveCostDivine: buyPriceDivine,
+      savingsDivine: null,
+      p80RiskExceedsBuy: false,
+      reason: `\u6309\u5E02\u96C6\u73B0\u4E70 ${buyPriceDivine}D \u8BC4\u4F30\uFF08\u672A\u63D0\u4F9B\u81EA\u5236\u65B9\u6848\uFF09\u3002`
+    };
+  }
+  if (craftEv != null) {
+    return {
+      verdict: "craft_only",
+      recommendedPath: "craft",
+      effectiveCostDivine: craftEv.meanCostDivine,
+      savingsDivine: null,
+      p80RiskExceedsBuy: false,
+      reason: `\u6309\u81EA\u5236\u671F\u671B ${craftEv.meanCostDivine}D\uFF08P80 ${craftEv.p80CostDivine}D / P90 ${craftEv.p90CostDivine}D\uFF09\u8BC4\u4F30\u3002`
+    };
+  }
+  return {
+    verdict: "unknown",
+    recommendedPath: null,
+    effectiveCostDivine: null,
+    savingsDivine: null,
+    p80RiskExceedsBuy: false,
+    reason: "\u7F3A\u5C11\u53EF\u6298\u7B97\u4E3A\u795E\u5723\u77F3\u7684\u4E70\u4EF7\u6216\u505A\u88C5\u6210\u672C\u3002"
+  };
+}
+function strategyWeights(strategy) {
+  if (strategy === "dps-first")
+    return { dps: 0.72, ehp: 0.28 };
+  if (strategy === "survival-first")
+    return { dps: 0.28, ehp: 0.72 };
+  return { dps: 0.5, ehp: 0.5 };
+}
+function evaluateUpgradeEv(input) {
+  const strategy = input.strategy ?? "balanced";
+  const rates = input.rates ?? { source: "none" };
+  const currentLiquidDivine = input.currentLiquidDivine != null && Number.isFinite(input.currentLiquidDivine) ? round2(Math.max(0, input.currentLiquidDivine)) : null;
+  const divPerHour = input.divPerHour != null && Number.isFinite(input.divPerHour) && input.divPerHour > 0 ? round2(input.divPerHour) : null;
+  const weights = strategyWeights(strategy);
+  const items = input.candidates.map((cand, idx) => {
+    const buyPriceDivine = cand.buyPriceDivine != null && Number.isFinite(cand.buyPriceDivine) ? round2(Math.max(0, cand.buyPriceDivine)) : cand.buyPrice ? normalizePriceToDivine(cand.buyPrice.amount, cand.buyPrice.currency, rates) : null;
+    const craftEv = cand.craftPlan ? computeCraftEv(cand.craftPlan) : null;
+    const buyVsCraft = resolveBuyVsCraft(buyPriceDivine, craftEv);
+    const effCost = buyVsCraft.effectiveCostDivine;
+    const dDps = cand.deltaDps != null && Number.isFinite(cand.deltaDps) ? cand.deltaDps : null;
+    const dDpsPct = cand.deltaDpsPct != null && Number.isFinite(cand.deltaDpsPct) ? cand.deltaDpsPct : null;
+    const dEhp = cand.deltaEhp != null && Number.isFinite(cand.deltaEhp) ? cand.deltaEhp : null;
+    const dEhpPct = cand.deltaEhpPct != null && Number.isFinite(cand.deltaEhpPct) ? cand.deltaEhpPct : null;
+    const dPhys = cand.deltaPhysMaxHit != null && Number.isFinite(cand.deltaPhysMaxHit) ? cand.deltaPhysMaxHit : null;
+    const dLife = cand.deltaLife != null && Number.isFinite(cand.deltaLife) ? cand.deltaLife : null;
+    const costDivisor = effCost != null ? Math.max(effCost, 0.1) : null;
+    const dpsPerDivine = dDps != null && costDivisor != null ? round2(dDps / costDivisor) : null;
+    const dpsPctPerDivine = dDpsPct != null && costDivisor != null ? round2(dDpsPct / costDivisor) : null;
+    const ehpPerDivine = dEhp != null && costDivisor != null ? round2(dEhp / costDivisor) : null;
+    const ehpPctPerDivine = dEhpPct != null && costDivisor != null ? round2(dEhpPct / costDivisor) : null;
+    const physMaxHitPerDivine = dPhys != null && costDivisor != null ? round2(dPhys / costDivisor) : null;
+    let compositeScore = null;
+    if (costDivisor != null && (dDpsPct != null || dEhpPct != null || dDps != null || dEhp != null)) {
+      const dpsSignal = dDpsPct != null ? dDpsPct : dDps != null ? dDps / 1e4 : 0;
+      const ehpSignal = dEhpPct != null ? dEhpPct : dEhp != null ? dEhp / 5e3 : 0;
+      compositeScore = round2((weights.dps * dpsSignal + weights.ehp * ehpSignal) / costDivisor);
+    }
+    const affordableNow = effCost != null && currentLiquidDivine != null ? currentLiquidDivine >= effCost : null;
+    const shortfallDivine = effCost != null && currentLiquidDivine != null ? round2(Math.max(0, effCost - currentLiquidDivine)) : null;
+    const hoursToFund = divPerHour != null && effCost != null ? round2((shortfallDivine != null ? shortfallDivine : effCost) / divPerHour) : null;
+    return {
+      rank: 0,
+      id: cand.id?.trim() || `cand-${idx + 1}`,
+      title: cand.title,
+      slot: cand.slot ?? null,
+      deltaDps: dDps,
+      deltaDpsPct: dDpsPct,
+      deltaEhp: dEhp,
+      deltaEhpPct: dEhpPct,
+      deltaPhysMaxHit: dPhys,
+      deltaLife: dLife,
+      buyPriceDivine,
+      craftEv,
+      buyVsCraft,
+      valueMetrics: {
+        dpsPerDivine,
+        dpsPctPerDivine,
+        ehpPerDivine,
+        ehpPctPerDivine,
+        physMaxHitPerDivine,
+        compositeScore
+      },
+      funding: {
+        affordableNow,
+        shortfallDivine,
+        hoursToFund
+      },
+      note: cand.note ?? null
+    };
+  });
+  items.sort((a, b) => {
+    const sa = a.valueMetrics.compositeScore;
+    const sb = b.valueMetrics.compositeScore;
+    if (sa != null && sb != null && sa !== sb)
+      return sb - sa;
+    if (sa != null && sb == null)
+      return -1;
+    if (sa == null && sb != null)
+      return 1;
+    const ca = a.buyVsCraft.effectiveCostDivine ?? Number.POSITIVE_INFINITY;
+    const cb = b.buyVsCraft.effectiveCostDivine ?? Number.POSITIVE_INFINITY;
+    return ca - cb;
+  });
+  items.forEach((it, idx) => {
+    it.rank = idx + 1;
+  });
+  const lines = [
+    `[\u5347\u7EA7\u6027\u4EF7\u6BD4 & \u4E70 vs \u505A\u8BC4\u4F30 \xB7 \u7B56\u7565=${strategy}${currentLiquidDivine != null ? ` \xB7 \u5F53\u524D\u6D41\u52A8 ${currentLiquidDivine}D` : ""}${divPerHour != null ? ` \xB7 \u5237\u56FE\u6548\u7387 ${divPerHour}D/h` : ""}]`
+  ];
+  for (const it of items) {
+    const gains = [
+      it.deltaDpsPct != null ? `\u0394DPS ${it.deltaDpsPct >= 0 ? "+" : ""}${it.deltaDpsPct}%` : it.deltaDps != null ? `\u0394DPS ${it.deltaDps >= 0 ? "+" : ""}${it.deltaDps}` : null,
+      it.deltaEhpPct != null ? `\u0394EHP ${it.deltaEhpPct >= 0 ? "+" : ""}${it.deltaEhpPct}%` : it.deltaEhp != null ? `\u0394EHP ${it.deltaEhp >= 0 ? "+" : ""}${it.deltaEhp}` : null,
+      it.valueMetrics.dpsPctPerDivine != null ? `(${it.valueMetrics.dpsPctPerDivine}%DPS/D)` : null,
+      it.valueMetrics.ehpPctPerDivine != null ? `(${it.valueMetrics.ehpPctPerDivine}%EHP/D)` : null
+    ].filter(Boolean);
+    const fundBit = it.funding.affordableNow === true ? "\u73B0\u94B1\u591F\u4E70" : it.funding.shortfallDivine != null ? `\u8FD8\u5DEE ${it.funding.shortfallDivine}D${it.funding.hoursToFund != null ? `\uFF08\u7EA6 ${it.funding.hoursToFund}h\uFF09` : ""}` : it.funding.hoursToFund != null ? `\u9700\u5237\u7EA6 ${it.funding.hoursToFund}h` : null;
+    lines.push(`#${it.rank} ${it.title}${it.slot ? ` [${it.slot}]` : ""} | \u6709\u6548\u6210\u672C ${it.buyVsCraft.effectiveCostDivine != null ? `${it.buyVsCraft.effectiveCostDivine}D` : "?"}` + (gains.length ? ` | ${gains.join(" ")}` : "") + (fundBit ? ` | ${fundBit}` : "") + `
+   \u7ED3\u8BBA\uFF1A${it.buyVsCraft.reason}`);
+  }
+  return {
+    strategy,
+    currentLiquidDivine,
+    divPerHour,
+    rates,
+    ranked: items,
+    summaryText: lines.join("\n")
+  };
+}
+
+// ../core/dist/loot-filter.js
+var COMMON_CONDITIONS = /* @__PURE__ */ new Set([
+  "AreaLevel",
+  "ItemLevel",
+  "DropLevel",
+  "Quality",
+  "Rarity",
+  "Class",
+  "BaseType",
+  "Sockets",
+  "Height",
+  "Width",
+  "StackSize",
+  "GemLevel",
+  "Corrupted",
+  "CorruptedMods",
+  "Identified",
+  "Mirrored",
+  "HasExplicitMod",
+  "HasImplicitMod",
+  "FracturedItem",
+  "BaseArmour",
+  "BaseEvasion",
+  "BaseEnergyShield",
+  "BaseWard",
+  "BaseDefencePercentile",
+  "MapTier",
+  "EnchantmentPassiveNode",
+  "EnchantmentPassiveNum",
+  "TransfiguredGem",
+  "ZanaMemory",
+  "Foulborn"
+]);
+var POE1_ONLY_CONDITIONS = /* @__PURE__ */ new Set([
+  "LinkedSockets",
+  "SocketGroup",
+  "ShaperItem",
+  "ElderItem",
+  "HasInfluence",
+  "SynthesisedItem",
+  "Replica",
+  "AlternateQuality",
+  "BlightedMap",
+  "UberBlightedMap",
+  "Scourged",
+  "HasEnchantment",
+  "AnyEnchantment",
+  "HasSearingExarchImplicit",
+  "HasEaterOfWorldsImplicit",
+  "HasCruciblePassiveTree",
+  "ArchnemesisMod",
+  "ShapedMap",
+  "ElderMap"
+]);
+var POE2_ONLY_CONDITIONS = /* @__PURE__ */ new Set([
+  "WaystoneTier",
+  "UnidentifiedItemTier",
+  "TwiceCorrupted"
+]);
+var COMMON_ACTIONS = /* @__PURE__ */ new Set([
+  "SetBorderColor",
+  "SetTextColor",
+  "SetBackgroundColor",
+  "SetFontSize",
+  "PlayAlertSound",
+  "PlayAlertSoundPositional",
+  "DisableDropSound",
+  "EnableDropSound",
+  "DisableDropSoundIfAlertSound",
+  "EnableDropSoundIfAlertSound",
+  "CustomAlertSound",
+  "CustomAlertSoundOptional",
+  "MinimapIcon",
+  "PlayEffect",
+  "Continue"
+]);
+var COLOR_ACTIONS = /* @__PURE__ */ new Set(["SetBorderColor", "SetTextColor", "SetBackgroundColor"]);
+var VALID_RARITIES = /* @__PURE__ */ new Set(["Normal", "Magic", "Rare", "Unique"]);
+var VALID_COLORS = /* @__PURE__ */ new Set(["Red", "Green", "Blue", "Brown", "White", "Yellow", "Cyan", "Grey", "Orange", "Pink", "Purple"]);
+var VALID_SHAPES = /* @__PURE__ */ new Set(["Circle", "Diamond", "Hexagon", "Square", "Star", "Triangle", "Cross", "Moon", "Raindrop", "Kite", "Pentagon", "UpsideDownHouse"]);
+function tokenizeFilterLine(line) {
+  const tokens = [];
+  let i = 0;
+  while (i < line.length) {
+    while (i < line.length && /\s/.test(line[i]))
+      i += 1;
+    if (i >= line.length)
+      break;
+    if (line[i] === '"') {
+      let j = i + 1;
+      let buf = "";
+      while (j < line.length && line[j] !== '"') {
+        buf += line[j];
+        j += 1;
+      }
+      if (j >= line.length) {
+        return { tokens, unclosedQuote: true };
+      }
+      tokens.push(buf);
+      i = j + 1;
+    } else {
+      let j = i;
+      while (j < line.length && !/\s/.test(line[j]))
+        j += 1;
+      tokens.push(line.slice(i, j));
+      i = j;
+    }
+  }
+  return { tokens, unclosedQuote: false };
+}
+function stripFilterComment(raw) {
+  let inQuote = false;
+  for (let i = 0; i < raw.length; i += 1) {
+    if (raw[i] === '"')
+      inQuote = !inQuote;
+    else if (raw[i] === "#" && !inQuote)
+      return raw.slice(0, i);
+  }
+  return raw;
+}
+function validateLootFilter(filterText, opts) {
+  const game = opts.game;
+  const knownLower = opts.knownBaseTypes ? new Set(Array.from(opts.knownBaseTypes, (s) => s.trim().toLowerCase()).filter(Boolean)) : null;
+  const lines = filterText.split(/\r?\n/);
+  const errors = [];
+  const warnings = [];
+  let blockCount = 0;
+  let inBlock = false;
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const lineNo = idx + 1;
+    const stripped = stripFilterComment(lines[idx]).trim();
+    if (!stripped)
+      continue;
+    const { tokens, unclosedQuote } = tokenizeFilterLine(stripped);
+    if (unclosedQuote) {
+      errors.push({
+        line: lineNo,
+        severity: "error",
+        code: "UNCLOSED_QUOTE",
+        message: "\u5B58\u5728\u672A\u95ED\u5408\u7684\u53CC\u5F15\u53F7\u3002"
+      });
+      continue;
+    }
+    if (tokens.length === 0)
+      continue;
+    const head = tokens[0];
+    if (head === "Show" || head === "Hide" || head === "Minimal") {
+      if (head === "Minimal" && game === "poe1") {
+        errors.push({
+          line: lineNo,
+          severity: "error",
+          code: "POE2_ONLY_BLOCK",
+          message: "PoE1 \u8FC7\u6EE4\u5668\u4E0D\u652F\u6301 `Minimal` \u5757\u5173\u952E\u5B57\uFF08\u4EC5 PoE2 \u652F\u6301\uFF09\u3002"
+        });
+      }
+      if (tokens.length > 1) {
+        warnings.push({
+          line: lineNo,
+          severity: "warning",
+          code: "EXTRA_BLOCK_TOKENS",
+          message: `\u5757\u5934 ${head} \u540E\u4E0D\u5E94\u8DDF\u591A\u4F59\u53C2\u6570\u3002`
+        });
+      }
+      blockCount += 1;
+      inBlock = true;
+      continue;
+    }
+    if (!inBlock) {
+      errors.push({
+        line: lineNo,
+        severity: "error",
+        code: "OUTSIDE_BLOCK",
+        message: `\u89C4\u5219 \`${head}\` \u51FA\u73B0\u5728\u4EFB\u4F55 Show/Hide \u5757\u4E4B\u5916\u3002`
+      });
+      continue;
+    }
+    if (game === "poe2" && POE1_ONLY_CONDITIONS.has(head)) {
+      errors.push({
+        line: lineNo,
+        severity: "error",
+        code: "POE1_ONLY_IN_POE2",
+        message: `\`${head}\` \u662F PoE1 \u4E13\u7528\u6761\u4EF6\uFF0C\u5728 PoE2 1.0 \u8FC7\u6EE4\u5668\u4E2D\u4F1A\u62A5\u9519\u5BFC\u81F4\u65E0\u6CD5\u52A0\u8F7D\u3002`
+      });
+      continue;
+    }
+    if (game === "poe1" && POE2_ONLY_CONDITIONS.has(head)) {
+      errors.push({
+        line: lineNo,
+        severity: "error",
+        code: "POE2_ONLY_IN_POE1",
+        message: `\`${head}\` \u662F PoE2 \u4E13\u7528\u6761\u4EF6\uFF0CPoE1 \u8FC7\u6EE4\u5668\u4E0D\u652F\u6301\u3002`
+      });
+      continue;
+    }
+    const isKnownCondition = COMMON_CONDITIONS.has(head) || game === "poe1" && POE1_ONLY_CONDITIONS.has(head) || game === "poe2" && POE2_ONLY_CONDITIONS.has(head);
+    const isKnownAction = COMMON_ACTIONS.has(head);
+    if (!isKnownCondition && !isKnownAction) {
+      errors.push({
+        line: lineNo,
+        severity: "error",
+        code: "UNKNOWN_KEYWORD",
+        message: `\u672A\u8BC6\u522B\u7684\u8FC7\u6EE4\u5668\u5173\u952E\u5B57 \`${head}\`\u3002`
+      });
+      continue;
+    }
+    if (COLOR_ACTIONS.has(head)) {
+      const nums = tokens.slice(1).map(Number);
+      if (nums.length < 3 || nums.length > 4 || nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+        errors.push({
+          line: lineNo,
+          severity: "error",
+          code: "INVALID_RGBA",
+          message: `\`${head}\` \u9700\u8981 3 \u6216 4 \u4E2A 0\u2013255 \u7684\u6574\u6570\uFF08RGB/RGBA\uFF09\u3002`
+        });
+      }
+      continue;
+    }
+    if (head === "SetFontSize") {
+      const size = Number(tokens[1]);
+      if (!Number.isInteger(size) || size < 18 || size > 45) {
+        errors.push({
+          line: lineNo,
+          severity: "error",
+          code: "INVALID_FONT_SIZE",
+          message: `SetFontSize \u5FC5\u987B\u5728 18\u201345 \u4E4B\u95F4\uFF08\u5F53\u524D\uFF1A${tokens[1] ?? "\u7F3A\u5931"}\uFF09\u3002`
+        });
+      }
+      continue;
+    }
+    if (head === "PlayAlertSound" || head === "PlayAlertSoundPositional") {
+      const soundId = tokens[1];
+      const vol = tokens[2] != null ? Number(tokens[2]) : 100;
+      const numericId = Number(soundId);
+      const validId = Number.isInteger(numericId) && numericId >= 1 && numericId <= 16 || /^Sh(?:Alchemy|Blessed|Chaos|Divine|Exalted|Fusing|General|Mirror|Regal|Vaal)$/i.test(soundId ?? "") || soundId === "None";
+      if (!validId) {
+        errors.push({
+          line: lineNo,
+          severity: "error",
+          code: "INVALID_SOUND_ID",
+          message: `${head} \u97F3\u6548\u7F16\u53F7\u65E0\u6548\uFF1A${soundId ?? "\u7F3A\u5931"}\uFF08\u5E94\u4E3A 1\u201316 \u6216 Sh*\uFF09\u3002`
+        });
+      }
+      if (!Number.isFinite(vol) || vol < 0 || vol > 300) {
+        errors.push({
+          line: lineNo,
+          severity: "error",
+          code: "INVALID_SOUND_VOLUME",
+          message: `${head} \u97F3\u91CF\u5FC5\u987B\u5728 0\u2013300 \u4E4B\u95F4\uFF08\u5F53\u524D\uFF1A${tokens[2]}\uFF09\u3002`
+        });
+      }
+      continue;
+    }
+    if (head === "MinimapIcon") {
+      const size = Number(tokens[1]);
+      if (!Number.isInteger(size) || size < -1 || size > 2) {
+        errors.push({
+          line: lineNo,
+          severity: "error",
+          code: "INVALID_MINIMAP_ICON",
+          message: `MinimapIcon \u5C3A\u5BF8\u5FC5\u987B\u4E3A -1 / 0 / 1 / 2\uFF08\u5F53\u524D\uFF1A${tokens[1] ?? "\u7F3A\u5931"}\uFF09\u3002`
+        });
+      } else if (size >= 0) {
+        if (!VALID_COLORS.has(tokens[2] ?? "") || !VALID_SHAPES.has(tokens[3] ?? "")) {
+          errors.push({
+            line: lineNo,
+            severity: "error",
+            code: "INVALID_MINIMAP_ICON",
+            message: `MinimapIcon \u989C\u8272\u6216\u5F62\u72B6\u65E0\u6548\uFF1A${tokens.slice(1).join(" ")}\u3002`
+          });
+        }
+      }
+      continue;
+    }
+    if (head === "PlayEffect") {
+      if (tokens[1] !== "None" && !VALID_COLORS.has(tokens[1] ?? "")) {
+        errors.push({
+          line: lineNo,
+          severity: "error",
+          code: "INVALID_PLAY_EFFECT",
+          message: `PlayEffect \u5149\u67F1\u989C\u8272\u65E0\u6548\uFF1A${tokens[1] ?? "\u7F3A\u5931"}\u3002`
+        });
+      }
+      continue;
+    }
+    if (head === "Rarity") {
+      const args = tokens.slice(1).filter((t) => !["==", "=", "<=", ">=", "<", ">"].includes(t));
+      if (args.length === 0 || args.some((r) => !VALID_RARITIES.has(r))) {
+        errors.push({
+          line: lineNo,
+          severity: "error",
+          code: "INVALID_RARITY",
+          message: `Rarity \u53D6\u503C\u5FC5\u987B\u662F Normal/Magic/Rare/Unique \u4E4B\u4E00\uFF08\u5F53\u524D\uFF1A${args.join(" ")}\uFF09\u3002`
+        });
+      }
+      continue;
+    }
+    if (head === "BaseType" && knownLower && knownLower.size > 0) {
+      const exactOp = tokens[1] === "==" || tokens[1] === "=";
+      const values = tokens.slice(exactOp ? 2 : 1);
+      if (values.length === 0) {
+        errors.push({
+          line: lineNo,
+          severity: "error",
+          code: "EMPTY_BASE_TYPE",
+          message: "BaseType \u540E\u7F3A\u5C11\u5E95\u6750\u540D\u79F0\u3002"
+        });
+      } else {
+        for (const val of values) {
+          const lower = val.toLowerCase();
+          const isAscii = /^[\x20-\x7e]+$/.test(val);
+          if (!isAscii)
+            continue;
+          const matched = exactOp ? knownLower.has(lower) : knownLower.has(lower) || [...knownLower].some((k) => k.includes(lower));
+          if (!matched) {
+            warnings.push({
+              line: lineNo,
+              severity: "warning",
+              code: "UNKNOWN_BASE_TYPE",
+              message: `BaseType "${val}" \u672A\u5728\u672C\u5730 ${game.toUpperCase()} \u5E95\u6750\u5E93\u4E2D\u547D\u4E2D\uFF08\u82E5\u662F\u65B0\u8D5B\u5B63\u5E95\u6750\u6216\u4E2D\u6587\u5BA2\u6237\u7AEF\u540D\u53EF\u5FFD\u7565\uFF09\u3002`
+            });
+          }
+        }
+      }
+    }
+  }
+  return {
+    ok: errors.length === 0,
+    game,
+    blockCount,
+    lineCount: lines.length,
+    errors,
+    warnings
+  };
+}
+function quoteList(items) {
+  return [...new Set(items.map((s) => s.trim()).filter(Boolean))].map((s) => `"${s.replace(/"/g, "")}"`).join(" ");
+}
+function safeSlug(name2) {
+  return name2.trim().replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 40) || "character";
+}
+function generateMilestoneFilterPatch(input) {
+  const { game, snapshot, goal } = input;
+  const charName = snapshot.character.name;
+  const league = snapshot.character.league ?? goal.league ?? null;
+  const defaultIlvl = input.minItemLevel ?? Math.min(84, Math.max(68, (snapshot.character.level || 80) - 6));
+  const targets = [];
+  const equippedBases = new Set(snapshot.equipment.map((e) => e.typeLine.trim().toLowerCase()).filter(Boolean));
+  const seenBaseBuckets = /* @__PURE__ */ new Map();
+  const uniqueReasons = [];
+  const uniqueHintBases = /* @__PURE__ */ new Set();
+  const addBaseTarget = (base, ilvl, reason) => {
+    const clean = base.trim();
+    if (!clean)
+      return;
+    const key = `ilvl:${ilvl}`;
+    let bucket = seenBaseBuckets.get(key);
+    if (!bucket) {
+      bucket = { ilvl, reasons: [], baseTypes: /* @__PURE__ */ new Set() };
+      seenBaseBuckets.set(key, bucket);
+    }
+    bucket.baseTypes.add(clean);
+    if (!bucket.reasons.includes(reason))
+      bucket.reasons.push(reason);
+  };
+  for (const item of input.shoppingList ?? []) {
+    if (item.status !== "watching")
+      continue;
+    const q = item.query;
+    if (q?.type) {
+      const ilvl = q.ilvl?.min ?? defaultIlvl;
+      addBaseTarget(q.type, ilvl, `\u91C7\u8D2D\u6E05\u5355\u300C${item.title}\u300D`);
+    }
+    if (q?.name && !q?.type) {
+      uniqueReasons.push(`\u91C7\u8D2D\u6E05\u5355\u6697\u91D1\u300C${item.title}\u300D(${q.name})`);
+    } else if (q?.name && q?.type) {
+      uniqueHintBases.add(q.type);
+      uniqueReasons.push(`\u91C7\u8D2D\u6E05\u5355\u6697\u91D1\u300C${q.name}\u300D(${q.type})`);
+    }
+  }
+  for (const ms of goal.milestones ?? []) {
+    for (const it of ms.items ?? []) {
+      if (it.owned)
+        continue;
+      if (it.query?.type) {
+        const ilvl = it.query.ilvl?.min ?? defaultIlvl;
+        if (it.query.name) {
+          uniqueHintBases.add(it.query.type);
+          uniqueReasons.push(`\u91CC\u7A0B\u7891\u300C${ms.title}\u300D\u6697\u91D1\u300C${it.name}\u300D`);
+        } else {
+          addBaseTarget(it.query.type, ilvl, `\u91CC\u7A0B\u7891\u300C${ms.title}\u300D\xB7 ${it.name}`);
+        }
+      }
+    }
+  }
+  for (const step of goal.upgradeRoadmap ?? []) {
+    const h = step.tradeHint;
+    if (!h)
+      continue;
+    if (h.type) {
+      const ilvl = h.ilvl?.min ?? defaultIlvl;
+      if (h.name) {
+        uniqueHintBases.add(h.type);
+        uniqueReasons.push(`\u8DEF\u7EBF\u56FE #${step.order}\u300C${step.title}\u300D`);
+      } else {
+        addBaseTarget(h.type, ilvl, `\u8DEF\u7EBF\u56FE #${step.order}\u300C${step.title}\u300D`);
+      }
+    }
+  }
+  for (const check2 of goal.slotChecks ?? []) {
+    const base = check2.tradeHint?.type;
+    if (base && !equippedBases.has(base.trim().toLowerCase())) {
+      addBaseTarget(base, check2.tradeHint?.ilvl?.min ?? defaultIlvl, `\u69FD\u4F4D ${check2.slot} \u76EE\u6807\u5E95\u6750`);
+    }
+  }
+  for (const base of input.extraBaseTypes ?? []) {
+    addBaseTarget(base, defaultIlvl, "\u624B\u52A8\u6307\u5B9A\u5347\u7EA7\u5E95\u6750");
+  }
+  for (const u of input.extraUniques ?? []) {
+    if (u.trim()) {
+      uniqueHintBases.add(u.trim());
+      uniqueReasons.push(`\u624B\u52A8\u6307\u5B9A\u6697\u91D1\u5E95\u6750\u300C${u.trim()}\u300D`);
+    }
+  }
+  const blocks = [];
+  blocks.push("# ============================================================================");
+  blocks.push(`# PoE Copilot \u91CC\u7A0B\u7891\u5DEE\u5F02\u5316\u6389\u843D\u8FC7\u6EE4\u5668\u8865\u4E01 (${game.toUpperCase()})`);
+  blocks.push(`# \u89D2\u8272: ${charName} (Lv${snapshot.character.level} ${snapshot.character.className}) | \u8D5B\u5B63: ${league ?? "\u901A\u7528"}`);
+  blocks.push(`# \u6784\u7B51\u76EE\u6807: ${goal.title}`);
+  blocks.push("# \u4F7F\u7528\u65B9\u5F0F: \u76F4\u63A5\u7C98\u8D34\u5230\u4F60\u4E3B\u529B\u8FC7\u6EE4\u5668\uFF08\u5982 NeverSink / \u56FD\u670D\u8FC7\u6EE4\u5668\uFF09\u6700\u9876\u90E8\uFF0C\u4F7F\u7528 Continue \u4E0D\u7834\u574F\u539F\u6709\u89C4\u5219\u3002");
+  blocks.push("# ============================================================================");
+  blocks.push("");
+  const sortedBuckets = [...seenBaseBuckets.values()].sort((a, b) => b.ilvl - a.ilvl);
+  for (const bucket of sortedBuckets) {
+    const list = [...bucket.baseTypes];
+    targets.push({
+      kind: "base_type",
+      label: `\u5347\u7EA7\u5E95\u6750 (iLvl >= ${bucket.ilvl})`,
+      baseTypes: list,
+      minItemLevel: bucket.ilvl,
+      rarity: null,
+      itemClass: null,
+      reason: bucket.reasons.slice(0, 4).join("\uFF1B")
+    });
+    blocks.push(`# [\u5347\u7EA7\u5E95\u6750 iLvl >= ${bucket.ilvl}] ${bucket.reasons.slice(0, 4).join(" / ")}`);
+    blocks.push("Show");
+    blocks.push(`    ItemLevel >= ${bucket.ilvl}`);
+    blocks.push("    Rarity <= Rare");
+    blocks.push(`    BaseType ${quoteList(list)}`);
+    blocks.push("    SetFontSize 42");
+    blocks.push("    SetTextColor 255 240 160 255");
+    blocks.push("    SetBorderColor 255 180 40 255");
+    blocks.push("    SetBackgroundColor 45 28 10 245");
+    blocks.push("    PlayAlertSound 2 260");
+    blocks.push("    PlayEffect Yellow");
+    blocks.push("    MinimapIcon 0 Yellow Star");
+    blocks.push("");
+  }
+  if (uniqueHintBases.size > 0) {
+    const list = [...uniqueHintBases];
+    targets.push({
+      kind: "unique",
+      label: "\u76EE\u6807\u6697\u91D1\u5E95\u6750",
+      baseTypes: list,
+      minItemLevel: null,
+      rarity: "Unique",
+      itemClass: null,
+      reason: uniqueReasons.slice(0, 4).join("\uFF1B")
+    });
+    blocks.push(`# [\u76EE\u6807\u6697\u91D1\u5E95\u6750] ${uniqueReasons.slice(0, 4).join(" / ")}`);
+    blocks.push("Show");
+    blocks.push("    Rarity == Unique");
+    blocks.push(`    BaseType ${quoteList(list)}`);
+    blocks.push("    SetFontSize 45");
+    blocks.push("    SetTextColor 255 255 255 255");
+    blocks.push("    SetBorderColor 255 110 30 255");
+    blocks.push("    SetBackgroundColor 150 45 10 255");
+    blocks.push("    PlayAlertSound 6 300");
+    blocks.push("    PlayEffect Orange");
+    blocks.push("    MinimapIcon 0 Orange Diamond");
+    blocks.push("");
+  }
+  const hasResistGap = Boolean(input.report?.resistances?.some((r) => r.delta < 0));
+  const isMinion = /召唤|minion|necromancer|灵体|幻化/i.test(`${goal.archetype} ${goal.title} ${goal.mainSkill}`);
+  if (game === "poe1" && isMinion) {
+    const jewelBases = ["Ghastly Eye Jewel", "\u82CD\u767D\u4E4B\u773C\u73E0\u5B9D"];
+    targets.push({
+      kind: "jewel",
+      label: "\u53EC\u5524\u6DF1\u6E0A\u73E0\u5B9D\u5E95\u6750",
+      baseTypes: jewelBases,
+      minItemLevel: 82,
+      rarity: null,
+      itemClass: "Abyss Jewels",
+      reason: "\u53EC\u5524\u6784\u7B51\u9AD8\u9891\u9700\u6C42\u9AD8\u7269\u7B49\u6DF1\u6E0A\u73E0\u5B9D\uFF08\u4E2D\u6BD2/\u53EC\u5524\u70B9\u4F24/\u751F\u547D\uFF09"
+    });
+    blocks.push("# [\u53EC\u5524\u6DF1\u6E0A\u73E0\u5B9D] \u9AD8\u7269\u7B49\u82CD\u767D\u4E4B\u773C\u73E0\u5B9D\uFF08iLvl >= 82 \u53EF\u51FA T1 \u53EC\u5524\u8BCD\u7F00\uFF09");
+    blocks.push("Show");
+    blocks.push("    ItemLevel >= 82");
+    blocks.push(`    BaseType ${quoteList(jewelBases)}`);
+    blocks.push("    SetFontSize 40");
+    blocks.push("    SetTextColor 180 255 210 255");
+    blocks.push("    SetBorderColor 50 220 140 255");
+    blocks.push("    SetBackgroundColor 12 42 28 240");
+    blocks.push("    PlayAlertSound 3 240");
+    blocks.push("    PlayEffect Green");
+    blocks.push("    MinimapIcon 1 Green Hexagon");
+    blocks.push("");
+  }
+  if (hasResistGap) {
+    const resBases = game === "poe2" ? ["Amethyst Ring", "Prismatic Ring", "\u7D2B\u6676\u6212\u6307", "\u4E09\u76F8\u6212\u6307"] : ["Amethyst Ring", "Two-Stone Ring", "\u7D2B\u6676\u6212\u6307", "\u53CC\u7389\u6212\u6307"];
+    targets.push({
+      kind: "base_type",
+      label: "\u8865\u6297\u6212\u6307\u5E95\u6750",
+      baseTypes: resBases,
+      minItemLevel: Math.min(defaultIlvl, 81),
+      rarity: "Rare",
+      itemClass: "Rings",
+      reason: "\u5F53\u524D\u5FEB\u7167\u5B58\u5728\u6297\u6027\u7F3A\u53E3\uFF0C\u9AD8\u4EAE\u9AD8\u7269\u7B49\u6297\u6027\u57FA\u5E95\u6212\u6307\u4FBF\u4E8E\u81EA\u6361/\u5DE5\u827A"
+    });
+    blocks.push("# [\u8865\u6297\u7F3A\u53E3] \u9AD8\u7269\u7B49\u6297\u6027\u57FA\u5E95\u6212\u6307\uFF08\u68C0\u6D4B\u5230\u5F53\u524D\u6297\u6027\u672A\u6EE1\uFF09");
+    blocks.push("Show");
+    blocks.push(`    ItemLevel >= ${Math.min(defaultIlvl, 81)}`);
+    blocks.push("    Rarity == Rare");
+    blocks.push(`    BaseType ${quoteList(resBases)}`);
+    blocks.push("    SetFontSize 38");
+    blocks.push("    SetTextColor 160 225 255 255");
+    blocks.push("    SetBorderColor 70 175 255 255");
+    blocks.push("    SetBackgroundColor 14 30 52 235");
+    blocks.push("    PlayEffect Blue Temp");
+    blocks.push("    MinimapIcon 2 Blue Circle");
+    blocks.push("");
+  }
+  const craftMaterials = game === "poe2" ? ["Divine Orb", "Greater Exalted Orb", "Perfect Exalted Orb", "Omen of", "\u795E\u5723\u77F3", "\u5D07\u9AD8\u77F3", "\u9884\u5146"] : ["Divine Orb", "Exalted Orb", "Orb of Annulment", "Prismatic Catalyst", "\u795E\u5723\u77F3", "\u5265\u79BB\u77F3", "\u68F1\u5149\u50AC\u5316\u5242"];
+  targets.push({
+    kind: "currency_or_material",
+    label: game === "poe2" ? "PoE2 \u6838\u5FC3\u901A\u8D27\u4E0E\u9884\u5146" : "PoE1 \u6838\u5FC3\u901A\u8D27\u4E0E\u50AC\u5316\u5242",
+    baseTypes: craftMaterials,
+    minItemLevel: null,
+    rarity: null,
+    itemClass: null,
+    reason: "\u5F53\u524D\u6784\u7B51\u8DEF\u7EBF\u56FE\u521A\u9700\u7684\u6838\u5FC3\u901A\u8D27\u4E0E\u5236\u4F5C\u6750\u6599"
+  });
+  blocks.push(`# [${game.toUpperCase()} \u91CC\u7A0B\u7891\u6838\u5FC3\u901A\u8D27/\u6750\u6599]`);
+  blocks.push("Show");
+  blocks.push(`    BaseType ${quoteList(craftMaterials)}`);
+  blocks.push("    SetFontSize 44");
+  blocks.push("    SetTextColor 255 255 255 255");
+  blocks.push("    SetBorderColor 255 60 120 255");
+  blocks.push("    SetBackgroundColor 140 15 55 250");
+  blocks.push("    PlayAlertSound 1 300");
+  blocks.push("    PlayEffect Red");
+  blocks.push("    MinimapIcon 0 Red Star");
+  blocks.push("");
+  const filterText = blocks.join("\n");
+  const validation = validateLootFilter(filterText, {
+    game,
+    knownBaseTypes: input.knownBaseTypes
+  });
+  return {
+    game,
+    characterName: charName,
+    league,
+    fileName: `poe_copilot_${game}_${safeSlug(charName)}.filter`,
+    targetCount: targets.length,
+    targets,
+    filterText,
+    validation
+  };
+}
+
 // ../runtime/dist/upstream.js
 var UpstreamToolError = class extends Error {
   detail;
@@ -34422,6 +35261,25 @@ var UpstreamMcpHub = class {
     if (opts.quality != null)
       args.quality = opts.quality;
     return this.callRaw(this.pobCalc, "pob_simulate_mod", args, 45e3);
+  }
+  async simulatePobGem(opts) {
+    const args = {
+      game: opts.game,
+      gemIndex: opts.gemIndex
+    };
+    if (opts.xmlPath)
+      args.xmlPath = opts.xmlPath;
+    if (opts.xmlText)
+      args.xmlText = opts.xmlText;
+    if (opts.level != null)
+      args.level = opts.level;
+    if (opts.quality != null)
+      args.quality = opts.quality;
+    if (opts.enabled != null)
+      args.enabled = opts.enabled;
+    if (opts.replaceWithName)
+      args.replaceWithName = opts.replaceWithName;
+    return this.callRaw(this.pobCalc, "pob_simulate_gem", args, 45e3);
   }
   async scanPobTree(opts) {
     const args = {
@@ -36013,6 +36871,496 @@ function pollPobInstallJob(jobId) {
   return installJobs.get(jobId) ?? null;
 }
 
+// ../runtime/dist/gamedata-index.js
+import fs16 from "node:fs";
+import path16 from "node:path";
+var SCHEMA_VERSION = 1;
+var VERIFIED_MECHANICS = [
+  // ---- PoE2 1.0 Mechanics ----
+  {
+    game: "poe2",
+    name: "No Crafting Bench \u2014 Runes, Soul Cores & Omens (\u65E0\u5DE5\u827A\u53F0 / \u7B26\u6587 / \u9884\u5146)",
+    category: "Crafting",
+    summary: "PoE2 \u6CA1\u6709 PoE1 \u7684\u85CF\u8EAB\u5904\u5DE5\u827A\u53F0\uFF1B\u88C5\u5907\u63D2\u69FD\u6539\u63D2\u7B26\u6587/\u9B42\u6838\uFF0C\u5B9A\u5411\u505A\u88C5\u9760\u9884\u5146\uFF08Omens\uFF09\u3001\u7CBE\u534E\u4E0E\u91CD\u94F8\u3002",
+    details: "PoE2 \u88C5\u5907\u4E0A\u7684\u63D2\u69FD\u4E0D\u662F\u7528\u6765\u63D2\u6280\u80FD\u5B9D\u77F3\u7684\uFF0C\u800C\u662F\u63D2\u7B26\u6587\uFF08Runes\uFF09/ \u9B42\u6838\uFF08Soul Cores\uFF09\u6765\u8865\u6297\u6027\u3001\u7269\u7406\u4F24\u3001\u653B\u901F\u7B49\uFF1B\u5207\u52FF\u5EFA\u8BAE\u73A9\u5BB6\u53BB\u5DE5\u827A\u53F0\u9644\u9B54\u3001\u9501\u524D\u7F00/\u9501\u540E\u7F00\u3002\u5B9A\u5411\u5236\u4F5C\u4F9D\u8D56\u9884\u5146\uFF08Omen of Whittling/Sinistral/Dextral \u7B49\uFF09\u3001\u9AD8\u9636\u5D07\u9AD8/\u6DF7\u6C8C/\u7CBE\u534E\u3002",
+    tags: "poe2 crafting bench rune soul core omen \u5DE5\u827A\u53F0 \u7B26\u6587 \u9B42\u6838 \u9884\u5146 \u9501\u524D \u9501\u540E"
+  },
+  {
+    game: "poe2",
+    name: "Skill Gems Panel & Spirit Reservation (\u6280\u80FD\u9762\u677F / \u7CBE\u9B42\u4FDD\u7559)",
+    category: "Skills",
+    summary: "PoE2 \u6280\u80FD\u5B9D\u77F3\u76F4\u63A5\u88C5\u5728\u6280\u80FD\u9762\u677F\u800C\u975E\u88C5\u5907\u5B54\u4F4D\uFF1B\u5E38\u9A7B\u5149\u73AF/\u53EC\u5524/\u89E6\u53D1\u6D88\u8017\u7CBE\u9B42\uFF08Spirit\uFF09\u800C\u975E\u9B54\u529B\u4FDD\u7559\u3002",
+    details: "PoE2 \u6CA1\u6709\u88C5\u5907\u8FDE\u7EBF\uFF08\u65E0 6L \u88C5\u5907\u6982\u5FF5\uFF09\uFF0C\u6280\u80FD\u5B54\u6570\u7531\u5DE5\u5320\u77F3\uFF08Jeweller Orb\uFF09\u76F4\u63A5\u6253\u5728\u6280\u80FD\u5B9D\u77F3\u4E0A\uFF1B\u540C\u7C7B\u8F85\u52A9\u5B9D\u77F3\u9ED8\u8BA4\u5168\u89D2\u8272\u9650\u88C5 1 \u9897\uFF08\u5347\u534E\u5982\u5B9D\u77F3\u519B\u56E2 Gemling Legionnaire \u53EF\u653E\u5BBD\uFF09\u3002\u6301\u7EED\u6280\u80FD\u4E0E\u53EC\u5524\u7269\u5360\u7528\u7CBE\u9B42\uFF08Spirit\uFF09\uFF0C\u6765\u81EA\u4E3B\u7EBF Boss\u3001\u80F8\u7532/\u9879\u94FE/\u6743\u6756\u8BCD\u7F00\u3002",
+    tags: "poe2 skills gems sockets links spirit reservation \u7CBE\u9B42 \u6280\u80FD\u5B54 \u516D\u8FDE \u8F85\u52A9\u5B9D\u77F3 \u5B9D\u77F3\u519B\u56E2"
+  },
+  {
+    game: "poe2",
+    name: "Flasks & Charms (\u836F\u6C34\u4E0E\u62A4\u7B26 \u2014 \u65E0\u529F\u80FD\u836F\u5242)",
+    category: "Flasks",
+    summary: "PoE2 \u53EA\u6709 1 \u74F6\u8840\u836F + 1 \u74F6\u84DD\u836F + \u62A4\u7B26\uFF08Charms\uFF09\uFF0C\u6CA1\u6709 PoE1 \u7684\u82B1\u5C97\u5CA9/\u77F3\u5316/\u6C34\u94F6\u7B49\u529F\u80FD\u836F\u5242\u3002",
+    details: "PoE2 \u53D6\u6D88\u4E86 5 \u836F\u69FD\u548C\u529F\u80FD\u836F\u6C34\uFF08\u65E0\u6C34\u94F6/\u82B1\u5C97\u5CA9/\u7FE0\u7389/\u77F3\u5316\u836F\u6C34\uFF0C\u4E5F\u65E0\u542F\u53D1\u77F3/\u9644\u9B54\u77F3\uFF09\u3002\u5F02\u5E38\u72B6\u6001\u514D\u75AB\uFF08\u51B0\u51BB/\u7729\u6655/\u6D41\u8840/\u611F\u7535\uFF09\u6539\u7531\u8170\u5E26\u4E0A\u7684\u62A4\u7B26\uFF08Charms\uFF09\u81EA\u52A8\u89E6\u53D1\uFF0C\u62A4\u7B26\u69FD\u4F4D\u6570\u91CF\u7531\u8170\u5E26\u8BCD\u7F00\u51B3\u5B9A\u3002",
+    tags: "poe2 flask charm utility quicksilver granite \u836F\u6C34 \u62A4\u7B26 \u8170\u5E26 \u529F\u80FD\u836F\u5242"
+  },
+  {
+    game: "poe2",
+    name: "PoE2 1.0 Weapon Sets (\u4E09\u6B66\u5668\u7EC4\u4E0E\u5929\u8D4B\u5206\u652F)",
+    category: "Passive Tree",
+    summary: "PoE2 1.0 \u8D77\u652F\u6301 3 \u5957\u6B66\u5668\u7EC4\u5207\u6362\u4E0E\u5BF9\u5E94\u6B66\u5668\u7EC4\u5929\u8D4B\u70B9\u5206\u914D\uFF08TreeData 1_0\uFF09\u3002",
+    details: "PoE2 \u652F\u6301\u6309\u6280\u80FD\u81EA\u52A8\u5207\u6362\u6B66\u5668\u7EC4\uFF0C\u5E76\u628A\u6B66\u5668\u7EC4\u5929\u8D4B\u70B9\uFF08Weapon Set Passive Points\uFF09\u72EC\u7ACB\u5206\u914D\u5230\u4E0D\u540C\u6B66\u5668\u4E13\u7CBE\u5206\u652F\u4E0A\uFF1BPoB2 v0.25.0+ \u5DF2\u5B9E\u88C5 1.0 \u5929\u8D4B\u6811\uFF085422 \u8282\u70B9 / 10 \u804C\u4E1A / 27 \u5347\u534E\uFF09\u4E0E\u7B2C\u4E09\u6B66\u5668\u7EC4\u652F\u6301\u3002",
+    tags: "poe2 1.0 weapon set passive tree third weapon set \u6B66\u5668\u7EC4 \u5929\u8D4B\u6811 \u4E09\u6B66\u5668\u7EC4"
+  },
+  {
+    game: "poe2",
+    name: "PoE2 Block & Defence Mechanics (\u683C\u6321\u4E0E\u9632\u5FA1\u673A\u5236)",
+    category: "Defence",
+    summary: "PoE2 \u683C\u6321\u53EF\u6321\u6240\u6709\u975E\u7EA2\u5149\u4E0D\u53EF\u683C\u6321\u51FB\u4E2D\uFF08\u4E0D\u518D\u62C6\u5206\u653B\u51FB/\u6CD5\u672F\u683C\u6321\uFF09\uFF0C\u683C\u6321\u7387\u4E0A\u9650\u901A\u5E38\u4E3A 75%\u3002",
+    details: "PoE2 \u4E0D\u533A\u5206 PoE1 \u7684\u653B\u51FB\u683C\u6321\u4E0E\u6CD5\u672F\u683C\u6321\uFF0C\u4E14\u683C\u6321\u65F6\u4F1A\u7D2F\u79EF\u6655\u7729/\u683C\u6321\u69FD\uFF1B\u95EA\u907F\u9ED8\u8BA4\u53EF\u95EA\u907F\u6240\u6709\u51FB\u4E2D\u6295\u5C04\u7269\u4E0E\u6253\u51FB\uFF08\u7EA2\u5149\u5730\u677F/\u8303\u56F4\u6280\u9700\u9760\u7FFB\u6EDA\u6216\u7279\u5B9A\u5929\u8D4B\uFF09\uFF1B\u62A4\u7532\u516C\u5F0F\u5BF9\u9AD8\u989D\u5355\u6B21\u7269\u7406\u51FB\u4E2D\u8870\u51CF\u663E\u8457\uFF0C\u6297\u5927\u989D\u7269\u7406\u4F24\u9700\u517C\u987E\u62A4\u76FE/\u751F\u547D\u6C60/\u8F6C\u4F24/\u62A4\u7532\u3002",
+    tags: "poe2 block evasion armour defence cap \u683C\u6321 \u95EA\u907F \u62A4\u7532 \u751F\u5B58 \u4E0A\u9650"
+  },
+  {
+    game: "poe2",
+    name: "PoE2 Loot Filter Compatibility (PoE2 \u8FC7\u6EE4\u5668\u8BED\u6CD5\u7EA2\u7EBF)",
+    category: "Loot Filter",
+    summary: "PoE2 \u8FC7\u6EE4\u5668\u652F\u6301 Minimal \u5757\u548C WaystoneTier\uFF0C\u7981\u6B62\u4F7F\u7528 PoE1 \u4E13\u5C5E\u6761\u4EF6\uFF08LinkedSockets / SocketGroup / ElderItem \u7B49\uFF09\u3002",
+    details: "\u5728 PoE2 1.0 \u8FC7\u6EE4\u5668\u4E2D\u4F7F\u7528 LinkedSockets\u3001SocketGroup\u3001ShaperItem\u3001ElderItem\u3001BlightedMap\u3001AlternateQuality\u3001HasEnchantment \u4F1A\u5BFC\u81F4\u5BA2\u6237\u7AEF\u76F4\u63A5\u62A5\u9519\u65E0\u6CD5\u52A0\u8F7D\u3002",
+    tags: "poe2 loot filter minimal waystone linked sockets \u8FC7\u6EE4\u5668 \u8BED\u6CD5 \u62A5\u9519"
+  },
+  {
+    game: "poe2",
+    name: "PoE2 Tencent CN Currency Base (\u56FD\u670D PoE2 \u57FA\u51C6\u901A\u8D27\u4E3A\u5D07\u9AD8\u77F3 E)",
+    category: "Economy",
+    summary: "\u56FD\u670D PoE2 \u901A\u8D27\u4EA4\u6613\u6240\uFF08poecurrency.top?version=2\uFF09\u4EE5\u5D07\u9AD8\u77F3\uFF08Exalted, E\uFF09\u4F5C\u4E3A\u57FA\u51C6\u8BA1\u4EF7\u5355\u4F4D\uFF0C\u800C\u975E PoE1 \u7684\u6DF7\u6C8C\u77F3\uFF08C\uFF09\u3002",
+    details: "\u6298\u7B97 PoE2 \u4EF7\u683C\u5FC5\u987B\u5B9E\u65F6\u8BFB\u53D6 D:E \u6C47\u7387\uFF0C\u7EDD\u4E0D\u80FD\u6CBF\u7528 PoE1 \u7684\u6DF7\u6C8C\u77F3\u57FA\u51C6\uFF1B\u540C\u65F6 WeGame \u516C\u5F00 API \u4E0D\u8FD4\u56DE\u4ED3\u5E93\u9875\u901A\u8D27\uFF0C\u4EC5\u63D0\u4F9B\u8D5B\u5B63\u7D2F\u8BA1 D/E \u7EDF\u8BA1\u3002",
+    tags: "poe2 economy exalted divine chaos currency \u5D07\u9AD8\u77F3 \u795E\u5723\u77F3 \u6C47\u7387 \u901A\u8D27"
+  },
+  // ---- PoE1 3.24+ Mechanics ----
+  {
+    game: "poe1",
+    name: "PoE1 3.23+ Gem Vendor Recipe (20\u7EA7+1GCP\u4EC5\u9650\u8F85\u52A9\u5B9D\u77F3)",
+    category: "Gems",
+    summary: "PoE1 3.23 \u8D77\u300C20\u7EA7\u5B9D\u77F3 + 1 \u5B9D\u77F3\u5320\u7684\u68F1\u955C -> 1\u7EA720\u54C1\u300D\u914D\u65B9\u4EC5\u5BF9\u8F85\u52A9\u5B9D\u77F3\u751F\u6548\uFF0C\u4E25\u7981\u5356\u4E3B\u52A8\u6280\u80FD\u77F3\uFF01",
+    details: "\u4E3B\u52A8\u6280\u80FD\u77F3\u8BF7\u76F4\u63A5\u5403\u5B9D\u77F3\u5320\u7684\u68F1\u955C\uFF08GCP\uFF09\u6216\u8D70\u8FF7\u5BAB\u9644\u9B54\u53F0\u5347\u54C1\u8D28\uFF0C\u5343\u4E07\u522B\u628A 20 \u7EA7\u4E3B\u52A8\u6280\u80FD\u77F3\u62FF\u53BB\u548C 1 GCP \u5356\u5546\u5E97\u3002",
+    tags: "poe1 gem quality gcp vendor recipe support active \u5B9D\u77F3 \u54C1\u8D28 \u68F1\u955C \u914D\u65B9 \u8F85\u52A9 \u4E3B\u52A8"
+  },
+  {
+    game: "poe1",
+    name: "PoE1 Ring Bench Dual-Res Cap (\u6212\u6307\u5DE5\u827A\u53F0\u53CC\u6297\u4E0A\u9650 T2)",
+    category: "Crafting",
+    summary: "PoE1 \u6212\u6307\u5DE5\u827A\u53F0\u53CC\u6297\u6700\u9AD8\u53EA\u5230 T2\uFF0813\u201316%\uFF09\uFF0C\u6253\u6EE1 20% \u68F1\u5149\u50AC\u5316\u5242\u53EF\u653E\u5927\u81F3 19\u201320%\u3002",
+    details: "\u8BC4\u4F30\u6212\u6307\u8865\u6297\u7F3A\u53E3\u65F6\uFF0C\u4E0D\u8981\u5047\u8BBE\u5DE5\u827A\u53F0\u80FD\u9644\u51FA\u8D85\u8FC7 16%\uFF08\u672A\u50AC\u5316\uFF09\u7684\u53CC\u6297\uFF1B\u642D\u914D\u68F1\u5149\u50AC\u5316\u5242\u662F\u6027\u4EF7\u6BD4\u6700\u9AD8\u7684\u8865\u6297\u624B\u6BB5\u4E4B\u4E00\u3002",
+    tags: "poe1 ring bench craft dual resist prismatic catalyst \u6212\u6307 \u5DE5\u827A\u53F0 \u53CC\u6297 \u68F1\u5149\u50AC\u5316\u5242"
+  },
+  {
+    game: "poe1",
+    name: "PoE1 Flask Quality, Stacking & Basalt Rules (\u836F\u6C34\u54C1\u8D28/\u4E0D\u53E0\u52A0/\u77F3\u5316\u836F\u5242)",
+    category: "Flasks",
+    summary: "\u540C\u7C7B\u57FA\u5E95\u529F\u80FD\u836F\u4E0E\u76F8\u540C\u300C\u836F\u5242\u6548\u679C\u671F\u95F4\u300D\u540E\u7F00\u6C38\u4E0D\u53E0\u52A0\uFF1B\u8840\u84DD\u836F\u54C1\u8D28\u52A0\u56DE\u590D\u91CF\uFF0C\u529F\u80FD\u836F\u54C1\u8D28\u52A0\u6301\u7EED\u65F6\u95F4\uFF1B\u77F3\u5316\u836F\u5242\u7ED9 20% \u66F4\u591A\u62A4\u7532\u800C\u975E\u7269\u7406\u51CF\u4F24\u3002",
+    details: "1) \u542F\u53D1\u77F3/\u9644\u9B54\u77F3\u53EA\u80FD\u7528\u4E8E\u529F\u80FD\u836F\u6C34\uFF08\u4E0D\u80FD\u7528\u4E8E\u8840/\u84DD\u836F\uFF09\uFF1B2) \u9B54\u6CD5\u836F\u6C34\u4E0D\u80FD\u5728\u5DE5\u827A\u53F0\u9501\u524D/\u9501\u540E\uFF0C\u6539\u9020\u77F3\u4F1A\u540C\u65F6\u91CD\u6D17\u524D\u540E\u7F00\uFF1B3) T1 \u836F\u5242\u671F\u95F4\u51CF\u5C11\u8BC5\u5492\u6548\u679C\uFF08iLvl 84+ of the Owl\uFF09\u4E3A 60\u201365%\uFF0C48\u201352% \u662F T3\uFF1B4) 3.15 \u8D77\u77F3\u5316\u836F\u5242\uFF08Basalt Flask\uFF09\u63D0\u4F9B 20% more Armour + 3 \u79D2\u5632\u8BBD\uFF0C\u4E0D\u518D\u7ED9\u989D\u5916 PDR\u3002",
+    tags: "poe1 flask basalt quality stacking curse instilling \u836F\u6C34 \u77F3\u5316 \u54C1\u8D28 \u53E0\u52A0 \u8BC5\u5492 \u542F\u53D1\u77F3"
+  },
+  {
+    game: "poe1",
+    name: "PoE1 Physical Damage Reduction Scaling (\u7269\u7406\u51CF\u4F24\u9012\u589E\u8FB9\u9645\u6536\u76CA)",
+    category: "Defence",
+    summary: "PoE1 \u7269\u7406\u4F24\u5BB3\u51CF\u514D\uFF08PDR\uFF09\u8D8B\u8FD1 90% \u4E0A\u9650\u65F6\u5448\u9012\u589E\u8FB9\u9645\u6536\u76CA\uFF08\u4E0E\u5143\u7D20\u6297\u6027\u76F8\u540C\uFF09\uFF0C\u800C\u975E\u9012\u51CF\u6536\u76CA\u3002",
+    details: "\u4F8B\u5982\u4ECE 70% PDR \u63D0\u5347\u5230 80% PDR\uFF0C\u5B9E\u9645\u627F\u53D7\u7684\u7269\u7406\u4F24\u5BB3\u76F4\u63A5\u51CF\u5C11 1/3\uFF0830% -> 20%\uFF09\uFF0C\u6BCF\u4E00\u70B9\u9AD8\u6BB5\u4F4D PDR \u7684\u771F\u5B9E\u51CF\u4F24\u4EF7\u503C\u8FDC\u9AD8\u4E8E\u4F4E\u6BB5\u4F4D\u3002",
+    tags: "poe1 pdr physical damage reduction armour endurance charge \u7269\u7406\u51CF\u4F24 \u62A4\u7532 \u8010\u529B\u7403"
+  },
+  {
+    game: "poe1",
+    name: "PoE1 Minions & Azmeri Corpse Spectres (\u53EC\u5524\u7269\u52A8\u6001\u8BFB\u8F85\u77F3 / \u7279\u6B8A\u7075\u4F53\u6389\u5730)",
+    category: "Minions",
+    summary: "\u53EC\u5524\u7269\u8F85\u52A9\u5B9D\u77F3\u5B9E\u65F6\u52A8\u6001\u751F\u6548\uFF08\u65E0\u53EC\u5524\u65F6\u6C38\u4E45\u5FEB\u7167\u4F24\u5BB3\uFF09\uFF1B3.24+ \u85CF\u8EAB\u5904\u8131\u7075\u4F53\u5B9D\u77F3\u4F1A\u8BA9\u7279\u6B8A\u7075\u4F53\u5B89\u5168\u6389\u5730\uFF0C\u4F46\u52A1\u5FC5\u5148\u6458\u6389\u5949\u732E\u4E0E\u4EB5\u6E0E\uFF01",
+    details: "PoE1 3.24+ \u5728\u85CF\u8EAB\u5904\u964D\u4F4E\u7075\u4F53\u4E0A\u9650\u6216\u5378\u4E0B\u53EC\u5524\u7075\u4F53\u6280\u80FD\u77F3\u65F6\uFF0C\u7279\u6B8A\u8352\u6797/\u7075\u67E9\u7075\u4F53\uFF08\u5982\u5B8C\u7F8E\u5B88\u62A4\u9F9F\u3001\u5B8C\u7F8E\u7578\u53D8\u5DE8\u517D\uFF09\u4F1A\u5B89\u5168\u6389\u843D\u5728\u85CF\u8EAB\u5904\u5730\u677F\u4E0A\u514D\u8D39\u91CD\u53EC\uFF0C\u4F46\u64CD\u4F5C\u524D\u5FC5\u987B\u5148\u5378\u4E0B\u8840\u8089/\u9AB8\u9AA8/\u62A4\u7532\u5949\u732E\u4E0E\u4EB5\u6E0E\u6280\u80FD\uFF0C\u9632\u6B62\u5C38\u4F53\u88AB\u77AC\u95F4\u5403\u6389\u3002",
+    tags: "poe1 minion spectre azmeri corpse offering desecrate \u53EC\u5524 \u7075\u4F53 \u5B88\u62A4\u9F9F \u5949\u732E \u4EB5\u6E0E"
+  }
+];
+function findPobRoot(game) {
+  const home = poeCopilotHome();
+  let config2 = {};
+  try {
+    const raw = JSON.parse(fs16.readFileSync(path16.join(home, "config.json"), "utf8"));
+    if (raw && typeof raw === "object")
+      config2 = raw;
+  } catch {
+  }
+  const envKeys = game === "poe1" ? ["POB1_ROOT", "POB_DIR"] : ["POB2_ROOT", "POB2_DIR"];
+  const configKey = game === "poe1" ? "pobDir" : "pob2Dir";
+  const candidates = [
+    ...envKeys.map((k) => process.env[k]),
+    typeof config2[configKey] === "string" ? config2[configKey] : void 0,
+    path16.join(home, "pob", game)
+  ];
+  for (const dir of candidates) {
+    if (dir && isHeadlessPobDir(dir)) {
+      const root = path16.resolve(dir);
+      return { root, version: readManifestVersion(root) ?? "unknown" };
+    }
+  }
+  return { root: null, version: "none" };
+}
+function unescapeLuaStr(raw) {
+  return raw.replace(/\\n/g, " ").replace(/\\"/g, '"').replace(/\\\\/g, "\\").trim();
+}
+function parseGemsLua(filePath, game) {
+  if (!fs16.existsSync(filePath))
+    return [];
+  const text = fs16.readFileSync(filePath, "utf8");
+  const entries = [];
+  const blockRe = /\["([^"]+)"\]\s*=\s*\{([\s\S]*?)\n\t\},/g;
+  let m;
+  while ((m = blockRe.exec(text)) !== null) {
+    const gameId = m[1];
+    const body = m[2];
+    const nameMatch = /\bname\s*=\s*"([^"]+)"/.exec(body);
+    if (!nameMatch)
+      continue;
+    const name2 = unescapeLuaStr(nameMatch[1]);
+    const tagStr = /\btagString\s*=\s*"([^"]*)"/.exec(body)?.[1] ?? "";
+    const gemType = /\bgemType\s*=\s*"([^"]*)"/.exec(body)?.[1] ?? "";
+    const maxLvl = /\bnaturalMaxLevel\s*=\s*(\d+)/.exec(body)?.[1] ?? "";
+    const isSupport = /support\s*=\s*true/i.test(body) || /Support/i.test(gemType) || /Support$/i.test(name2);
+    const category = gemType || (isSupport ? "Support Gem" : "Active Skill Gem");
+    const summary = `${category}${tagStr ? ` | ${tagStr}` : ""}${maxLvl ? ` | MaxLv ${maxLvl}` : ""}`;
+    entries.push({
+      id: `${game}:gem:${gameId}`,
+      game,
+      kind: "gem",
+      name: name2,
+      category,
+      summary,
+      details: `${name2} (${gameId}) \u2014 ${summary}`,
+      tags: `${name2} ${category} ${tagStr} ${isSupport ? "support \u8F85\u52A9" : "skill \u4E3B\u52A8\u6280\u80FD"}`,
+      source: "Gems.lua"
+    });
+  }
+  return entries;
+}
+function parseBasesDir(dirPath, game) {
+  const entries = [];
+  const baseTypes = /* @__PURE__ */ new Set();
+  if (!fs16.existsSync(dirPath))
+    return { entries, baseTypes };
+  const files = fs16.readdirSync(dirPath).filter((f) => f.endsWith(".lua"));
+  for (const file of files) {
+    const text = fs16.readFileSync(path16.join(dirPath, file), "utf8");
+    const blockRe = /itemBases\["([^"]+)"\]\s*=\s*\{([\s\S]*?)\n\}/g;
+    let m;
+    while ((m = blockRe.exec(text)) !== null) {
+      const key = unescapeLuaStr(m[1]);
+      const body = m[2];
+      const nameField = /\bname\s*=\s*"([^"]+)"/.exec(body)?.[1];
+      const name2 = nameField ? unescapeLuaStr(nameField) : key;
+      if (!name2 || name2.startsWith("Metadata/"))
+        continue;
+      baseTypes.add(name2);
+      const itemClass = /\btype\s*=\s*"([^"]+)"/.exec(body)?.[1] ?? file.replace(/\.lua$/i, "");
+      const implicit = /\bimplicit\s*=\s*"([^"]*)"/.exec(body)?.[1];
+      const reqLevel = /\blevel\s*=\s*(\d+)/.exec(body)?.[1];
+      const socketLimit = /\bsocketLimit\s*=\s*(\d+)/.exec(body)?.[1];
+      const summaryParts = [
+        itemClass,
+        reqLevel ? `ReqLv ${reqLevel}` : null,
+        socketLimit ? `MaxSockets ${socketLimit}` : null,
+        implicit ? `Implicit: ${unescapeLuaStr(implicit)}` : null
+      ].filter(Boolean);
+      const summary = summaryParts.join(" | ");
+      entries.push({
+        id: `${game}:base:${file}:${key}`,
+        game,
+        kind: "base",
+        name: name2,
+        category: itemClass,
+        summary,
+        details: `${name2} [${itemClass}] \u2014 ${summary}`,
+        tags: `${name2} ${itemClass} ${implicit ? unescapeLuaStr(implicit) : ""} base \u5E95\u6750`,
+        source: `Bases/${file}`
+      });
+    }
+  }
+  return { entries, baseTypes };
+}
+function parseUniquesDir(dirPath, game) {
+  const entries = [];
+  if (!fs16.existsSync(dirPath))
+    return entries;
+  const files = fs16.readdirSync(dirPath).filter((f) => f.endsWith(".lua"));
+  let seq = 0;
+  for (const file of files) {
+    const text = fs16.readFileSync(path16.join(dirPath, file), "utf8");
+    const blockRe = /\[\[([\s\S]*?)\]\]/g;
+    let m;
+    while ((m = blockRe.exec(text)) !== null) {
+      const lines = m[1].split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length < 2)
+        continue;
+      const name2 = lines[0];
+      const baseType = lines[1];
+      const modLines = lines.slice(2).filter((l) => !/^(?:Implicits|Variant|Selected Variant|Source|Upgrade|Has Alt Variant):/i.test(l));
+      const summary = `${baseType} | ${modLines.slice(0, 4).join(" ; ")}`;
+      entries.push({
+        id: `${game}:unique:${file}:${++seq}`,
+        game,
+        kind: "unique",
+        name: name2,
+        category: baseType,
+        summary,
+        details: `${name2} (${baseType})
+${modLines.slice(0, 12).join("\n")}`,
+        tags: `${name2} ${baseType} unique \u6697\u91D1 \u4F20\u5947 ${file.replace(/\.lua$/i, "")}`,
+        source: `Uniques/${file}`
+      });
+    }
+  }
+  return entries;
+}
+function buildFtsQuery(raw) {
+  const tokens = raw.trim().split(/[\s,;|/]+/).map((t) => t.replace(/["'*^()[\]{}:~-]/g, "").trim()).filter((t) => t.length >= 2 && /^[A-Za-z0-9_]+$/.test(t));
+  if (tokens.length === 0)
+    return null;
+  return tokens.map((t) => `"${t}"*`).join(" AND ");
+}
+function scoreEntryInMemory(entry, queryLower, tokens) {
+  const nameL = entry.name.toLowerCase();
+  const catL = entry.category.toLowerCase();
+  const sumL = entry.summary.toLowerCase();
+  const detL = entry.details.toLowerCase();
+  const tagL = entry.tags.toLowerCase();
+  let score = 0;
+  if (nameL === queryLower)
+    score += 100;
+  else if (nameL.includes(queryLower))
+    score += 60;
+  if (tagL.includes(queryLower))
+    score += 35;
+  if (sumL.includes(queryLower))
+    score += 25;
+  if (detL.includes(queryLower))
+    score += 15;
+  let matchedTokens = 0;
+  for (const tok of tokens) {
+    if (nameL.includes(tok)) {
+      score += 20;
+      matchedTokens += 1;
+    } else if (catL.includes(tok) || tagL.includes(tok)) {
+      score += 12;
+      matchedTokens += 1;
+    } else if (sumL.includes(tok) || detL.includes(tok)) {
+      score += 6;
+      matchedTokens += 1;
+    }
+  }
+  if (tokens.length > 0 && matchedTokens === tokens.length)
+    score += 15;
+  return score;
+}
+var OfflineGamedataIndex = class {
+  cache = /* @__PURE__ */ new Map();
+  async ensureLoaded(game, forceRebuild = false) {
+    const existing = this.cache.get(game);
+    const { root: pobRoot, version: pobVersion } = findPobRoot(game);
+    if (existing && !forceRebuild && existing.pobRoot === pobRoot && existing.pobVersion === pobVersion) {
+      return existing;
+    }
+    if (existing?.db) {
+      try {
+        existing.db.close();
+      } catch {
+      }
+    }
+    const entries = [];
+    const baseTypes = /* @__PURE__ */ new Set();
+    let mechSeq = 0;
+    for (const m of VERIFIED_MECHANICS) {
+      if (m.game !== game)
+        continue;
+      entries.push({
+        id: `${game}:mechanic:${++mechSeq}`,
+        kind: "mechanic",
+        source: "verified-mechanics",
+        ...m
+      });
+    }
+    if (pobRoot) {
+      const dataDir = path16.join(pobRoot, "src", "Data");
+      const gems = parseGemsLua(path16.join(dataDir, "Gems.lua"), game);
+      const bases = parseBasesDir(path16.join(dataDir, "Bases"), game);
+      const uniques = parseUniquesDir(path16.join(dataDir, "Uniques"), game);
+      entries.push(...gems, ...bases.entries, ...uniques);
+      for (const b of bases.baseTypes)
+        baseTypes.add(b);
+    }
+    const counts = { gem: 0, base: 0, unique: 0, mechanic: 0 };
+    for (const e of entries)
+      counts[e.kind] += 1;
+    let backend = "memory-fallback";
+    let db = null;
+    let dbPath = null;
+    try {
+      const sqliteMod = await import("node:sqlite");
+      if (sqliteMod?.DatabaseSync) {
+        const dir = path16.join(poeCopilotHome(), "gamedata");
+        fs16.mkdirSync(dir, { recursive: true });
+        const safeVer = pobVersion.replace(/[^A-Za-z0-9._-]+/g, "_");
+        dbPath = path16.join(dir, `gamedata-${game}-${safeVer}-s${SCHEMA_VERSION}.sqlite`);
+        const conn = new sqliteMod.DatabaseSync(dbPath);
+        conn.exec(`
+          CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+          CREATE TABLE IF NOT EXISTS docs (
+            id TEXT PRIMARY KEY,
+            game TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            category TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            details TEXT NOT NULL,
+            tags TEXT NOT NULL,
+            source TEXT NOT NULL
+          );
+          CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
+            id UNINDEXED,
+            name,
+            category,
+            summary,
+            details,
+            tags
+          );
+        `);
+        const fingerprint = `${pobRoot ?? "none"}|${pobVersion}|${entries.length}|v${SCHEMA_VERSION}`;
+        const existingMeta = conn.prepare("SELECT value FROM meta WHERE key = ?").get("fingerprint");
+        if (forceRebuild || !existingMeta || existingMeta.value !== fingerprint) {
+          conn.exec("BEGIN; DELETE FROM docs; DELETE FROM docs_fts;");
+          const insDoc = conn.prepare("INSERT OR REPLACE INTO docs (id, game, kind, name, category, summary, details, tags, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+          const insFts = conn.prepare("INSERT INTO docs_fts (id, name, category, summary, details, tags) VALUES (?, ?, ?, ?, ?, ?)");
+          for (const e of entries) {
+            insDoc.run(e.id, e.game, e.kind, e.name, e.category, e.summary, e.details, e.tags, e.source);
+            insFts.run(e.id, e.name, e.category, e.summary, e.details, e.tags);
+          }
+          conn.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run("fingerprint", fingerprint);
+          conn.exec("COMMIT;");
+        }
+        db = conn;
+        backend = "sqlite-fts5";
+      }
+    } catch {
+      db = null;
+      dbPath = null;
+      backend = "memory-fallback";
+    }
+    const built = {
+      game,
+      pobRoot,
+      pobVersion,
+      backend,
+      dbPath,
+      counts,
+      baseTypes,
+      entries,
+      db
+    };
+    this.cache.set(game, built);
+    return built;
+  }
+  async getKnownBaseTypes(game) {
+    const idx = await this.ensureLoaded(game);
+    return idx.baseTypes;
+  }
+  async search(opts) {
+    const game = opts.game;
+    const kind = opts.kind ?? "all";
+    const limit = Math.min(Math.max(opts.limit ?? 10, 1), 30);
+    const query = opts.query.trim();
+    const idx = await this.ensureLoaded(game, Boolean(opts.forceRebuild));
+    const warnings = [];
+    if (!idx.pobRoot) {
+      warnings.push(`\u672A\u68C0\u6D4B\u5230\u672C\u5730 ${game.toUpperCase()} PoB \u6E90\u7801\u76EE\u5F55\uFF0C\u5F53\u524D\u4EC5\u68C0\u7D22\u5185\u7F6E ${game.toUpperCase()} \u673A\u5236\u9632\u8E29\u5751\u77E5\u8BC6\u5E93\uFF08\u5B89\u88C5 PoB \u540E\u4F1A\u81EA\u52A8\u7D22\u5F15 Gems/Bases/Uniques\uFF09\u3002`);
+    }
+    if (!query) {
+      const sample = idx.entries.filter((e) => kind === "all" || e.kind === kind).slice(0, limit);
+      return {
+        ok: true,
+        game,
+        pobVersion: idx.pobVersion === "none" ? null : idx.pobVersion,
+        backend: idx.backend,
+        dbPath: idx.dbPath,
+        indexedCounts: idx.counts,
+        query,
+        kind,
+        totalMatches: sample.length,
+        hits: sample,
+        warnings
+      };
+    }
+    let hits = [];
+    if (idx.db) {
+      const ftsQ = buildFtsQuery(query);
+      if (ftsQ) {
+        try {
+          const rows = kind === "all" ? idx.db.prepare(`SELECT d.id, d.game, d.kind, d.name, d.category, d.summary, d.details, d.tags, d.source
+                     FROM docs_fts f JOIN docs d ON d.id = f.id
+                     WHERE docs_fts MATCH ?
+                     ORDER BY bm25(docs_fts, 10.0, 5.0, 3.0, 1.5, 4.0)
+                     LIMIT ?`).all(ftsQ, limit) : idx.db.prepare(`SELECT d.id, d.game, d.kind, d.name, d.category, d.summary, d.details, d.tags, d.source
+                     FROM docs_fts f JOIN docs d ON d.id = f.id
+                     WHERE docs_fts MATCH ? AND d.kind = ?
+                     ORDER BY bm25(docs_fts, 10.0, 5.0, 3.0, 1.5, 4.0)
+                     LIMIT ?`).all(ftsQ, kind, limit);
+          hits = rows.map((r) => ({
+            id: String(r.id),
+            game: r.game,
+            kind: r.kind,
+            name: String(r.name),
+            category: String(r.category),
+            summary: String(r.summary),
+            details: String(r.details),
+            tags: String(r.tags),
+            source: String(r.source)
+          }));
+        } catch {
+        }
+      }
+      if (hits.length === 0) {
+        const like = `%${query}%`;
+        const rows = kind === "all" ? idx.db.prepare(`SELECT id, game, kind, name, category, summary, details, tags, source
+                   FROM docs
+                   WHERE name LIKE ? OR summary LIKE ? OR tags LIKE ? OR details LIKE ?
+                   LIMIT ?`).all(like, like, like, like, limit) : idx.db.prepare(`SELECT id, game, kind, name, category, summary, details, tags, source
+                   FROM docs
+                   WHERE kind = ? AND (name LIKE ? OR summary LIKE ? OR tags LIKE ? OR details LIKE ?)
+                   LIMIT ?`).all(kind, like, like, like, like, limit);
+        hits = rows.map((r) => ({
+          id: String(r.id),
+          game: r.game,
+          kind: r.kind,
+          name: String(r.name),
+          category: String(r.category),
+          summary: String(r.summary),
+          details: String(r.details),
+          tags: String(r.tags),
+          source: String(r.source)
+        }));
+      }
+    } else {
+      const qLower = query.toLowerCase();
+      const tokens = qLower.split(/[\s,;|/]+/).filter((t) => t.length >= 1);
+      hits = idx.entries.filter((e) => kind === "all" || e.kind === kind).map((e) => ({ e, s: scoreEntryInMemory(e, qLower, tokens) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, limit).map((x) => x.e);
+    }
+    return {
+      ok: true,
+      game,
+      pobVersion: idx.pobVersion === "none" ? null : idx.pobVersion,
+      backend: idx.backend,
+      dbPath: idx.dbPath,
+      indexedCounts: idx.counts,
+      query,
+      kind,
+      totalMatches: hits.length,
+      hits,
+      warnings
+    };
+  }
+};
+
 // ../runtime/dist/meta.js
 var APP_URI = "ui://poe-copilot/app.html";
 var PANE_META = {
@@ -36056,15 +37404,15 @@ function errResult(error2) {
 }
 
 // ../runtime/dist/session.js
-import fs16 from "node:fs";
+import fs17 from "node:fs";
 import os3 from "node:os";
-import path16 from "node:path";
+import path17 from "node:path";
 function copilotHome() {
-  return process.env.POE_COPILOT_HOME || path16.join(os3.homedir(), ".poe-copilot");
+  return process.env.POE_COPILOT_HOME || path17.join(os3.homedir(), ".poe-copilot");
 }
 function readHomeConfig() {
   try {
-    const raw = JSON.parse(fs16.readFileSync(path16.join(copilotHome(), "config.json"), "utf8"));
+    const raw = JSON.parse(fs17.readFileSync(path17.join(copilotHome(), "config.json"), "utf8"));
     return raw && typeof raw === "object" ? raw : {};
   } catch {
     return {};
@@ -36080,28 +37428,28 @@ function resolvePipelineRoot(cfg) {
     candidates.push(homeCfg.pipelineRoot.trim());
   }
   if (typeof homeCfg.characterMcp === "string" && homeCfg.characterMcp.trim()) {
-    candidates.push(path16.resolve(path16.dirname(homeCfg.characterMcp.trim()), "..", "..", "poe1_cn"));
+    candidates.push(path17.resolve(path17.dirname(homeCfg.characterMcp.trim()), "..", "..", "poe1_cn"));
   }
-  candidates.push(path16.join(copilotHome(), "repos", "poe1cn-pipeline"));
+  candidates.push(path17.join(copilotHome(), "repos", "poe1cn-pipeline"));
   if (cfg.repoRoot) {
-    candidates.push(path16.resolve(cfg.repoRoot, "..", "PathOfBuildingCommunity", "_bdanalysis", "poe1_cn"));
+    candidates.push(path17.resolve(cfg.repoRoot, "..", "PathOfBuildingCommunity", "_bdanalysis", "poe1_cn"));
   }
   for (const c of candidates) {
-    if (c && fs16.existsSync(c))
-      return path16.resolve(c);
+    if (c && fs17.existsSync(c))
+      return path17.resolve(c);
   }
   if (cfg.pipelineRoot)
-    return path16.resolve(cfg.pipelineRoot);
+    return path17.resolve(cfg.pipelineRoot);
   if (process.env.POE_PIPELINE_ROOT)
-    return path16.resolve(process.env.POE_PIPELINE_ROOT);
+    return path17.resolve(process.env.POE_PIPELINE_ROOT);
   return null;
 }
 function fallbackHomeSessionFile() {
-  return path16.join(copilotHome(), "session.txt");
+  return path17.join(copilotHome(), "session.txt");
 }
 function readPipelineConfig(pipelineRoot) {
   try {
-    return JSON.parse(fs16.readFileSync(path16.join(pipelineRoot, "config.json"), "utf8"));
+    return JSON.parse(fs17.readFileSync(path17.join(pipelineRoot, "config.json"), "utf8"));
   } catch {
     return {};
   }
@@ -36109,25 +37457,25 @@ function readPipelineConfig(pipelineRoot) {
 function resolveSessionFile(pipelineRoot) {
   const raw = readPipelineConfig(pipelineRoot);
   if (typeof raw.sessionFile === "string" && raw.sessionFile) {
-    return path16.join(pipelineRoot, raw.sessionFile);
+    return path17.join(pipelineRoot, raw.sessionFile);
   }
-  return path16.join(pipelineRoot, "session.txt");
+  return path17.join(pipelineRoot, "session.txt");
 }
 function normaliseName(value) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 function latestSnapshotIdentity(pipelineRoot) {
   const empty = { accountName: null, characterName: null };
-  const dataDir = path16.join(pipelineRoot, "data");
+  const dataDir = path17.join(pipelineRoot, "data");
   const candidates = [];
   try {
-    const latest = fs16.readFileSync(path16.join(dataDir, "latest.txt"), "utf8").trim();
+    const latest = fs17.readFileSync(path17.join(dataDir, "latest.txt"), "utf8").trim();
     if (latest)
       candidates.push(latest);
   } catch {
   }
   try {
-    const index = JSON.parse(fs16.readFileSync(path16.join(dataDir, "index.json"), "utf8"));
+    const index = JSON.parse(fs17.readFileSync(path17.join(dataDir, "index.json"), "utf8"));
     for (const entry of (index.snapshots ?? []).slice().reverse()) {
       const id = typeof entry.snapshotId === "string" ? entry.snapshotId : "";
       if (id && !candidates.includes(id))
@@ -36136,9 +37484,9 @@ function latestSnapshotIdentity(pipelineRoot) {
   } catch {
   }
   for (const id of candidates) {
-    for (const rel of [path16.join("normalized", "summary.json"), path16.join("raw", "manifest.json")]) {
+    for (const rel of [path17.join("normalized", "summary.json"), path17.join("raw", "manifest.json")]) {
       try {
-        const raw = JSON.parse(fs16.readFileSync(path16.join(dataDir, "snapshots", id, rel), "utf8"));
+        const raw = JSON.parse(fs17.readFileSync(path17.join(dataDir, "snapshots", id, rel), "utf8"));
         const character = raw.character ?? {};
         const identity = {
           accountName: normaliseName(raw.accountName),
@@ -36163,24 +37511,24 @@ function readSessionStatus(cfg) {
   const file = pipelineRoot ? resolveSessionFile(pipelineRoot) : fallbackHomeSessionFile();
   let text = "";
   try {
-    text = fs16.readFileSync(file, "utf8");
+    text = fs17.readFileSync(file, "utf8");
   } catch {
     text = "";
   }
   let savedAt = null;
   try {
-    savedAt = fs16.statSync(file).mtime.toISOString();
+    savedAt = fs17.statSync(file).mtime.toISOString();
   } catch {
     savedAt = null;
   }
   let lastFailure = null;
   if (pipelineRoot) {
     try {
-      const dir = path16.join(pipelineRoot, "data", "failed");
-      const files = fs16.readdirSync(dir).filter((name2) => name2.endsWith(".json")).sort();
+      const dir = path17.join(pipelineRoot, "data", "failed");
+      const files = fs17.readdirSync(dir).filter((name2) => name2.endsWith(".json")).sort();
       const newest = files[files.length - 1];
       if (newest) {
-        const raw = JSON.parse(fs16.readFileSync(path16.join(dir, newest), "utf8"));
+        const raw = JSON.parse(fs17.readFileSync(path17.join(dir, newest), "utf8"));
         const errors = Array.isArray(raw.errors) ? raw.errors.map(String) : [];
         lastFailure = {
           snapshotId: typeof raw.snapshotId === "string" ? raw.snapshotId : newest.replace(/\.json$/, ""),
@@ -36222,7 +37570,7 @@ function readPipelineAccount(cfg) {
     accountName: typeof raw.accountName === "string" ? raw.accountName : null,
     characterName: typeof raw.characterName === "string" ? raw.characterName : null,
     league: typeof raw.league === "string" ? raw.league : null,
-    configFile: path16.join(pipelineRoot, "config.json")
+    configFile: path17.join(pipelineRoot, "config.json")
   };
 }
 function updatePipelineAccount(cfg, input) {
@@ -36232,21 +37580,21 @@ function updatePipelineAccount(cfg, input) {
   const accountName = String(input.accountName ?? "").trim();
   if (!accountName)
     return { ok: false, error: "accountName \u4E0D\u80FD\u4E3A\u7A7A" };
-  const configFile = path16.join(pipelineRoot, "config.json");
+  const configFile = path17.join(pipelineRoot, "config.json");
   try {
     let conf;
     try {
-      conf = JSON.parse(fs16.readFileSync(configFile, "utf8"));
+      conf = JSON.parse(fs17.readFileSync(configFile, "utf8"));
     } catch {
-      const exampleFile = path16.join(pipelineRoot, "config.example.json");
-      conf = JSON.parse(fs16.readFileSync(exampleFile, "utf8"));
+      const exampleFile = path17.join(pipelineRoot, "config.example.json");
+      conf = JSON.parse(fs17.readFileSync(exampleFile, "utf8"));
     }
     conf.accountName = accountName;
     if (input.characterName)
       conf.characterName = String(input.characterName).trim();
     if (input.league)
       conf.league = String(input.league).trim();
-    fs16.writeFileSync(configFile, JSON.stringify(conf, null, 2) + "\n", "utf8");
+    fs17.writeFileSync(configFile, JSON.stringify(conf, null, 2) + "\n", "utf8");
     return {
       ok: true,
       accountName,
@@ -36264,24 +37612,24 @@ function writeSessionCookie(cfg, raw) {
   const pipelineRoot = resolvePipelineRoot(cfg);
   const file = pipelineRoot ? resolveSessionFile(pipelineRoot) : fallbackHomeSessionFile();
   try {
-    fs16.mkdirSync(path16.dirname(file), { recursive: true });
-    fs16.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}
+    fs17.mkdirSync(path17.dirname(file), { recursive: true });
+    fs17.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}
 `, "utf8");
-    return { ok: true, savedAt: fs16.statSync(file).mtime.toISOString(), sessionFile: file };
+    return { ok: true, savedAt: fs17.statSync(file).mtime.toISOString(), sessionFile: file };
   } catch (error2) {
     return { ok: false, error: error2 instanceof Error ? error2.message : String(error2) };
   }
 }
 
 // ../runtime/dist/runtime.js
-import fs17 from "node:fs";
-import path17 from "node:path";
+import fs18 from "node:fs";
+import path18 from "node:path";
 function readMainSkillHints(dataDir) {
   try {
-    const file = path17.join(dataDir, "pob-main-skill-hints.json");
-    if (!fs17.existsSync(file))
+    const file = path18.join(dataDir, "pob-main-skill-hints.json");
+    if (!fs18.existsSync(file))
       return {};
-    const parsed = JSON.parse(fs17.readFileSync(file, "utf8"));
+    const parsed = JSON.parse(fs18.readFileSync(file, "utf8"));
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -36289,8 +37637,8 @@ function readMainSkillHints(dataDir) {
 }
 function writeMainSkillHints(dataDir, hints) {
   try {
-    fs17.mkdirSync(dataDir, { recursive: true });
-    fs17.writeFileSync(path17.join(dataDir, "pob-main-skill-hints.json"), JSON.stringify(hints, null, 2), "utf8");
+    fs18.mkdirSync(dataDir, { recursive: true });
+    fs18.writeFileSync(path18.join(dataDir, "pob-main-skill-hints.json"), JSON.stringify(hints, null, 2), "utf8");
   } catch {
   }
 }
@@ -36305,6 +37653,7 @@ var CopilotRuntime = class {
   dossiers;
   shoppingList;
   milestones;
+  gamedata;
   /** Cross-harness UI state (active panel, preferences) kept in the shared data dir. */
   uiState;
   appraisalJobs = /* @__PURE__ */ new Map();
@@ -36323,13 +37672,64 @@ var CopilotRuntime = class {
     this.dossiers = new CharacterDossierStore(cfg.dataDir);
     this.shoppingList = new ShoppingListStore(cfg.dataDir);
     this.milestones = new MilestoneHistoryStore(cfg.dataDir);
+    this.gamedata = new OfflineGamedataIndex();
     this.uiState = new UiStateStore(cfg.dataDir);
+  }
+  /** Fetch live CN D:E / D:C exchange rates via poecurrency.top (0 trade API rate-limit cost). */
+  async fetchLiveExchangeRates(game, league, cacheMode = "prefer_cache", maxAgeSec = 21600) {
+    const rates = {
+      divineToExalted: null,
+      divineToChaos: null,
+      chaosToExalted: null,
+      source: "poecurrency.top",
+      fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    try {
+      const divRes = await this.upstream.searchTrade({
+        game,
+        league,
+        term: "\u795E\u5723\u77F3",
+        cacheMode,
+        maxAgeSec
+      });
+      const parsedDiv = parseExchangeRateFromTradeResult(divRes, "\u795E\u5723\u77F3");
+      if (parsedDiv.divineToExalted)
+        rates.divineToExalted = parsedDiv.divineToExalted;
+      if (parsedDiv.divineToChaos)
+        rates.divineToChaos = parsedDiv.divineToChaos;
+      if (divRes.freshness?.fetchedAt)
+        rates.fetchedAt = divRes.freshness.fetchedAt;
+    } catch {
+    }
+    if (game === "poe2" && !rates.chaosToExalted) {
+      try {
+        const chaosRes = await this.upstream.searchTrade({
+          game,
+          league,
+          term: "\u6DF7\u6C8C\u77F3",
+          cacheMode,
+          maxAgeSec
+        });
+        const parsedChaos = parseExchangeRateFromTradeResult(chaosRes, "\u6DF7\u6C8C\u77F3");
+        if (parsedChaos.chaosToExalted)
+          rates.chaosToExalted = parsedChaos.chaosToExalted;
+        if (parsedChaos.divineToChaos && !rates.divineToChaos)
+          rates.divineToChaos = parsedChaos.divineToChaos;
+        if (parsedChaos.divineToExalted && !rates.divineToExalted)
+          rates.divineToExalted = parsedChaos.divineToExalted;
+      } catch {
+      }
+    }
+    if (!rates.divineToChaos && rates.divineToExalted && rates.divineToExalted > 0 && rates.chaosToExalted && rates.chaosToExalted > 0) {
+      rates.divineToChaos = round2(rates.divineToExalted / rates.chaosToExalted);
+    }
+    return rates;
   }
   /** Fast (<1ms) mtime fingerprint of every shared file in dataDir for cross-harness sync. */
   getSharedStamp() {
     const mtime = (rel) => {
       try {
-        return Math.round(fs17.statSync(path17.join(this.cfg.dataDir, rel)).mtimeMs);
+        return Math.round(fs18.statSync(path18.join(this.cfg.dataDir, rel)).mtimeMs);
       } catch {
         return 0;
       }
@@ -37474,7 +38874,7 @@ var CopilotRuntime = class {
     const preFailures = /* @__PURE__ */ new Map();
     const poeVariants = [];
     const notes = [
-      `\u57FA\u7EBF\u6765\u81EA\u5F53\u524D\u5FEB\u7167\u7684\u6574\u5957 PoB\uFF08${path17.basename(xmlPath)} \xB7 \u5FEB\u7167 ${snapshotId}\uFF09\uFF1B\u6BCF\u4E2A\u5019\u9009/\u7EC4\u5408\u90FD\u66FF\u6362\u5230\u5F53\u524D build \u4E0A\u91CD\u65B0\u5B9E\u7B97\uFF0C\u5355\u4EF6\u5F3A\u4E0D\u5F3A\u4E0D\u770B\u5B64\u7ACB\u9762\u677F\u3002`
+      `\u57FA\u7EBF\u6765\u81EA\u5F53\u524D\u5FEB\u7167\u7684\u6574\u5957 PoB\uFF08${path18.basename(xmlPath)} \xB7 \u5FEB\u7167 ${snapshotId}\uFF09\uFF1B\u6BCF\u4E2A\u5019\u9009/\u7EC4\u5408\u90FD\u66FF\u6362\u5230\u5F53\u524D build \u4E0A\u91CD\u65B0\u5B9E\u7B97\uFF0C\u5355\u4EF6\u5F3A\u4E0D\u5F3A\u4E0D\u770B\u5B64\u7ACB\u9762\u677F\u3002`
     ];
     for (const [i, v] of (opts.variants ?? []).entries()) {
       const id = v.id ?? `manual-${i + 1}`;
@@ -37855,8 +39255,8 @@ var CopilotRuntime = class {
     return updatePipelineAccount(this.cfg, input);
   }
   readUiHtml() {
-    if (fs17.existsSync(this.cfg.uiHtmlPath)) {
-      return fs17.readFileSync(this.cfg.uiHtmlPath, "utf8");
+    if (fs18.existsSync(this.cfg.uiHtmlPath)) {
+      return fs18.readFileSync(this.cfg.uiHtmlPath, "utf8");
     }
     return `<!doctype html>
 <html lang="zh-CN">
@@ -38115,19 +39515,20 @@ ${topGaps}` : "\n\u5F53\u524D\u786C\u89C4\u5219\u65E0\u7EA2/\u9EC4\u706F\u7F3A\u
 }
 
 // ../runtime/dist/tools.js
-import fs19 from "node:fs";
-import path19 from "node:path";
+import fs20 from "node:fs";
+import os5 from "node:os";
+import path20 from "node:path";
 import { createHash } from "node:crypto";
 
 // ../runtime/dist/pipeline-runner.js
-import fs18 from "node:fs";
+import fs19 from "node:fs";
 import os4 from "node:os";
-import path18 from "node:path";
+import path19 from "node:path";
 import { spawnSync as spawnSync2 } from "node:child_process";
-var PORTABLE_ROOT = path18.join(os4.homedir(), ".poe-copilot", "tools");
+var PORTABLE_ROOT = path19.join(os4.homedir(), ".poe-copilot", "tools");
 function isExecutable(file) {
   try {
-    fs18.accessSync(file, fs18.constants.X_OK);
+    fs19.accessSync(file, fs19.constants.X_OK);
     return true;
   } catch {
     return false;
@@ -38144,9 +39545,9 @@ function poe1Runner() {
   const candidates = [];
   if (process.env.POE1CN_PS)
     candidates.push(process.env.POE1CN_PS);
-  candidates.push(path18.join(PORTABLE_ROOT, "pwsh", "pwsh"), "pwsh");
+  candidates.push(path19.join(PORTABLE_ROOT, "pwsh", "pwsh"), "pwsh");
   for (const candidate of candidates) {
-    if (candidate.includes(path18.sep) && !isExecutable(candidate))
+    if (candidate.includes(path19.sep) && !isExecutable(candidate))
       continue;
     const probe = spawnSync2(candidate, ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"], {
       encoding: "utf8",
@@ -38155,10 +39556,10 @@ function poe1Runner() {
     if (probe.status !== 0)
       continue;
     process.env.POE1CN_PS = candidate;
-    const shimDir = path18.join(PORTABLE_ROOT, "bin");
-    const parts = (process.env.PATH ?? "").split(path18.delimiter).filter(Boolean);
-    if (fs18.existsSync(shimDir) && !parts.includes(shimDir)) {
-      process.env.PATH = [shimDir, ...parts].join(path18.delimiter);
+    const shimDir = path19.join(PORTABLE_ROOT, "bin");
+    const parts = (process.env.PATH ?? "").split(path19.delimiter).filter(Boolean);
+    if (fs19.existsSync(shimDir) && !parts.includes(shimDir)) {
+      process.env.PATH = [shimDir, ...parts].join(path19.delimiter);
     }
     cached2 = { ok: true, command: candidate };
     return cached2;
@@ -38772,7 +40173,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
         try {
           let xmlHash;
           try {
-            xmlHash = createHash("sha256").update(fs19.readFileSync(xmlPath)).digest("hex").slice(0, 16);
+            xmlHash = createHash("sha256").update(fs20.readFileSync(xmlPath)).digest("hex").slice(0, 16);
           } catch {
             xmlHash = void 0;
           }
@@ -39578,7 +40979,7 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
         triggerReason: "manual",
         scan
       });
-      const displayLabel = isAdHocXml ? path19.basename(xmlPath, ".xml") : `${snap.character.name} Lv${snap.character.level}`;
+      const displayLabel = isAdHocXml ? path20.basename(xmlPath, ".xml") : `${snap.character.name} Lv${snap.character.level}`;
       const lines = [
         `[PoB ${game.toUpperCase()} \u5929\u8D4B\u626B\u63CF \xB7 ${displayLabel} \xB7 ${scan.calcMs}ms] \u6392\u5E8F=${scan.sortBy} \u6B65\u6570\u2264${scan.maxDist} \u8BD1\u540D=${scan.translationSource ?? "en"}`
       ];
@@ -40062,7 +41463,9 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
     inputSchema: {
       game: gameEnum,
       ascendancy: external_exports.string().optional(),
-      skillQuery: external_exports.string().optional(),
+      skillQuery: external_exports.string().optional().describe('Supports inline !negation, e.g. "Spark !Mageblood"'),
+      exclude: external_exports.array(external_exports.string()).optional().describe('Terms to exclude, e.g. ["Mageblood","Headhunter"]'),
+      preset: external_exports.enum(["sleeper", "league_start", "boss_killer", "hc_tank"]).optional(),
       onlyWithPobbIn: external_exports.boolean().optional(),
       limit: external_exports.number().int().min(1).max(30).optional(),
       autoImportTop: external_exports.number().int().min(0).max(5).optional(),
@@ -40074,6 +41477,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
         game: args.game ?? "poe1",
         ascendancy: args.ascendancy,
         skillQuery: args.skillQuery,
+        exclude: args.exclude,
+        preset: args.preset,
         onlyWithPobbIn: args.onlyWithPobbIn ?? true,
         limit: args.limit ?? 12,
         autoImportTop: args.autoImportTop ?? 0,
@@ -40110,6 +41515,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
       game: gameEnum,
       ascendancy: external_exports.string().optional(),
       skillQuery: external_exports.string().optional(),
+      exclude: external_exports.array(external_exports.string()).optional(),
+      preset: external_exports.enum(["sleeper", "league_start", "boss_killer", "hc_tank"]).optional(),
       autoImportTop: external_exports.number().int().min(0).max(5).optional(),
       forceRefresh: external_exports.boolean().optional()
     },
@@ -40120,6 +41527,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
         game: args.game ?? "poe1",
         ascendancy: args.ascendancy,
         skillQuery: args.skillQuery,
+        exclude: args.exclude,
+        preset: args.preset,
         onlyWithPobbIn: true,
         limit: 12,
         autoImportTop: args.autoImportTop ?? 0,
@@ -40705,9 +42114,9 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
     const html = renderShareableReportHtml(state);
     const safeChar = state.snapshot.character.name.replace(/[\\/:*?"<>|]+/g, "_");
     const fileName = `${safeChar}-${state.snapshot.snapshotId}-share.html`;
-    const targetPath = args.outPath ? path19.resolve(args.outPath) : path19.join(runtime.cfg.dataDir, "exports", fileName);
-    fs19.mkdirSync(path19.dirname(targetPath), { recursive: true });
-    fs19.writeFileSync(targetPath, html, "utf8");
+    const targetPath = args.outPath ? path20.resolve(args.outPath) : path20.join(runtime.cfg.dataDir, "exports", fileName);
+    fs20.mkdirSync(path20.dirname(targetPath), { recursive: true });
+    fs20.writeFileSync(targetPath, html, "utf8");
     return {
       path: targetPath,
       fileName,
@@ -41231,23 +42640,457 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
       return errResult(error2);
     }
   });
+  const craftStepSchema = external_exports.object({
+    name: external_exports.string().optional(),
+    attemptCostDivine: external_exports.number().min(0),
+    hitProbability: external_exports.number().gt(0).lte(1),
+    brickProbability: external_exports.number().min(0).lt(1).optional(),
+    restartOnBrick: external_exports.boolean().optional()
+  });
+  const craftPlanSchema = external_exports.object({
+    baseCostDivine: external_exports.number().min(0),
+    attemptCostDivine: external_exports.number().min(0).optional(),
+    hitProbability: external_exports.number().gt(0).lte(1).optional(),
+    brickProbability: external_exports.number().min(0).lt(1).optional(),
+    steps: external_exports.array(craftStepSchema).optional(),
+    method: external_exports.string().optional()
+  });
+  const evCandidateSchema = external_exports.object({
+    id: external_exports.string().optional(),
+    title: external_exports.string().min(1),
+    slot: external_exports.string().optional(),
+    deltaDps: external_exports.number().nullable().optional(),
+    deltaDpsPct: external_exports.number().nullable().optional(),
+    deltaEhp: external_exports.number().nullable().optional(),
+    deltaEhpPct: external_exports.number().nullable().optional(),
+    deltaPhysMaxHit: external_exports.number().nullable().optional(),
+    deltaLife: external_exports.number().nullable().optional(),
+    buyPrice: external_exports.object({ amount: external_exports.number().min(0), currency: external_exports.string().min(1) }).nullable().optional(),
+    buyPriceDivine: external_exports.number().min(0).nullable().optional(),
+    craftPlan: craftPlanSchema.nullable().optional(),
+    pobItemText: external_exports.string().optional().describe("Optional PoB item text; auto-runs pob_diff_item if deltas omitted"),
+    note: external_exports.string().optional()
+  });
+  const runUpgradeEv = async (args) => {
+    const game = args.game ?? "poe1";
+    const ctx = runtime.activeContextByGame[game];
+    const rates = args.useLiveRates !== false ? await runtime.fetchLiveExchangeRates(game, ctx?.league ?? void 0).catch(() => ({ source: "none" })) : { source: "none" };
+    const resolvedCandidates = [];
+    for (const c of args.candidates) {
+      let deltaDps = c.deltaDps ?? null;
+      let deltaDpsPct = c.deltaDpsPct ?? null;
+      let deltaEhp = c.deltaEhp ?? null;
+      let deltaEhpPct = c.deltaEhpPct ?? null;
+      let deltaPhysMaxHit = c.deltaPhysMaxHit ?? null;
+      let deltaLife = c.deltaLife ?? null;
+      if (c.pobItemText && deltaDps == null && deltaEhp == null && ctx?.pobXmlPath) {
+        try {
+          const diff = await runtime.upstream.diffPobItem({
+            game,
+            xmlPath: ctx.pobXmlPath,
+            slotName: c.slot,
+            itemText: c.pobItemText
+          });
+          deltaDps = diff.delta.primaryDps;
+          deltaDpsPct = diff.delta.primaryDpsPct ?? null;
+          deltaEhp = diff.delta.totalEhp;
+          const beforeEhp = diff.before?.defence?.totalEhp;
+          deltaEhpPct = beforeEhp && beforeEhp > 0 ? Math.round(diff.delta.totalEhp / beforeEhp * 1e3) / 10 : null;
+          deltaPhysMaxHit = diff.delta.physMaxHit;
+          deltaLife = diff.delta.life;
+        } catch {
+        }
+      }
+      resolvedCandidates.push({
+        id: c.id,
+        title: c.title,
+        slot: c.slot ?? null,
+        deltaDps,
+        deltaDpsPct,
+        deltaEhp,
+        deltaEhpPct,
+        deltaPhysMaxHit,
+        deltaLife,
+        buyPrice: c.buyPrice ?? null,
+        buyPriceDivine: c.buyPriceDivine ?? null,
+        craftPlan: c.craftPlan ?? null,
+        note: c.note ?? null
+      });
+    }
+    return evaluateUpgradeEv({
+      candidates: resolvedCandidates,
+      rates,
+      strategy: args.strategy ?? "balanced",
+      currentLiquidDivine: args.currentLiquidDivine ?? null,
+      divPerHour: args.divPerHour ?? null
+    });
+  };
+  registrar.registerTool("evaluate_upgrade_ev", {
+    title: "Rank upgrades by DPS/EHP per Divine & Buy-vs-Craft EV (mean/P80/P90)",
+    description: "Deterministically rank gear upgrade candidates by DPS/EHP per Divine, exact geometric craft EV (mean / P50 / P63 / P80 / P90 safety budget with brick restarts), Buy-vs-Craft verdict, and hours_to_fund. Automatically uses live poecurrency.top exchange rates and optionally runs pob_diff_item when pobItemText is supplied.",
+    inputSchema: {
+      game: gameEnum,
+      strategy: external_exports.enum(["survival-first", "balanced", "dps-first"]).optional(),
+      currentLiquidDivine: external_exports.number().min(0).optional(),
+      divPerHour: external_exports.number().positive().optional(),
+      useLiveRates: external_exports.boolean().optional(),
+      candidates: external_exports.array(evCandidateSchema).min(1)
+    }
+  }, async (args) => {
+    try {
+      const report = await runUpgradeEv(args);
+      return okResult(report.summaryText, report);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_evaluate_upgrade_ev", {
+    title: "App zero-token upgrade EV & Buy-vs-Craft calculator",
+    description: "Zero-token UI calculator for Buy-vs-Craft EV (mean/P50/P80/P90) and DPS/EHP per Divine ranking.",
+    inputSchema: {
+      game: gameEnum,
+      strategy: external_exports.enum(["survival-first", "balanced", "dps-first"]).optional(),
+      currentLiquidDivine: external_exports.number().min(0).optional(),
+      divPerHour: external_exports.number().positive().optional(),
+      useLiveRates: external_exports.boolean().optional(),
+      candidates: external_exports.array(evCandidateSchema).min(1)
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const report = await runUpgradeEv(args);
+      return okResult("ok", report);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  const resolveGameFilterDir = (game) => {
+    const folder = game === "poe2" ? "Path of Exile 2" : "Path of Exile";
+    return path20.join(os5.homedir(), "Documents", "My Games", folder);
+  };
+  const buildMilestoneFilter = async (args) => {
+    const game = args.game ?? "poe1";
+    const dashboard = await runtime.buildDashboardState({
+      game,
+      goalId: args.goalId,
+      snapshot: args.snapshot,
+      includeUpstreamHealth: false
+    });
+    const knownBaseTypes = await runtime.gamedata.getKnownBaseTypes(game).catch(() => /* @__PURE__ */ new Set());
+    const generated = generateMilestoneFilterPatch({
+      game,
+      snapshot: dashboard.snapshot,
+      goal: dashboard.activeGoal,
+      report: dashboard.report,
+      shoppingList: dashboard.shoppingList ?? [],
+      extraBaseTypes: args.extraBaseTypes,
+      extraUniques: args.extraUniques,
+      minItemLevel: args.minItemLevel ?? null,
+      knownBaseTypes
+    });
+    let savedPath = null;
+    if (args.saveToGameDir) {
+      const targetDir = resolveGameFilterDir(game);
+      fs20.mkdirSync(targetDir, { recursive: true });
+      savedPath = path20.join(targetDir, generated.fileName);
+      fs20.writeFileSync(savedPath, generated.filterText, "utf8");
+    }
+    return { ...generated, savedPath };
+  };
+  registrar.registerTool("generate_loot_filter", {
+    title: "Generate build-aware milestone-diff .filter patch (PoE1 / PoE2 1.0)",
+    description: "Generate a validated PoE1 or PoE2 1.0 `.filter` patch spotlighting ONLY the next-tier upgrade base types, chase uniques, jewels, and craft materials needed by the character active shopping list, milestones, roadmap, and resist gaps. Optionally saves to Documents/My Games/Path of Exile [2]/poe_copilot_*.filter without overwriting user filters.",
+    inputSchema: {
+      game: gameEnum,
+      goalId: external_exports.string().optional(),
+      snapshot: external_exports.string().optional(),
+      extraBaseTypes: external_exports.array(external_exports.string()).optional(),
+      extraUniques: external_exports.array(external_exports.string()).optional(),
+      minItemLevel: external_exports.number().int().min(1).max(100).optional(),
+      saveToGameDir: external_exports.boolean().optional()
+    }
+  }, async (args) => {
+    try {
+      const res = await buildMilestoneFilter(args);
+      const summary = [
+        `\u5DF2\u751F\u6210 ${res.game.toUpperCase()} \u91CC\u7A0B\u7891\u8FC7\u6EE4\u5668\u8865\u4E01\uFF1A\`${res.fileName}\`\uFF08${res.targetCount} \u7EC4\u76EE\u6807\uFF0C${res.validation.blockCount} \u4E2A\u89C4\u5219\u5757\uFF0C\u6821\u9A8C ${res.validation.ok ? "\u2705 \u901A\u8FC7" : `\u274C ${res.validation.errors.length} \u9519`}\uFF09`,
+        res.savedPath ? `\u5DF2\u5199\u5165\u6E38\u620F\u8FC7\u6EE4\u5668\u76EE\u5F55\uFF1A${res.savedPath}` : "\uFF08\u672A\u5199\u5165\u78C1\u76D8\uFF1B\u4F20 saveToGameDir=true \u53EF\u76F4\u63A5\u4FDD\u5B58\u81F3 My Games \u8FC7\u6EE4\u5668\u76EE\u5F55\uFF09",
+        ...res.targets.map((t) => `- [${t.label}] ${t.baseTypes.slice(0, 6).join(" / ")} \u2014 ${t.reason}`)
+      ].join("\n");
+      return okResult(summary, res);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("validate_loot_filter", {
+    title: "Validate a PoE1 or PoE2 1.0 .filter file or text",
+    description: "Check a `.filter` script (raw text or local filePath) for syntax errors, PoE1-vs-PoE2 cross-game keyword mistakes (e.g. LinkedSockets/ElderItem in PoE2 1.0), RGB/FontSize/Sound ranges, and local PoB BaseType existence.",
+    inputSchema: {
+      game: gameEnum,
+      filterText: external_exports.string().optional(),
+      filePath: external_exports.string().optional()
+    }
+  }, async (args) => {
+    try {
+      const game = args.game ?? "poe1";
+      let text = args.filterText ?? "";
+      if (!text && args.filePath) {
+        text = fs20.readFileSync(path20.resolve(args.filePath), "utf8");
+      }
+      if (!text.trim())
+        throw new Error("\u8BF7\u63D0\u4F9B filterText \u6216\u6709\u6548\u7684 filePath");
+      const knownBaseTypes = await runtime.gamedata.getKnownBaseTypes(game).catch(() => /* @__PURE__ */ new Set());
+      const report = validateLootFilter(text, { game, knownBaseTypes });
+      const summary = [
+        `[${game.toUpperCase()} \u8FC7\u6EE4\u5668\u6821\u9A8C] ${report.ok ? "\u2705 \u901A\u8FC7" : `\u274C \u53D1\u73B0 ${report.errors.length} \u4E2A\u9519\u8BEF`}\uFF08${report.blockCount} \u4E2A\u89C4\u5219\u5757\uFF0C${report.lineCount} \u884C\uFF0C${report.warnings.length} \u6761\u544A\u8B66\uFF09`,
+        ...report.errors.slice(0, 10).map((e) => `- [ERR L${e.line}] ${e.code}: ${e.message}`),
+        ...report.warnings.slice(0, 10).map((w) => `- [WARN L${w.line}] ${w.code}: ${w.message}`)
+      ].join("\n");
+      return okResult(summary, report);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_generate_loot_filter", {
+    title: "App zero-token milestone loot filter generator",
+    description: "Zero-token UI action to generate, validate, and optionally save a milestone-diff .filter patch.",
+    inputSchema: {
+      game: gameEnum,
+      goalId: external_exports.string().optional(),
+      snapshot: external_exports.string().optional(),
+      extraBaseTypes: external_exports.array(external_exports.string()).optional(),
+      extraUniques: external_exports.array(external_exports.string()).optional(),
+      minItemLevel: external_exports.number().int().min(1).max(100).optional(),
+      saveToGameDir: external_exports.boolean().optional()
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const res = await buildMilestoneFilter(args);
+      return okResult("ok", res);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("search_gamedata", {
+    title: "Search offline PoE1 / PoE2 1.0 SQLite FTS5 knowledge base",
+    description: "Query the locally indexed PoE1 or PoE2 1.0 gamedata (Gems, BaseTypes, Uniques parsed directly from local PoB src/Data + curated game-scoped mechanics guardrails) via SQLite FTS5 to prevent PoE1<->PoE2 mechanics hallucinations.",
+    inputSchema: {
+      game: gameEnum,
+      query: external_exports.string().describe('Keyword in EN or ZH, e.g. "Oil Grenade", "Withered Wand", "\u683C\u6321", "\u9884\u5146"'),
+      kind: external_exports.enum(["all", "gem", "base", "unique", "mechanic"]).optional(),
+      limit: external_exports.number().int().min(1).max(30).optional(),
+      forceRebuild: external_exports.boolean().optional()
+    }
+  }, async (args) => {
+    try {
+      const game = args.game ?? "poe1";
+      const res = await runtime.gamedata.search({
+        game,
+        query: args.query,
+        kind: args.kind ?? "all",
+        limit: args.limit ?? 10,
+        forceRebuild: Boolean(args.forceRebuild)
+      });
+      const lines = [
+        `[${res.game.toUpperCase()} \u79BB\u7EBF\u77E5\u8BC6\u5E93 \xB7 PoB ${res.pobVersion ?? "\u672A\u5B89\u88C5"} \xB7 ${res.backend}] \u7D22\u5F15\u89C4\u6A21\uFF1A\u6280\u80FD ${res.indexedCounts.gem} / \u5E95\u6750 ${res.indexedCounts.base} / \u6697\u91D1 ${res.indexedCounts.unique} / \u673A\u5236 ${res.indexedCounts.mechanic}\uFF1B\u547D\u4E2D ${res.hits.length} \u6761\uFF1A`,
+        ...res.warnings.map((w) => `\u26A0 ${w}`),
+        ...res.hits.map((h, i) => `${i + 1}. [${h.kind}] **${h.name}** (${h.category}) \u2014 ${h.summary}`)
+      ];
+      return okResult(lines.join("\n"), res);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_search_gamedata", {
+    title: "App zero-token offline SQLite FTS5 gamedata search",
+    description: "Zero-token UI query against the local PoE1/PoE2 SQLite FTS5 gamedata & mechanics index.",
+    inputSchema: {
+      game: gameEnum,
+      query: external_exports.string(),
+      kind: external_exports.enum(["all", "gem", "base", "unique", "mechanic"]).optional(),
+      limit: external_exports.number().int().min(1).max(30).optional(),
+      forceRebuild: external_exports.boolean().optional()
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const res = await runtime.gamedata.search({
+        game: args.game ?? "poe1",
+        query: args.query,
+        kind: args.kind ?? "all",
+        limit: args.limit ?? 15,
+        forceRebuild: Boolean(args.forceRebuild)
+      });
+      return okResult("ok", res);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_validate_loot_filter", {
+    title: "App zero-token .filter grammar & BaseType validator",
+    description: "Zero-token UI validator checking PoE1/PoE2 1.0 filter syntax, forbidden cross-game keywords, and local BaseTypes.",
+    inputSchema: {
+      game: gameEnum,
+      filterText: external_exports.string().min(1)
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const game = args.game ?? "poe1";
+      const knownBaseTypes = await runtime.gamedata.getKnownBaseTypes(game).catch(() => /* @__PURE__ */ new Set());
+      const report = validateLootFilter(args.filterText, { game, knownBaseTypes });
+      return okResult("ok", report);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  const resolveXmlForSandbox = async (game, xmlPath, snapshot) => {
+    if (xmlPath)
+      return xmlPath;
+    const snap = await runtime.upstream.getCharacterSnapshot(game, snapshot);
+    const resolved = await runtime.resolveSnapshotPobXml(game, snap.snapshotId, true, {
+      characterName: snap.character.name,
+      snapshotGeneratedAt: snap.generatedAt
+    });
+    if (!resolved) {
+      throw new Error(`\u5F53\u524D\u5FEB\u7167 ${snap.snapshotId} \u65E0\u53EF\u7528\u7684 PoB XML`);
+    }
+    return resolved;
+  };
+  registrar.registerTool("pob_simulate_gem", {
+    title: "Simulate main-skill gem level, quality, toggle, or support swap in PoB",
+    description: "Zero-mutation PoB simulation on the active main socket group: adjust gem level/quality, toggle enabled, or swap a support gem by English name and return exact before/after/delta DPS & EHP.",
+    inputSchema: {
+      game: gameEnum,
+      snapshot: external_exports.string().optional(),
+      xmlPath: external_exports.string().optional(),
+      gemIndex: external_exports.number().int().min(1),
+      level: external_exports.number().int().min(1).max(40).optional(),
+      quality: external_exports.number().int().min(0).max(30).optional(),
+      enabled: external_exports.boolean().optional(),
+      replaceWithName: external_exports.string().optional()
+    }
+  }, async (args) => {
+    try {
+      const game = args.game ?? "poe1";
+      const xmlPath = await resolveXmlForSandbox(game, args.xmlPath, args.snapshot);
+      const res = await runtime.upstream.simulatePobGem({
+        game,
+        xmlPath,
+        gemIndex: args.gemIndex,
+        level: args.level,
+        quality: args.quality,
+        enabled: args.enabled,
+        replaceWithName: args.replaceWithName
+      });
+      const d = res.delta;
+      const summary = [
+        `[PoB \u5B9D\u77F3\u8BD5\u7B97 \xB7 #${res.gemIndex} \xB7 ${res.calcMs}ms] ${res.beforeGem.name} (${res.beforeGem.level}/${res.beforeGem.quality}) \u2192 ${res.afterGem.name} (${res.afterGem.level}/${res.afterGem.quality})`,
+        `\u0394DPS ${d.primaryDps >= 0 ? "+" : ""}${d.primaryDps} (${d.primaryDpsPct != null ? `${d.primaryDpsPct >= 0 ? "+" : ""}${d.primaryDpsPct}%` : "\u2014"}) | \u0394EHP ${d.totalEhp >= 0 ? "+" : ""}${d.totalEhp}`
+      ].join("\n");
+      return okResult(summary, res);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_pob_simulate_gem", {
+    title: "App zero-token PoB gem level/quality/support simulator",
+    description: "Zero-token UI gem sandbox simulation returning exact before/after/delta metrics.",
+    inputSchema: {
+      game: gameEnum,
+      snapshot: external_exports.string().optional(),
+      xmlPath: external_exports.string().optional(),
+      gemIndex: external_exports.number().int().min(1),
+      level: external_exports.number().int().min(1).max(40).optional(),
+      quality: external_exports.number().int().min(0).max(30).optional(),
+      enabled: external_exports.boolean().optional(),
+      replaceWithName: external_exports.string().optional()
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const game = args.game ?? "poe1";
+      const xmlPath = await resolveXmlForSandbox(game, args.xmlPath, args.snapshot);
+      const res = await runtime.upstream.simulatePobGem({
+        game,
+        xmlPath,
+        gemIndex: args.gemIndex,
+        level: args.level,
+        quality: args.quality,
+        enabled: args.enabled,
+        replaceWithName: args.replaceWithName
+      });
+      return okResult("ok", res);
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
+  registrar.registerTool("app_pob_diff_bundle", {
+    title: "App zero-token PoB multi-item swap sandbox (with optional total price D)",
+    description: "Zero-token UI multi-slot item swap sandbox calling pob_diff_bundles to evaluate 1..N simultaneous gear swaps and compute net \u0394DPS/\u0394EHP/\u0394Resists plus per-Divine value when totalPriceDivine is provided.",
+    inputSchema: {
+      game: gameEnum,
+      snapshot: external_exports.string().optional(),
+      xmlPath: external_exports.string().optional(),
+      changes: external_exports.array(external_exports.object({
+        slotName: external_exports.string().optional(),
+        itemText: external_exports.string().min(5)
+      })).min(1).max(10),
+      totalPriceDivine: external_exports.number().min(0).optional()
+    },
+    _meta: APP_ONLY_META
+  }, async (args) => {
+    try {
+      const game = args.game ?? "poe1";
+      const xmlPath = await resolveXmlForSandbox(game, args.xmlPath, args.snapshot);
+      const bundle = await runtime.upstream.diffPobBundles({
+        game,
+        xmlPath,
+        variants: [
+          {
+            id: "sandbox-bundle",
+            label: `\u8054\u8C03 ${args.changes.length} \u4EF6`,
+            changes: args.changes,
+            price: args.totalPriceDivine ?? null,
+            currency: args.totalPriceDivine != null ? "divine" : null
+          }
+        ]
+      });
+      const entry = bundle.results[0];
+      if (!entry || !entry.ok || !entry.after || !entry.delta) {
+        throw new Error(entry?.error || "PoB \u591A\u4EF6\u8054\u8C03\u8BA1\u7B97\u5931\u8D25");
+      }
+      return okResult("ok", {
+        game,
+        before: bundle.before,
+        after: entry.after,
+        delta: entry.delta,
+        changes: entry.changes ?? [],
+        totalPriceDivine: args.totalPriceDivine ?? null,
+        calcMs: bundle.calcMs
+      });
+    } catch (error2) {
+      return errResult(error2);
+    }
+  });
 }
 
 // src/host.ts
 var name = "poe-copilot-dsh";
 var inject = ["webServer", "tools"];
-var HERE = path20.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
-var PACKAGE_DIR = path20.resolve(HERE, "..");
+var HERE = path21.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+var PACKAGE_DIR = path21.resolve(HERE, "..");
 function detectRepoRoot() {
-  const candidate = path20.resolve(HERE, "..", "..", "..");
-  if (fs20.existsSync(path20.join(candidate, "packages", "ui", "dist", "index.html"))) return candidate;
+  const candidate = path21.resolve(HERE, "..", "..", "..");
+  if (fs21.existsSync(path21.join(candidate, "packages", "ui", "dist", "index.html"))) return candidate;
   return PACKAGE_DIR;
 }
 var REPO_ROOT = process.env.POE_COPILOT_ROOT ?? detectRepoRoot();
-var BUNDLED_UI = fs20.existsSync(path20.join(REPO_ROOT, "packages", "ui", "dist", "index.html")) ? path20.join(REPO_ROOT, "packages", "ui", "dist", "index.html") : path20.join(PACKAGE_DIR, "ui", "index.html");
-var BUNDLED_GOALS = fs20.existsSync(path20.join(REPO_ROOT, "goals")) ? path20.join(REPO_ROOT, "goals") : path20.join(PACKAGE_DIR, "goals");
-var PIPELINE_SHIM_DIR = path20.join(os5.homedir(), ".poe-copilot", "tools", "bin");
-var PORTABLE_PWSH = path20.join(os5.homedir(), ".poe-copilot", "tools", "pwsh", "pwsh");
+var BUNDLED_UI = fs21.existsSync(path21.join(REPO_ROOT, "packages", "ui", "dist", "index.html")) ? path21.join(REPO_ROOT, "packages", "ui", "dist", "index.html") : path21.join(PACKAGE_DIR, "ui", "index.html");
+var BUNDLED_GOALS = fs21.existsSync(path21.join(REPO_ROOT, "goals")) ? path21.join(REPO_ROOT, "goals") : path21.join(PACKAGE_DIR, "goals");
+var PIPELINE_SHIM_DIR = path21.join(os6.homedir(), ".poe-copilot", "tools", "bin");
+var PORTABLE_PWSH = path21.join(os6.homedir(), ".poe-copilot", "tools", "pwsh", "pwsh");
 function findPwsh() {
   const explicit = process.env.POE_PWSH;
   const candidates = [
@@ -41260,7 +43103,7 @@ function findPwsh() {
   ].filter((value) => typeof value === "string" && value.length > 0);
   for (const candidate of candidates) {
     try {
-      fs20.accessSync(candidate, fs20.constants.X_OK);
+      fs21.accessSync(candidate, fs21.constants.X_OK);
       return candidate;
     } catch {
     }
@@ -41308,7 +43151,12 @@ var NATIVE_TOOLS = [
   ["poe_manage_dossier", "manage_dossier"],
   ["poe_pob_diff_item", "pob_diff_item"],
   ["poe_pob_simulate_mod", "pob_simulate_mod"],
+  ["poe_pob_simulate_gem", "pob_simulate_gem"],
   ["poe_pob_scan_tree", "pob_scan_tree"],
+  ["poe_evaluate_upgrade_ev", "evaluate_upgrade_ev"],
+  ["poe_generate_loot_filter", "generate_loot_filter"],
+  ["poe_validate_loot_filter", "validate_loot_filter"],
+  ["poe_search_gamedata", "search_gamedata"],
   ["poe_benchmark_list", "app_benchmark_list"],
   ["poe_benchmark_diff", "benchmark_diff"],
   ["poe_wealth", "get_wealth"],
@@ -41325,34 +43173,34 @@ function resolveInstalled(pkgName) {
 function resolveInstalledFile(pkgName, ...parts) {
   const main = resolveInstalled(pkgName);
   if (!main) return null;
-  const target = path20.join(path20.dirname(main), ...parts);
-  return fs20.existsSync(target) ? target : null;
+  const target = path21.join(path21.dirname(main), ...parts);
+  return fs21.existsSync(target) ? target : null;
 }
 function resolveInstalledPipeline() {
   const pkgJson = resolveInstalled("poe1cn-pipeline/package.json");
-  return pkgJson ? path20.dirname(pkgJson) : null;
+  return pkgJson ? path21.dirname(pkgJson) : null;
 }
 function resolveConfig(config2) {
   const home = resolvePoEHomeConfig({ repoRoot: REPO_ROOT, overrides: config2 });
   const dataDir = home.dataDir;
   const entry = (homeValue, pkgName) => {
-    if (fs20.existsSync(homeValue)) return homeValue;
+    if (fs21.existsSync(homeValue)) return homeValue;
     return resolveInstalled(pkgName) ?? homeValue;
   };
   let pipelineRoot = home.pipelineRoot;
-  if (!fs20.existsSync(path20.join(pipelineRoot, "PoE1CN.ps1"))) {
+  if (!fs21.existsSync(path21.join(pipelineRoot, "PoE1CN.ps1"))) {
     pipelineRoot = resolveInstalledPipeline() ?? pipelineRoot;
   }
   return {
     repoRoot: REPO_ROOT,
     dataDir,
     bundledGoalsDir: config2.goalsDir ?? BUNDLED_GOALS,
-    userGoalsDir: path20.join(home.dataDir, "goals"),
-    uiHtmlPath: fs20.existsSync(home.uiHtml) ? home.uiHtml : BUNDLED_UI,
+    userGoalsDir: path21.join(home.dataDir, "goals"),
+    uiHtmlPath: fs21.existsSync(home.uiHtml) ? home.uiHtml : BUNDLED_UI,
     characterMcpEntry: entry(home.characterMcp, "poe-character-mcp"),
     tradeMcpEntry: entry(home.tradeMcp, "poe-trade-mcp"),
     // The appraisal server ships next to the trade entry inside its package.
-    appraisalMcpEntry: fs20.existsSync(home.appraisalMcp) ? home.appraisalMcp : resolveInstalledFile("poe-trade-mcp", "appraisal.mjs") ?? home.appraisalMcp,
+    appraisalMcpEntry: fs21.existsSync(home.appraisalMcp) ? home.appraisalMcp : resolveInstalledFile("poe-trade-mcp", "appraisal.mjs") ?? home.appraisalMcp,
     pobCalcMcpEntry: entry(home.pobCalcMcp, "pob-calc-mcp"),
     ninjaMcpEntry: entry(home.ninjaMcp, "poe-ninja-mcp"),
     nodeExecutable: process.execPath,
@@ -41424,7 +43272,7 @@ function structuredOf(result) {
 }
 function releasePins() {
   try {
-    const raw = JSON.parse(fs20.readFileSync(path20.join(PACKAGE_DIR, "repos.json"), "utf8"));
+    const raw = JSON.parse(fs21.readFileSync(path21.join(PACKAGE_DIR, "repos.json"), "utf8"));
     return raw.repos ?? {};
   } catch {
     return {};
@@ -41433,8 +43281,8 @@ function releasePins() {
 function repoDirOf(entry, name2) {
   let dir = entry;
   for (let depth = 0; depth < 6; depth += 1) {
-    dir = path20.dirname(dir);
-    if (path20.basename(dir) === name2) return dir;
+    dir = path21.dirname(dir);
+    if (path21.basename(dir) === name2) return dir;
   }
   return null;
 }
@@ -41445,7 +43293,7 @@ function pinsDrifted(candidate) {
     ["poe-trade-mcp", candidate.tradeMcpEntry],
     ["pob-calc-mcp", candidate.pobCalcMcpEntry],
     ["poe-ninja-mcp", candidate.ninjaMcpEntry],
-    ["poe1cn-pipeline", path20.join(candidate.pipelineRoot, "PoE1CN.ps1")]
+    ["poe1cn-pipeline", path21.join(candidate.pipelineRoot, "PoE1CN.ps1")]
   ];
   for (const [name2, entry] of owned) {
     const pinned = pins[name2];
@@ -41454,7 +43302,7 @@ function pinsDrifted(candidate) {
     if (!dir) continue;
     let recorded = "";
     try {
-      recorded = fs20.readFileSync(path20.join(dir, ".pin"), "utf8").trim();
+      recorded = fs21.readFileSync(path21.join(dir, ".pin"), "utf8").trim();
     } catch {
       recorded = "";
     }
@@ -41465,9 +43313,9 @@ function pinsDrifted(candidate) {
 function apply(ctx, config2 = {}) {
   if (PIPELINE_RUNNER && process.platform !== "win32") {
     process.env.POE1CN_PS = PIPELINE_RUNNER.command;
-    const parts = (process.env.PATH ?? "").split(path20.delimiter).filter(Boolean);
+    const parts = (process.env.PATH ?? "").split(path21.delimiter).filter(Boolean);
     if (!parts.includes(PIPELINE_SHIM_DIR)) {
-      process.env.PATH = [PIPELINE_SHIM_DIR, ...parts].join(path20.delimiter);
+      process.env.PATH = [PIPELINE_SHIM_DIR, ...parts].join(path21.delimiter);
     }
   }
   const needsBootstrap = (candidate) => {
@@ -41476,33 +43324,33 @@ function apply(ctx, config2 = {}) {
       candidate.tradeMcpEntry,
       candidate.pobCalcMcpEntry,
       candidate.ninjaMcpEntry,
-      path20.join(candidate.pipelineRoot, "PoE1CN.ps1")
+      path21.join(candidate.pipelineRoot, "PoE1CN.ps1")
     ];
-    if (entries.some((entry) => !fs20.existsSync(entry))) return true;
+    if (entries.some((entry) => !fs21.existsSync(entry))) return true;
     return pinsDrifted(candidate);
   };
   const initial = resolveConfig(config2);
   if (needsBootstrap(initial)) {
-    const script = path20.join(PACKAGE_DIR, "bootstrap.mjs");
-    if (fs20.existsSync(script)) {
+    const script = path21.join(PACKAGE_DIR, "bootstrap.mjs");
+    if (fs21.existsSync(script)) {
       process.stderr.write("[poe-copilot] first run: downloading MCP servers + pipeline (~10-60s)\u2026\n");
       spawnSync3(process.execPath, [script], { stdio: "inherit", timeout: 24e4 });
     }
   }
   const cfg = resolveConfig(config2);
   if (!process.env.POE_TRADE_SESSION_FILE) {
-    process.env.POE_TRADE_SESSION_FILE = path20.join(cfg.pipelineRoot, "session.txt");
+    process.env.POE_TRADE_SESSION_FILE = path21.join(cfg.pipelineRoot, "session.txt");
   }
   const seedPipelineConfig = (root) => {
-    const target = path20.join(root, "config.json");
-    const example = path20.join(root, "config.example.json");
-    if (fs20.existsSync(target) || !fs20.existsSync(example)) return;
+    const target = path21.join(root, "config.json");
+    const example = path21.join(root, "config.example.json");
+    if (fs21.existsSync(target) || !fs21.existsSync(example)) return;
     try {
-      const seeded = JSON.parse(fs20.readFileSync(example, "utf8"));
+      const seeded = JSON.parse(fs21.readFileSync(example, "utf8"));
       if (process.platform !== "win32") {
         seeded.warehouse = { ...seeded.warehouse ?? {}, pythonExe: "python3" };
       }
-      fs20.writeFileSync(target, JSON.stringify(seeded, null, 2) + "\n", "utf8");
+      fs21.writeFileSync(target, JSON.stringify(seeded, null, 2) + "\n", "utf8");
     } catch {
     }
   };
@@ -41567,9 +43415,9 @@ function apply(ctx, config2 = {}) {
   ctx.inject(["skills"], (skillCtx) => {
     for (const skill of RUNTIME_SKILLS) {
       try {
-        const skillFile = path20.join(PACKAGE_DIR, "docs", "skills", skill.file);
-        if (!fs20.existsSync(skillFile)) continue;
-        const content = fs20.readFileSync(skillFile, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim();
+        const skillFile = path21.join(PACKAGE_DIR, "docs", "skills", skill.file);
+        if (!fs21.existsSync(skillFile)) continue;
+        const content = fs21.readFileSync(skillFile, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim();
         if (!content) continue;
         const register = () => skillCtx.skills.register({
           name: skill.name,
@@ -41695,9 +43543,9 @@ function apply(ctx, config2 = {}) {
   }
   let cachedHtml = null;
   const appHtml = () => {
-    const stat = fs20.statSync(cfg.uiHtmlPath);
+    const stat = fs21.statSync(cfg.uiHtmlPath);
     if (cachedHtml && cachedHtml.mtimeMs === stat.mtimeMs) return cachedHtml.body;
-    const body = renderAppHtml(fs20.readFileSync(cfg.uiHtmlPath, "utf8"));
+    const body = renderAppHtml(fs21.readFileSync(cfg.uiHtmlPath, "utf8"));
     cachedHtml = { mtimeMs: stat.mtimeMs, body };
     return body;
   };
@@ -41744,16 +43592,16 @@ function apply(ctx, config2 = {}) {
       handler: (_req, res) => {
         const mtime = (target) => {
           try {
-            return fs20.statSync(target).mtimeMs;
+            return fs21.statSync(target).mtimeMs;
           } catch {
             return 0;
           }
         };
         writeJson(res, 200, {
           ok: true,
-          todos: mtime(path20.join(cfg.dataDir, "todos.json")),
-          annotations: mtime(path20.join(cfg.dataDir, "annotations.json")),
-          pinned: mtime(path20.join(cfg.dataDir, "pinned-benchmarks.json")),
+          todos: mtime(path21.join(cfg.dataDir, "todos.json")),
+          annotations: mtime(path21.join(cfg.dataDir, "annotations.json")),
+          pinned: mtime(path21.join(cfg.dataDir, "pinned-benchmarks.json")),
           goals: mtime(cfg.userGoalsDir)
         });
       }
@@ -41762,36 +43610,36 @@ function apply(ctx, config2 = {}) {
   const sessionFile = () => {
     try {
       const raw = JSON.parse(
-        fs20.readFileSync(path20.join(cfg.pipelineRoot, "config.json"), "utf8")
+        fs21.readFileSync(path21.join(cfg.pipelineRoot, "config.json"), "utf8")
       );
       if (typeof raw.sessionFile === "string" && raw.sessionFile) {
-        return path20.join(cfg.pipelineRoot, raw.sessionFile);
+        return path21.join(cfg.pipelineRoot, raw.sessionFile);
       }
     } catch {
     }
-    return path20.join(cfg.pipelineRoot, "session.txt");
+    return path21.join(cfg.pipelineRoot, "session.txt");
   };
   const readSessionStatus2 = () => {
     const file = sessionFile();
     let text = "";
     try {
-      text = fs20.readFileSync(file, "utf8");
+      text = fs21.readFileSync(file, "utf8");
     } catch {
       text = "";
     }
     let savedAt = null;
     try {
-      savedAt = fs20.statSync(file).mtime.toISOString();
+      savedAt = fs21.statSync(file).mtime.toISOString();
     } catch {
       savedAt = null;
     }
     let lastFailure = null;
     try {
-      const dir = path20.join(cfg.pipelineRoot, "data", "failed");
-      const files = fs20.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+      const dir = path21.join(cfg.pipelineRoot, "data", "failed");
+      const files = fs21.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
       const newest = files[files.length - 1];
       if (newest) {
-        const raw = JSON.parse(fs20.readFileSync(path20.join(dir, newest), "utf8"));
+        const raw = JSON.parse(fs21.readFileSync(path21.join(dir, newest), "utf8"));
         const errors = Array.isArray(raw.errors) ? raw.errors.map(String) : [];
         lastFailure = {
           snapshotId: typeof raw.snapshotId === "string" ? raw.snapshotId : newest.replace(/\.json$/, ""),
@@ -42025,8 +43873,8 @@ refresh();setInterval(refresh,15000);
             return;
           }
           const file = sessionFile();
-          fs20.mkdirSync(path20.dirname(file), { recursive: true });
-          fs20.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}
+          fs21.mkdirSync(path21.dirname(file), { recursive: true });
+          fs21.writeFileSync(file, `POESESSID=${match[1].toLowerCase()}
 `, { encoding: "utf8" });
           writeJson(res, 200, { ok: true, savedAt: (/* @__PURE__ */ new Date()).toISOString(), sessionFile: file });
         } catch (error2) {
@@ -42082,10 +43930,10 @@ refresh();setInterval(refresh,15000);
             baseUrl: typeof bundle.baseUrl === "string" ? bundle.baseUrl : "https://poe.game.qq.com",
             responses: { ...responses }
           };
-          const dir = path20.join(cfg.pipelineRoot, "data", "incoming");
-          fs20.mkdirSync(dir, { recursive: true });
-          const file = path20.join(dir, `browser-export-${Date.now()}.json`);
-          fs20.writeFileSync(file, JSON.stringify(normalized), "utf8");
+          const dir = path21.join(cfg.pipelineRoot, "data", "incoming");
+          fs21.mkdirSync(dir, { recursive: true });
+          const file = path21.join(dir, `browser-export-${Date.now()}.json`);
+          fs21.writeFileSync(file, JSON.stringify(normalized), "utf8");
           const imported = await runtime.upstream.importBrowserBundle(file);
           let history = null;
           if (imported && imported.ok && imported.snapshotId) {
@@ -42153,8 +44001,8 @@ refresh();setInterval(refresh,15000);
           });
           return;
         }
-        const script = path20.join(cfg.pipelineRoot, "PoE1CN.ps1");
-        if (!fs20.existsSync(script)) {
+        const script = path21.join(cfg.pipelineRoot, "PoE1CN.ps1");
+        if (!fs21.existsSync(script)) {
           writeJson(res, 500, { ok: false, error: `\u627E\u4E0D\u5230 ${script}` });
           return;
         }
@@ -42372,7 +44220,7 @@ ${result.stderr}`;
           const clientPath = modules?.clientPath?.(probeId);
           report.clientPath = clientPath ?? null;
           if (clientPath && probeId === "@local/poe-copilot-dsh") {
-            const body = fs20.readFileSync(clientPath, "utf8");
+            const body = fs21.readFileSync(clientPath, "utf8");
             report.bundle = {
               bytes: body.length,
               hasTabKind: body.includes("poe-copilot"),

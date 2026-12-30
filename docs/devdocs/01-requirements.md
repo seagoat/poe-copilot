@@ -125,3 +125,9 @@
 ### F-017：`poe-ninja-mcp` 反选排除语法（`!`）与场景预设过滤（`sleeper` / `league_start` / `boss_killer` / `hc_tank`）✅ 已完成（2026-12-30）
 - **US-017**：作为在参考系页找抄作业目标的玩家，我希望支持 `!Mageblood !Headhunter` 排除语法以及「开荒向 / 冷门黑马 / 攻坚 / 硬核肉盾」场景预设一键筛选在线 BD 攻略。
 - **AC-017.1（`poe-ninja-mcp` 过滤引擎）**：`benchmark_discover` 支持 `exclude: string[]`、`skillQuery` 内联 `!关键词` 语法及 `preset`（`sleeper` / `league_start` / `boss_killer` / `hc_tank`），同步透传至 `poe-copilot` `upstream.ts` / `tools.ts` 与 `BenchmarkView.tsx` 快捷筛选胶囊。
+
+### F-018：PoB 试改沙盒升级 + 顶栏「🧰 工具箱」独立工作区 + 三宿主（Antigravity / DSH / Standalone Web）全量同步 ✅ 已完成（2026-12-30）
+- **US-018**：作为同时使用 Antigravity 侧栏、DSH 插件和独立 Web 的玩家，我希望所有新增的核心能力（多件换装联调、主技能宝石调级/换辅石、买 vs 做 EV 多方案对比、里程碑过滤器生成/校验、离线 FTS5 游戏知识库）都有醒目的入口、清晰的流程和一致的 4 列属性前后对比表，并且三大宿主同步更新。
+- **AC-018.1（`pob-calc-mcp` 宝石试算）**：新增 `simulate_gem` LuaJIT worker RPC 与 `pob_simulate_gem` 工具，并在 `buildSummary` 输出 `mainSkillGems`，实现零污染模拟主技能组宝石等级、品质、开关及替换辅助宝石。
+- **AC-018.2（`PobWorkbench` 三模式试改沙盒）**：升级「🧪 PoB 试改沙盒」支持「① 加词缀 / ② 多件换装联调（含预计总价 D 与 ΔDPS%/D、ΔEHP%/D）/ ③ 宝石调级与换辅石」，统一用 4 列 `属性 | 修改前 | 试改后 | 变化` 表展示，未算项以 `—` 区分真实 `0`。
+- **AC-018.3（顶栏「🧰 工具箱」与三宿主同步）**：顶栏新增独立 `🧰 工具箱` Tab（`ToolkitView.tsx`）承接多方案 EV 排雷、里程碑过滤器生成+1/2代校验、离线 SQLite FTS5 知识库检索；同步注册 `app_pob_simulate_gem` / `app_pob_diff_bundle` / `app_search_gamedata` / `app_validate_loot_filter`（总计 96 工具）与 DSH `NATIVE_TOOLS`，并全量重建 Antigravity `plugin/`、DSH `release/dsh-bundle/` 与 Standalone Web。

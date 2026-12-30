@@ -5,10 +5,12 @@ import {
   type GameId,
   type PobAgGearEntry,
   type PobCalcDelta,
+  type PobCalcMetrics,
   type PobCalcSnapshotSummary,
   type PobCatalogPayload,
   type PobCharacterSupplement,
-  type PobItemDiffResult,
+  type PobGemSimulateResult,
+  type PobMainSkillGem,
   type PobModSimulateResult,
   type PobSpectreEntry,
   type PobTreeScanCacheEntry,
@@ -19,6 +21,41 @@ import {
   type PassiveTreeMapPayload
 } from '@poe-copilot/core';
 import { PassiveTreeView, type PassiveTreeFocus } from './PassiveTreeView';
+
+interface SandboxBundleRow {
+  id: string;
+  slotName: string;
+  itemText: string;
+}
+
+interface SandboxSimOutput {
+  title: string;
+  subtitle?: string;
+  calcMs: number;
+  before: PobCalcMetrics;
+  after: PobCalcMetrics;
+  delta: PobCalcDelta;
+  totalPriceDivine?: number | null;
+}
+
+function fmtStatInt(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  return Math.round(v).toLocaleString();
+}
+
+function fmtDeltaInt(v: number | null | undefined, pct?: number | null): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const rounded = Math.round(v);
+  const sign = rounded > 0 ? '+' : '';
+  const pctStr =
+    pct != null && Number.isFinite(pct) ? ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)}%)` : '';
+  return `${sign}${rounded.toLocaleString()}${pctStr}`;
+}
+
+function deltaColor(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v) || Math.round(v) === 0) return 'var(--fg-2)';
+  return v > 0 ? 'var(--green)' : 'var(--red)';
+}
 
 const POB_SLOT_TO_CN: Record<string, { label: string; snapSlot?: string }> = {
   'Weapon 1': { label: '主手武器', snapSlot: 'Weapon' },
@@ -333,18 +370,42 @@ export function PobWorkbench(props: PobWorkbenchProps) {
   const spectresRef = useRef<PobSpectreEntry[]>(spectres);
   spectresRef.current = spectres;
 
-  // PoB Simulator state
-  const [simMode, setSimMode] = useState<'mod' | 'item'>('mod');
+  // PoB Simulator Sandbox state (mod / multi-item bundle / main-skill gem)
+  const [simMode, setSimMode] = useState<'mod' | 'item' | 'gem'>('mod');
   const [simSlot, setSimSlot] = useState('Ring 1');
   const [simModsInput, setSimModsInput] = useState('+15% to Chaos Resistance');
-  const [simItemText, setSimItemText] = useState('');
+  const [bundleRows, setBundleRows] = useState<SandboxBundleRow[]>([
+    { id: 'row-1', slotName: 'Ring 1', itemText: '' }
+  ]);
+  const [bundlePriceD, setBundlePriceD] = useState('');
+  const [selectedGemIndex, setSelectedGemIndex] = useState<number>(1);
+  const [gemLevelInput, setGemLevelInput] = useState<string>('');
+  const [gemQualityInput, setGemQualityInput] = useState<string>('');
+  const [gemEnabledInput, setGemEnabledInput] = useState<boolean>(true);
+  const [gemReplaceName, setGemReplaceName] = useState<string>('');
   const [simBusy, setSimBusy] = useState(false);
-  const [simOutput, setSimOutput] = useState<{
-    title: string;
-    calcMs: number;
-    delta: PobCalcDelta;
-    afterRes: { fire: number; cold: number; lightning: number; chaos: number };
-  } | null>(null);
+  const [simOutput, setSimOutput] = useState<SandboxSimOutput | null>(null);
+
+  const mainGems: PobMainSkillGem[] = pobCalc?.mainSkillGems ?? [];
+
+  const selectMainGem = (gem: PobMainSkillGem) => {
+    setSelectedGemIndex(gem.index);
+    setGemLevelInput(String(gem.level));
+    setGemQualityInput(String(gem.quality));
+    setGemEnabledInput(gem.enabled);
+    setGemReplaceName('');
+  };
+
+  useEffect(() => {
+    if (mainGems.length === 0) return;
+    const current = mainGems.find((g) => g.index === selectedGemIndex) ?? mainGems[0];
+    setSelectedGemIndex(current.index);
+    setGemLevelInput(String(current.level));
+    setGemQualityInput(String(current.quality));
+    setGemEnabledInput(current.enabled);
+    setGemReplaceName('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pobCalc?.xmlPath, snapshot.snapshotId]);
 
   // PoB Passive Tree Optimizer state
   const [treeScanEntry, setTreeScanEntry] = useState<PobTreeScanCacheEntry | null>(initialTreeScan);
@@ -626,33 +687,107 @@ export function PobWorkbench(props: PobWorkbenchProps) {
         });
         const cnSlot = formatPobSlotCn(res.slotName, res.originalItem.baseName, snapshot);
         setSimOutput({
-          title: `加词缀测试 · ${cnSlot}`,
+          title: `加词缀试算 · ${cnSlot}`,
+          subtitle: `临时追加 ${mods.length} 条词缀`,
           calcMs: res.calcMs,
+          before: res.before,
+          after: res.after,
+          delta: res.delta
+        });
+      } else if (simMode === 'item') {
+        const validRows = bundleRows
+          .map((r) => ({ slotName: r.slotName || undefined, itemText: r.itemText.trim() }))
+          .filter((r) => r.itemText.length >= 5);
+        if (validRows.length === 0) {
+          throw new Error('请至少粘贴 1 件候选装备的完整英文 PoB 文本');
+        }
+        const priceVal = bundlePriceD.trim() ? Number(bundlePriceD) : undefined;
+        if (priceVal !== undefined && (!Number.isFinite(priceVal) || priceVal < 0)) {
+          throw new Error('预计总价（D）请输入非负数字');
+        }
+        const res = await onCallServer<{
+          before: PobCalcMetrics;
+          after: PobCalcMetrics;
+          delta: PobCalcDelta;
+          changes: Array<{ slotName: string; candidateName: string | null; replacedItem: string | null }>;
+          totalPriceDivine: number | null;
+          calcMs: number;
+        }>('app_pob_diff_bundle', {
+          game,
+          snapshot: snapshot.snapshotId,
+          xmlPath,
+          changes: validRows,
+          ...(priceVal !== undefined ? { totalPriceDivine: priceVal } : {})
+        });
+        const changeSummary = res.changes
+          .map((c) => `${formatPobSlotCn(c.slotName, c.replacedItem ?? '', snapshot)} → ${c.candidateName ?? '新件'}`)
+          .join(' + ');
+        setSimOutput({
+          title: validRows.length > 1 ? `多件联调试算（共 ${validRows.length} 件）` : '整件换装试算',
+          subtitle: changeSummary,
+          calcMs: res.calcMs,
+          before: res.before,
+          after: res.after,
           delta: res.delta,
-          afterRes: res.after.resistances
+          totalPriceDivine: res.totalPriceDivine
         });
       } else {
-        if (!simItemText.trim()) throw new Error('请粘贴候选装备的完整英文 PoB 文本');
-        const res = await onCallServer<PobItemDiffResult>('app_pob_diff_item', {
+        if (mainGems.length === 0) {
+          throw new Error('当前 PoB 快照未读到主技能宝石列表（请点顶部「刷新」或重新导出 PoB XML）');
+        }
+        const lvl = gemLevelInput.trim() ? Number(gemLevelInput) : undefined;
+        const qual = gemQualityInput.trim() ? Number(gemQualityInput) : undefined;
+        if (lvl !== undefined && (!Number.isInteger(lvl) || lvl < 1 || lvl > 40)) {
+          throw new Error('宝石等级需在 1–40 之间');
+        }
+        if (qual !== undefined && (!Number.isInteger(qual) || qual < 0 || qual > 30)) {
+          throw new Error('宝石品质需在 0–30 之间');
+        }
+        const res = await onCallServer<PobGemSimulateResult>('app_pob_simulate_gem', {
           game,
+          snapshot: snapshot.snapshotId,
           xmlPath,
-          slotName: simSlot || undefined,
-          itemText: simItemText.trim()
+          gemIndex: selectedGemIndex,
+          ...(lvl !== undefined ? { level: lvl } : {}),
+          ...(qual !== undefined ? { quality: qual } : {}),
+          enabled: gemEnabledInput,
+          ...(gemReplaceName.trim() ? { replaceWithName: gemReplaceName.trim() } : {})
         });
-        const cnSlot = formatPobSlotCn(res.slotName, res.replacedItem?.baseName ?? '', snapshot);
         setSimOutput({
-          title: `整件换装测试 · ${cnSlot} → ${res.candidateItem.name}`,
+          title: `主技能宝石试算 · #${res.gemIndex}`,
+          subtitle: `${res.beforeGem.name} (${res.beforeGem.level}/${res.beforeGem.quality}${res.beforeGem.enabled ? '' : ' 停用'}) → ${res.afterGem.name} (${res.afterGem.level}/${res.afterGem.quality}${res.afterGem.enabled ? '' : ' 停用'})`,
           calcMs: res.calcMs,
-          delta: res.delta,
-          afterRes: res.after.resistances
+          before: res.before,
+          after: res.after,
+          delta: res.delta
         });
       }
-      onToast('PoB 实时模拟完成');
+      onToast('PoB 沙盒实时试算完成（原快照未被修改）');
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
     } finally {
       setSimBusy(false);
     }
+  };
+
+  const addBundleRow = () => {
+    const usedSlots = new Set(bundleRows.map((r) => r.slotName));
+    const nextSlot =
+      orderedSlots.find((s) => !usedSlots.has(s.slotName))?.slotName ??
+      orderedSlots[0]?.slotName ??
+      'Ring 2';
+    setBundleRows((prev) => [
+      ...prev,
+      { id: `row-${Date.now()}-${prev.length + 1}`, slotName: nextSlot, itemText: '' }
+    ]);
+  };
+
+  const updateBundleRow = (id: string, patch: Partial<Pick<SandboxBundleRow, 'slotName' | 'itemText'>>) => {
+    setBundleRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  };
+
+  const removeBundleRow = (id: string) => {
+    setBundleRows((prev) => (prev.length <= 1 ? prev : prev.filter((r) => r.id !== id)));
   };
 
   const appendQuickMod = (line: string) => {
@@ -1133,13 +1268,16 @@ export function PobWorkbench(props: PobWorkbenchProps) {
         </div>
       )}
 
-      {/* 3. Chinese-Friendly PoB Real-Time Simulator */}
+      {/* 3. Chinese-Friendly PoB Real-Time Sandbox (Mod / Multi-Item Bundle / Gem) */}
       {pobCalc && (
         <div className="card">
           <div className="card-header">
             <div>
-              <div className="section-title" style={{ marginBottom: 2 }}>
-                PoB 真实计算与换装模拟 · v{pobCalc.pobVersion} ({pobCalc.buildName})
+              <div className="section-title" style={{ marginBottom: 2, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span>🧪 PoB 试改沙盒 · v{pobCalc.pobVersion} ({pobCalc.buildName})</span>
+                <span className="badge badge-info" style={{ fontSize: 10 }}>
+                  不改原快照 · 随时复位
+                </span>
               </div>
               <div className="muted" style={{ fontSize: 11 }}>
                 最大承伤 物 {Math.round(pobCalc.metrics.defence.physMaxHit).toLocaleString()} / 火{' '}
@@ -1151,52 +1289,63 @@ export function PobWorkbench(props: PobWorkbenchProps) {
                 {pobCalc.metrics.attributes.dex} 智{pobCalc.metrics.attributes.int}
               </div>
             </div>
-            <div className="actions-row">
+            <div className="actions-row" style={{ gap: 4 }}>
               <button
+                type="button"
                 className={`btn btn-xs ${simMode === 'mod' ? 'btn-primary' : ''}`}
                 onClick={() => setSimMode('mod')}
               >
-                ① 现有装备加词缀
+                ① 加词缀
               </button>
               <button
+                type="button"
                 className={`btn btn-xs ${simMode === 'item' ? 'btn-primary' : ''}`}
                 onClick={() => setSimMode('item')}
               >
-                ② 替换整件装备
+                ② 多件换装联调
+              </button>
+              <button
+                type="button"
+                className={`btn btn-xs ${simMode === 'gem' ? 'btn-primary' : ''}`}
+                onClick={() => setSimMode('gem')}
+              >
+                ③ 宝石调级/换辅石
               </button>
             </div>
           </div>
 
           <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
             {simMode === 'mod'
-              ? '用法：选一件身上的装备 → 点下方中文快捷词缀（或手填）→ 实时算出洗词缀/上工艺后的精确提升（不改动实际角色）。'
-              : '用法：选要替换的装备位置 → 粘贴候选新装备的英文 PoB 文本 → 实时对比替换前后的 ΔDPS / ΔEHP / 抗性变化。'}
+              ? '选一件身上装备 → 点快捷词缀或手填 → 实算洗词/工艺的精确增减（零污染）。'
+              : simMode === 'item'
+                ? '可同时放 1~10 件候选装备联调（例：换胸甲顺带换戒指补抗），填预计总价(D)即可算出每 D 收益。'
+                : `直读当前主技能组（${pobCalc.mainSkill ?? 'Main'} · ${mainGems.length} 颗宝石），一键试算 20→21 级、0→20 品质、开关或替换辅助宝石。`}
           </div>
 
-          <div className="actions-row" style={{ marginTop: 6, gap: 6, flexWrap: 'wrap' }}>
-            <select
-              className="select"
-              value={simSlot}
-              onChange={(e) => setSimSlot(e.target.value)}
-              style={{ flex: 1, minWidth: 220 }}
-            >
-              {orderedSlots.map((s) => (
-                <option key={s.slotName} value={s.slotName}>
-                  {formatPobSlotCn(s.slotName, s.baseName, snapshot)}
-                </option>
-              ))}
-            </select>
-            <button
-              className="btn btn-xs btn-primary"
-              disabled={simBusy || !canCallServer}
-              onClick={handleRunSim}
-            >
-              {simBusy ? 'PoB 计算中...' : 'PoB 实时模拟 (ΔDPS/ΔEHP)'}
-            </button>
-          </div>
-
-          {simMode === 'mod' ? (
+          {simMode === 'mod' && (
             <>
+              <div className="actions-row" style={{ marginTop: 6, gap: 6, flexWrap: 'wrap' }}>
+                <select
+                  className="select"
+                  value={simSlot}
+                  onChange={(e) => setSimSlot(e.target.value)}
+                  style={{ flex: 1, minWidth: 220 }}
+                >
+                  {orderedSlots.map((s) => (
+                    <option key={s.slotName} value={s.slotName}>
+                      {formatPobSlotCn(s.slotName, s.baseName, snapshot)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-xs btn-primary"
+                  disabled={simBusy || !canCallServer}
+                  onClick={handleRunSim}
+                >
+                  {simBusy ? 'PoB 计算中...' : '开始试算 (ΔDPS/ΔEHP)'}
+                </button>
+              </div>
               {(catalog?.quickMods?.length ?? 0) > 0 && (
                 <div className="chips" style={{ marginTop: 6 }}>
                   {catalog!.quickMods.map((q) => (
@@ -1230,48 +1379,331 @@ export function PobWorkbench(props: PobWorkbenchProps) {
                 onChange={(e) => setSimModsInput(e.target.value)}
               />
             </>
-          ) : (
-            <textarea
-              className="input"
-              rows={4}
-              style={{ width: '100%', marginTop: 6, fontFamily: 'monospace', fontSize: 11 }}
-              placeholder="粘贴候选装备的完整英文 PoB 文本（Rarity: RARE ...）；若只有中文，可直接发给对话中的 Copilot 帮你模拟"
-              value={simItemText}
-              onChange={(e) => setSimItemText(e.target.value)}
-            />
+          )}
+
+          {simMode === 'item' && (
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {bundleRows.map((row, idx) => (
+                <div
+                  key={row.id}
+                  style={{
+                    border: '1px solid var(--border-1)',
+                    borderRadius: 6,
+                    padding: 6,
+                    background: 'var(--bg-1)'
+                  }}
+                >
+                  <div className="actions-row" style={{ gap: 6, marginBottom: 4 }}>
+                    <span className="badge badge-muted" style={{ fontSize: 10 }}>
+                      第 {idx + 1} 件
+                    </span>
+                    <select
+                      className="select"
+                      value={row.slotName}
+                      onChange={(e) => updateBundleRow(row.id, { slotName: e.target.value })}
+                      style={{ flex: 1, minWidth: 180, fontSize: 11 }}
+                    >
+                      <option value="">自动识别槽位</option>
+                      {orderedSlots.map((s) => (
+                        <option key={s.slotName} value={s.slotName}>
+                          {formatPobSlotCn(s.slotName, s.baseName, snapshot)}
+                        </option>
+                      ))}
+                    </select>
+                    {bundleRows.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn btn-xs"
+                        onClick={() => removeBundleRow(row.id)}
+                      >
+                        移除
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    className="input"
+                    rows={3}
+                    style={{ width: '100%', fontFamily: 'monospace', fontSize: 11 }}
+                    placeholder="粘贴候选装备完整英文 PoB 文本（Rarity: RARE / UNIQUE ...）"
+                    value={row.itemText}
+                    onChange={(e) => updateBundleRow(row.id, { itemText: e.target.value })}
+                  />
+                </div>
+              ))}
+              <div className="actions-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                <div className="actions-row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-xs"
+                    disabled={bundleRows.length >= 10}
+                    onClick={addBundleRow}
+                  >
+                    + 一起试另一件
+                  </button>
+                  <input
+                    className="input"
+                    style={{ width: 120, fontSize: 11 }}
+                    placeholder="预计总价 D (可选)"
+                    title="填入整套换装预计总花费（神圣石 D），自动算 ΔDPS%/D 与 ΔEHP%/D"
+                    value={bundlePriceD}
+                    onChange={(e) => setBundlePriceD(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-xs btn-primary"
+                  disabled={simBusy || !canCallServer}
+                  onClick={handleRunSim}
+                >
+                  {simBusy
+                    ? 'PoB 联调中...'
+                    : bundleRows.length > 1
+                      ? `联调试算 ${bundleRows.length} 件组合`
+                      : '开始换装试算'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {simMode === 'gem' && (
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {mainGems.length === 0 ? (
+                <div className="muted" style={{ fontSize: 11, padding: '6px 0' }}>
+                  当前 PoB 摘要里还没有主技能宝石明细（旧缓存或未识别主技能）。点右上角「刷新」重跑 PoB 计算即可载入。
+                </div>
+              ) : (
+                <>
+                  <div className="chips">
+                    {mainGems.map((g) => (
+                      <button
+                        key={g.index}
+                        type="button"
+                        className={`chip ${selectedGemIndex === g.index ? 'active' : ''}`}
+                        style={
+                          selectedGemIndex === g.index
+                            ? { borderColor: 'var(--info)', background: 'var(--info-bg)', color: 'var(--info)' }
+                            : undefined
+                        }
+                        onClick={() => selectMainGem(g)}
+                      >
+                        #{g.index} {g.name} ({g.level}/{g.quality})
+                        {g.isSupport ? ' · 辅' : ' · 主'}
+                        {!g.enabled ? ' [停]' : ''}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="actions-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+                      等级
+                      <input
+                        className="input"
+                        type="number"
+                        min={1}
+                        max={40}
+                        style={{ width: 62, fontSize: 11 }}
+                        value={gemLevelInput}
+                        onChange={(e) => setGemLevelInput(e.target.value)}
+                      />
+                    </label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+                      品质%
+                      <input
+                        className="input"
+                        type="number"
+                        min={0}
+                        max={30}
+                        style={{ width: 62, fontSize: 11 }}
+                        value={gemQualityInput}
+                        onChange={(e) => setGemQualityInput(e.target.value)}
+                      />
+                    </label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={gemEnabledInput}
+                        onChange={(e) => setGemEnabledInput(e.target.checked)}
+                      />
+                      启用
+                    </label>
+                    <input
+                      className="input"
+                      style={{ flex: 1, minWidth: 165, fontSize: 11 }}
+                      placeholder="替换为其他辅助宝石英文名（可选，留空仅调级/品质）"
+                      value={gemReplaceName}
+                      onChange={(e) => setGemReplaceName(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-xs btn-primary"
+                      disabled={simBusy || !canCallServer}
+                      onClick={handleRunSim}
+                    >
+                      {simBusy ? '重算中...' : '重算宝石收益'}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           )}
 
           {simOutput && (
             <div className="appraisal-box" style={{ marginTop: 8 }}>
               <div className="card-header">
-                <strong>{simOutput.title}</strong>
-                <span className="badge badge-info">{simOutput.calcMs} ms</span>
+                <div>
+                  <strong>{simOutput.title}</strong>
+                  {simOutput.subtitle && (
+                    <div className="muted" style={{ fontSize: 11 }}>
+                      {simOutput.subtitle}
+                    </div>
+                  )}
+                </div>
+                <div className="actions-row" style={{ gap: 4 }}>
+                  <span className="badge badge-info">{simOutput.calcMs} ms</span>
+                  {canMessage && (
+                    <button
+                      type="button"
+                      className="btn btn-xs"
+                      onClick={() =>
+                        onSendChat(
+                          `我在 PoB 沙盒刚跑完「${simOutput.title}」${simOutput.subtitle ? `（${simOutput.subtitle}）` : ''}：` +
+                            `ΔDPS ${fmtDeltaInt(simOutput.delta.primaryDps, simOutput.delta.primaryDpsPct)}，` +
+                            `ΔEHP ${fmtDeltaInt(simOutput.delta.totalEhp, simOutput.delta.totalEhpPct)}，` +
+                            `Δ物一击 ${fmtDeltaInt(simOutput.delta.physMaxHit)}` +
+                            `${simOutput.totalPriceDivine ? `，预计总价 ${simOutput.totalPriceDivine}D` : ''}。帮我评估值不值得下手？`
+                        )
+                      }
+                    >
+                      发给 Copilot 评估
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-xs"
+                    onClick={() => setSimOutput(null)}
+                  >
+                    清空复位
+                  </button>
+                </div>
               </div>
-              <div className="chips" style={{ marginTop: 4 }}>
-                <span className={`badge ${simOutput.delta.primaryDps >= 0 ? 'badge-green' : 'badge-red'}`}>
-                  ΔDPS {simOutput.delta.primaryDps >= 0 ? '+' : ''}
-                  {simOutput.delta.primaryDps}
-                  {simOutput.delta.primaryDpsPct != null
-                    ? ` (${simOutput.delta.primaryDpsPct >= 0 ? '+' : ''}${simOutput.delta.primaryDpsPct}%)`
-                    : ''}
-                </span>
-                <span className={`badge ${simOutput.delta.totalEhp >= 0 ? 'badge-green' : 'badge-red'}`}>
-                  ΔEHP {simOutput.delta.totalEhp >= 0 ? '+' : ''}
-                  {simOutput.delta.totalEhp}
-                </span>
-                <span className={`badge ${simOutput.delta.physMaxHit >= 0 ? 'badge-green' : 'badge-red'}`}>
-                  Δ物承伤 {simOutput.delta.physMaxHit >= 0 ? '+' : ''}
-                  {simOutput.delta.physMaxHit}
-                </span>
-                <span className={`badge ${simOutput.delta.life >= 0 ? 'badge-green' : 'badge-red'}`}>
-                  Δ血量 {simOutput.delta.life >= 0 ? '+' : ''}
-                  {simOutput.delta.life}
-                </span>
-                <span className="badge badge-muted">
-                  模拟后抗性 → 火{simOutput.afterRes.fire} 冰{simOutput.afterRes.cold} 雷
-                  {simOutput.afterRes.lightning} 混{simOutput.afterRes.chaos}
-                </span>
-              </div>
+
+              {simOutput.totalPriceDivine != null && simOutput.totalPriceDivine > 0 && (
+                <div className="chips" style={{ marginTop: 4 }}>
+                  <span className="badge badge-muted">总预算 {simOutput.totalPriceDivine} D</span>
+                  {simOutput.delta.primaryDpsPct != null && (
+                    <span className={`badge ${simOutput.delta.primaryDpsPct >= 0 ? 'badge-green' : 'badge-red'}`}>
+                      {(simOutput.delta.primaryDpsPct / simOutput.totalPriceDivine) >= 0 ? '+' : ''}
+                      {(simOutput.delta.primaryDpsPct / simOutput.totalPriceDivine).toFixed(2)}% DPS / D
+                    </span>
+                  )}
+                  {simOutput.delta.totalEhpPct != null && (
+                    <span className={`badge ${simOutput.delta.totalEhpPct >= 0 ? 'badge-green' : 'badge-red'}`}>
+                      {(simOutput.delta.totalEhpPct / simOutput.totalPriceDivine) >= 0 ? '+' : ''}
+                      {(simOutput.delta.totalEhpPct / simOutput.totalPriceDivine).toFixed(2)}% EHP / D
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <table
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse',
+                  marginTop: 6,
+                  fontSize: 11.5
+                }}
+              >
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border-2)', color: 'var(--fg-2)', textAlign: 'left' }}>
+                    <th style={{ padding: '4px 6px' }}>属性</th>
+                    <th style={{ padding: '4px 6px', textAlign: 'right' }}>修改前</th>
+                    <th style={{ padding: '4px 6px', textAlign: 'right' }}>试改后</th>
+                    <th style={{ padding: '4px 6px', textAlign: 'right' }}>变化</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[
+                    {
+                      label: '主技能 DPS',
+                      before: fmtStatInt(simOutput.before.primaryDps),
+                      after: fmtStatInt(simOutput.after.primaryDps),
+                      deltaText: fmtDeltaInt(simOutput.delta.primaryDps, simOutput.delta.primaryDpsPct),
+                      deltaNum: simOutput.delta.primaryDps
+                    },
+                    {
+                      label: '总 EHP',
+                      before: fmtStatInt(simOutput.before.defence.totalEhp),
+                      after: fmtStatInt(simOutput.after.defence.totalEhp),
+                      deltaText: fmtDeltaInt(simOutput.delta.totalEhp, simOutput.delta.totalEhpPct),
+                      deltaNum: simOutput.delta.totalEhp
+                    },
+                    {
+                      label: '物理一击线',
+                      before: fmtStatInt(simOutput.before.defence.physMaxHit),
+                      after: fmtStatInt(simOutput.after.defence.physMaxHit),
+                      deltaText: fmtDeltaInt(simOutput.delta.physMaxHit),
+                      deltaNum: simOutput.delta.physMaxHit
+                    },
+                    {
+                      label: '最大生命',
+                      before: fmtStatInt(simOutput.before.defence.life),
+                      after: fmtStatInt(simOutput.after.defence.life),
+                      deltaText: fmtDeltaInt(simOutput.delta.life),
+                      deltaNum: simOutput.delta.life
+                    },
+                    {
+                      label: '最大护盾',
+                      before: fmtStatInt(simOutput.before.defence.energyShield),
+                      after: fmtStatInt(simOutput.after.defence.energyShield),
+                      deltaText: fmtDeltaInt(simOutput.delta.energyShield),
+                      deltaNum: simOutput.delta.energyShield
+                    },
+                    {
+                      label: '抗性 (火/冰/雷/混)',
+                      before: `${simOutput.before.resistances.fire} / ${simOutput.before.resistances.cold} / ${simOutput.before.resistances.lightning} / ${simOutput.before.resistances.chaos}`,
+                      after: `${simOutput.after.resistances.fire} / ${simOutput.after.resistances.cold} / ${simOutput.after.resistances.lightning} / ${simOutput.after.resistances.chaos}`,
+                      deltaText: [
+                        simOutput.delta.fireResist !== 0 ? `火${simOutput.delta.fireResist > 0 ? '+' : ''}${simOutput.delta.fireResist}` : null,
+                        simOutput.delta.coldResist !== 0 ? `冰${simOutput.delta.coldResist > 0 ? '+' : ''}${simOutput.delta.coldResist}` : null,
+                        simOutput.delta.lightningResist !== 0 ? `雷${simOutput.delta.lightningResist > 0 ? '+' : ''}${simOutput.delta.lightningResist}` : null,
+                        simOutput.delta.chaosResist !== 0 ? `混${simOutput.delta.chaosResist > 0 ? '+' : ''}${simOutput.delta.chaosResist}` : null
+                      ]
+                        .filter(Boolean)
+                        .join(' ') || '无变化',
+                      deltaNum:
+                        simOutput.delta.fireResist +
+                        simOutput.delta.coldResist +
+                        simOutput.delta.lightningResist +
+                        simOutput.delta.chaosResist
+                    },
+                    {
+                      label: '格挡 / 法压',
+                      before: `${simOutput.before.defence.blockChance}% / ${simOutput.before.defence.spellSuppressionChance}%`,
+                      after: `${simOutput.after.defence.blockChance}% / ${simOutput.after.defence.spellSuppressionChance}%`,
+                      deltaText:
+                        simOutput.delta.blockChance === 0 && simOutput.delta.spellSuppressionChance === 0
+                          ? '无变化'
+                          : `格挡${simOutput.delta.blockChance >= 0 ? '+' : ''}${simOutput.delta.blockChance}% · 法压${simOutput.delta.spellSuppressionChance >= 0 ? '+' : ''}${simOutput.delta.spellSuppressionChance}%`,
+                      deltaNum: simOutput.delta.blockChance + simOutput.delta.spellSuppressionChance
+                    }
+                  ].map((row) => (
+                    <tr key={row.label} style={{ borderBottom: '1px solid rgba(128,128,128,0.12)' }}>
+                      <td style={{ padding: '4px 6px', fontWeight: 500 }}>{row.label}</td>
+                      <td style={{ padding: '4px 6px', textAlign: 'right', color: 'var(--fg-2)' }}>{row.before}</td>
+                      <td style={{ padding: '4px 6px', textAlign: 'right', fontWeight: 600 }}>{row.after}</td>
+                      <td
+                        style={{
+                          padding: '4px 6px',
+                          textAlign: 'right',
+                          fontWeight: 600,
+                          color: deltaColor(row.deltaNum)
+                        }}
+                      >
+                        {row.deltaText}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

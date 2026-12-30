@@ -461,6 +461,15 @@ export interface PobCalcDelta {
   int: number;
 }
 
+export interface PobMainSkillGem {
+  index: number;
+  name: string;
+  level: number;
+  quality: number;
+  enabled: boolean;
+  isSupport: boolean;
+}
+
 export interface PobCalcSnapshotSummary {
   game: GameId;
   pobVersion: string;
@@ -478,8 +487,20 @@ export interface PobCalcSnapshotSummary {
     baseName: string;
     rarity: string;
   }>;
+  mainSkillGems?: PobMainSkillGem[];
   loadMs?: number;
   cacheHit?: boolean;
+}
+
+export interface PobGemSimulateResult {
+  game: GameId;
+  gemIndex: number;
+  beforeGem: { index: number; name: string; level: number; quality: number; enabled: boolean };
+  afterGem: { index: number; name: string; level: number; quality: number; enabled: boolean };
+  before: PobCalcMetrics;
+  after: PobCalcMetrics;
+  delta: PobCalcDelta;
+  calcMs: number;
 }
 
 export interface PobItemDiffResult {

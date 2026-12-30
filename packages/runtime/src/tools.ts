@@ -4380,4 +4380,213 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
       }
     }
   );
+
+  registrar.registerTool(
+    'app_search_gamedata',
+    {
+      title: 'App zero-token offline SQLite FTS5 gamedata search',
+      description: 'Zero-token UI query against the local PoE1/PoE2 SQLite FTS5 gamedata & mechanics index.',
+      inputSchema: {
+        game: gameEnum,
+        query: z.string(),
+        kind: z.enum(['all', 'gem', 'base', 'unique', 'mechanic']).optional(),
+        limit: z.number().int().min(1).max(30).optional(),
+        forceRebuild: z.boolean().optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const res = await runtime.gamedata.search({
+          game: args.game ?? 'poe1',
+          query: args.query,
+          kind: args.kind ?? 'all',
+          limit: args.limit ?? 15,
+          forceRebuild: Boolean(args.forceRebuild)
+        });
+        return okResult('ok', res as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_validate_loot_filter',
+    {
+      title: 'App zero-token .filter grammar & BaseType validator',
+      description: 'Zero-token UI validator checking PoE1/PoE2 1.0 filter syntax, forbidden cross-game keywords, and local BaseTypes.',
+      inputSchema: {
+        game: gameEnum,
+        filterText: z.string().min(1)
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        const knownBaseTypes = await runtime.gamedata.getKnownBaseTypes(game).catch(() => new Set<string>());
+        const report = validateLootFilter(args.filterText, { game, knownBaseTypes });
+        return okResult('ok', report as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  // -------------------------------------------------------------------------
+  // PoB Workbench Sandbox Extensions: Multi-Item Bundle Diff + Gem Simulator
+  // -------------------------------------------------------------------------
+  const resolveXmlForSandbox = async (game: GameId, xmlPath?: string, snapshot?: string): Promise<string> => {
+    if (xmlPath) return xmlPath;
+    const snap = await runtime.upstream.getCharacterSnapshot(game, snapshot);
+    const resolved = await runtime.resolveSnapshotPobXml(game, snap.snapshotId, true, {
+      characterName: snap.character.name,
+      snapshotGeneratedAt: snap.generatedAt
+    });
+    if (!resolved) {
+      throw new Error(`当前快照 ${snap.snapshotId} 无可用的 PoB XML`);
+    }
+    return resolved;
+  };
+
+  registrar.registerTool(
+    'pob_simulate_gem',
+    {
+      title: 'Simulate main-skill gem level, quality, toggle, or support swap in PoB',
+      description:
+        'Zero-mutation PoB simulation on the active main socket group: adjust gem level/quality, toggle enabled, ' +
+        'or swap a support gem by English name and return exact before/after/delta DPS & EHP.',
+      inputSchema: {
+        game: gameEnum,
+        snapshot: z.string().optional(),
+        xmlPath: z.string().optional(),
+        gemIndex: z.number().int().min(1),
+        level: z.number().int().min(1).max(40).optional(),
+        quality: z.number().int().min(0).max(30).optional(),
+        enabled: z.boolean().optional(),
+        replaceWithName: z.string().optional()
+      }
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        const xmlPath = await resolveXmlForSandbox(game, args.xmlPath, args.snapshot);
+        const res = await runtime.upstream.simulatePobGem({
+          game,
+          xmlPath,
+          gemIndex: args.gemIndex,
+          level: args.level,
+          quality: args.quality,
+          enabled: args.enabled,
+          replaceWithName: args.replaceWithName
+        });
+        const d = res.delta;
+        const summary = [
+          `[PoB 宝石试算 · #${res.gemIndex} · ${res.calcMs}ms] ${res.beforeGem.name} (${res.beforeGem.level}/${res.beforeGem.quality}) → ${res.afterGem.name} (${res.afterGem.level}/${res.afterGem.quality})`,
+          `ΔDPS ${d.primaryDps >= 0 ? '+' : ''}${d.primaryDps} (${d.primaryDpsPct != null ? `${d.primaryDpsPct >= 0 ? '+' : ''}${d.primaryDpsPct}%` : '—'}) | ΔEHP ${d.totalEhp >= 0 ? '+' : ''}${d.totalEhp}`
+        ].join('\n');
+        return okResult(summary, res as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_pob_simulate_gem',
+    {
+      title: 'App zero-token PoB gem level/quality/support simulator',
+      description: 'Zero-token UI gem sandbox simulation returning exact before/after/delta metrics.',
+      inputSchema: {
+        game: gameEnum,
+        snapshot: z.string().optional(),
+        xmlPath: z.string().optional(),
+        gemIndex: z.number().int().min(1),
+        level: z.number().int().min(1).max(40).optional(),
+        quality: z.number().int().min(0).max(30).optional(),
+        enabled: z.boolean().optional(),
+        replaceWithName: z.string().optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        const xmlPath = await resolveXmlForSandbox(game, args.xmlPath, args.snapshot);
+        const res = await runtime.upstream.simulatePobGem({
+          game,
+          xmlPath,
+          gemIndex: args.gemIndex,
+          level: args.level,
+          quality: args.quality,
+          enabled: args.enabled,
+          replaceWithName: args.replaceWithName
+        });
+        return okResult('ok', res as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
+  registrar.registerTool(
+    'app_pob_diff_bundle',
+    {
+      title: 'App zero-token PoB multi-item swap sandbox (with optional total price D)',
+      description:
+        'Zero-token UI multi-slot item swap sandbox calling pob_diff_bundles to evaluate 1..N simultaneous gear swaps ' +
+        'and compute net ΔDPS/ΔEHP/ΔResists plus per-Divine value when totalPriceDivine is provided.',
+      inputSchema: {
+        game: gameEnum,
+        snapshot: z.string().optional(),
+        xmlPath: z.string().optional(),
+        changes: z
+          .array(
+            z.object({
+              slotName: z.string().optional(),
+              itemText: z.string().min(5)
+            })
+          )
+          .min(1)
+          .max(10),
+        totalPriceDivine: z.number().min(0).optional()
+      },
+      _meta: APP_ONLY_META
+    },
+    async (args) => {
+      try {
+        const game: GameId = args.game ?? 'poe1';
+        const xmlPath = await resolveXmlForSandbox(game, args.xmlPath, args.snapshot);
+        const bundle = await runtime.upstream.diffPobBundles({
+          game,
+          xmlPath,
+          variants: [
+            {
+              id: 'sandbox-bundle',
+              label: `联调 ${args.changes.length} 件`,
+              changes: args.changes,
+              price: args.totalPriceDivine ?? null,
+              currency: args.totalPriceDivine != null ? 'divine' : null
+            }
+          ]
+        });
+        const entry = bundle.results[0];
+        if (!entry || !entry.ok || !entry.after || !entry.delta) {
+          throw new Error(entry?.error || 'PoB 多件联调计算失败');
+        }
+        return okResult('ok', {
+          game,
+          before: bundle.before,
+          after: entry.after,
+          delta: entry.delta,
+          changes: entry.changes ?? [],
+          totalPriceDivine: args.totalPriceDivine ?? null,
+          calcMs: bundle.calcMs
+        });
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
 }
