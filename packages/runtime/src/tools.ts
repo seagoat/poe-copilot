@@ -715,6 +715,66 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
     }
   );
 
+  // 8c. PoE2 live item reader (current stash page + 12x5 bag, screen-read)
+  registrar.registerTool(
+    'poe2_read_items',
+    {
+      title: 'PoE2 live read: current stash page + 12x5 inventory (screen)',
+      description:
+        'PoE2 没有公开仓库/背包 API：用本地屏幕读取器(PoE2ItemReader.ps1)实时读取【当前画面打开的那一页仓库】+【12x5 背包】物品。' +
+        '需游戏窗口在前台（会移动鼠标逐格 Ctrl+C）；只读当前页，不翻页。' +
+        '仓库布局来自 data\\reader_layouts.json 的手动标定（PoE2ItemReader.ps1 -Calibrate），未标定时返回 no_layout。' +
+        '支持 dryRun（只检测格子，不动鼠标）与 image（离线截图测试）。',
+      inputSchema: {
+        target: z.enum(['inventory', 'stash', 'both']).optional().describe('inventory | stash | both（默认 both）'),
+        page: z.string().optional().describe('当前仓库页名（匹配 reader_layouts.json 的键；不传则用 default 标定布局）'),
+        layout: z.string().optional().describe('直接指定布局名'),
+        maxCells: z.number().int().min(1).max(200).optional(),
+        dryRun: z.boolean().optional().describe('仅检测格子（不动鼠标）'),
+        image: z.string().optional().describe('离线：用已有截图代替实时抓图（测试）')
+      }
+    },
+    async (args) => {
+      try {
+        const res = await runtime.upstream.readPoe2Items({
+          target: args.target ?? 'both',
+          page: args.page,
+          layout: args.layout,
+          maxCells: args.maxCells,
+          dryRun: args.dryRun,
+          image: args.image,
+          timeoutMs: 300000
+        });
+        const lines: string[] = [];
+        lines.push(res.ok ? 'PoE2 实时读取完成' : `PoE2 实时读取失败：${(res.errors ?? []).join('; ')}`);
+        if (res.stash) {
+          const st = res.stash;
+          lines.push(
+            `仓库页「${st.page || st.layout || '?'}」 布局 ${st.layout ?? '?'} (${st.cols ?? '?'}×${st.rows ?? '?'})：` +
+              `检出 ${st.detected ?? 0} 格，读到 ${st.items?.length ?? 0} 件` +
+              `${st.error ? `（${st.error}）` : ''}`
+          );
+        }
+        if (res.inventory) {
+          const inv = res.inventory;
+          lines.push(`背包 12×5：检出 ${inv.detected ?? 0} 格，读到 ${inv.items?.length ?? 0} 件`);
+        }
+        const sample = [...(res.stash?.items ?? []), ...(res.inventory?.items ?? [])].slice(0, 12);
+        for (const it of sample) {
+          lines.push(
+            `  · ${it.rarity ?? ''} ${it.name ?? ''} / ${it.base ?? ''} ilvl ${it.ilvl ?? '?'} @ r${it.row} c${it.col}`
+          );
+        }
+        if (sample.length === 0 && res.ok && !args.dryRun) {
+          lines.push('（没有读到物品文本；确认游戏窗口在前台、仓库页已打开且布局已标定）');
+        }
+        return okResult(lines.join('\n'), res as unknown as Record<string, unknown>);
+      } catch (error) {
+        return errResult(error);
+      }
+    }
+  );
+
   registrar.registerTool(
     'annotate_item',
     {

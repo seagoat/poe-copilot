@@ -172,7 +172,8 @@ const NATIVE_TOOLS: ReadonlyArray<readonly [modelName: string, tableName: string
   ['poe_benchmark_diff', 'benchmark_diff'],
   ['poe_wealth', 'get_wealth'],
   ['poe_my_market', 'my_market'],
-  ['poe_meta_overview', 'meta_overview']
+  ['poe_meta_overview', 'meta_overview'],
+  ['poe_poe2_read_items', 'poe2_read_items']
 ];
 
 /**
@@ -217,6 +218,23 @@ function resolveConfig(config: BundleConfig): ServerConfig & { pipelineRoot: str
   if (!fs.existsSync(path.join(pipelineRoot, 'PoE1CN.ps1'))) {
     pipelineRoot = resolveInstalledPipeline() ?? pipelineRoot;
   }
+  // PoE2 live item reader (stash page + 12x5 inventory): env > home config > default checkout path.
+  let poe2ReaderScript: string | undefined =
+    process.env.POE2_ITEM_READER_SCRIPT || process.env.POE2_READER_SCRIPT || undefined;
+  if (!poe2ReaderScript) {
+    try {
+      const homeCfg = JSON.parse(fs.readFileSync(home.configFile, 'utf8')) as Record<string, unknown>;
+      if (typeof homeCfg.poe2ReaderScript === 'string' && homeCfg.poe2ReaderScript.trim()) {
+        poe2ReaderScript = path.resolve(homeCfg.poe2ReaderScript.trim());
+      }
+    } catch {
+      // optional
+    }
+  }
+  if (!poe2ReaderScript) {
+    const def = 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/stash_tool/app/PoE2ItemReader.ps1';
+    if (fs.existsSync(def)) poe2ReaderScript = def;
+  }
   return {
     repoRoot: REPO_ROOT,
     dataDir,
@@ -233,7 +251,8 @@ function resolveConfig(config: BundleConfig): ServerConfig & { pipelineRoot: str
     nodeExecutable: process.execPath,
     tradeMinIntervalMs: config.tradeMinIntervalMs ?? 1800,
     pipelineRoot,
-    upstreamTimeoutMs: 120000
+    upstreamTimeoutMs: 120000,
+    poe2ReaderScript
   };
 }
 

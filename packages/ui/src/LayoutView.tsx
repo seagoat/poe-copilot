@@ -233,7 +233,7 @@ export function LayoutView(props: LayoutViewProps) {
     onSendMessage
   } = props;
 
-  const [surface, setSurface] = useState<SubSurface>(game === 'poe2' ? 'equipment' : 'stash');
+  const [surface, setSurface] = useState<SubSurface>('stash');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('overlay');
   const [brush, setBrush] = useState<BrushMode>('inspect');
@@ -262,7 +262,9 @@ export function LayoutView(props: LayoutViewProps) {
     props.onSelectItem?.(item);
   };
 
-  const effectiveSurface: SubSurface = game === 'poe2' ? 'equipment' : surface;
+  // PoE2 现在也有实时读取的仓库页/背包（PoE2ItemReader），只有没读到仓库页时才回退到人物装备。
+  const effectiveSurface: SubSurface =
+    game === 'poe2' && surface === 'stash' && layout && !layout.activeTab ? 'equipment' : surface;
 
   const currentItems = useMemo<StashLayoutItem[]>(() => {
     if (!layout) return [];
@@ -468,22 +470,19 @@ export function LayoutView(props: LayoutViewProps) {
       <div className="card">
         <div className="card-header">
           <div className="actions-row">
-            {game === 'poe1' && (
-              <>
-                <button
-                  className={`btn btn-xs ${effectiveSurface === 'stash' ? 'btn-primary' : ''}`}
-                  onClick={() => setSurface('stash')}
-                >
-                  仓库 ({layout.counts.stashItems})
-                </button>
-                <button
-                  className={`btn btn-xs ${effectiveSurface === 'inventory' ? 'btn-primary' : ''}`}
-                  onClick={() => setSurface('inventory')}
-                >
-                  背包 12×5 ({layout.counts.inventoryItems})
-                </button>
-              </>
-            )}
+            <button
+              className={`btn btn-xs ${effectiveSurface === 'stash' ? 'btn-primary' : ''}`}
+              onClick={() => setSurface('stash')}
+              title="当前打开的仓库页（PoE2 为实时屏幕读取，单页）"
+            >
+              仓库 ({layout.counts.stashItems})
+            </button>
+            <button
+              className={`btn btn-xs ${effectiveSurface === 'inventory' ? 'btn-primary' : ''}`}
+              onClick={() => setSurface('inventory')}
+            >
+              背包 12×5 ({layout.counts.inventoryItems})
+            </button>
             <button
               className={`btn btn-xs ${effectiveSurface === 'equipment' ? 'btn-primary' : ''}`}
               onClick={() => setSurface('equipment')}

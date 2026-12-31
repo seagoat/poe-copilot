@@ -45,6 +45,7 @@ import {
 } from '@poe-copilot/core';
 import type { ServerConfig } from './config.js';
 import { SerialMarketQueue } from './rate-limit.js';
+import { readPoe2Items, type Poe2ReaderItem, type ReadPoe2ItemsOpts, type Poe2ReaderResult } from './poe2-reader.js';
 
 export class UpstreamToolError extends Error {
   readonly detail: UpstreamErrorDetail;
@@ -304,6 +305,11 @@ export class UpstreamMcpHub {
     return this.callRaw<PassiveTreeMapPayload>(this.character, 'passive_tree_map', args, 60000);
   }
 
+  /** PoE2: live screen-read of the open stash page + 12x5 inventory (PoE2ItemReader.ps1). */
+  async readPoe2Items(opts: ReadPoe2ItemsOpts = {}): Promise<Poe2ReaderResult> {
+    return readPoe2Items({ ...opts, scriptPath: opts.scriptPath ?? this.cfg.poe2ReaderScript });
+  }
+
   async getStashLayout(opts: {
     game?: GameId;
     snapshot?: string;
@@ -337,23 +343,162 @@ export class UpstreamMcpHub {
         modsText: it.modsText,
         locationText: `装备栏位 ${it.slot ?? '?'}`
       }));
+
+      // ── 实时屏幕读取：当前打开的仓库页 + 背包 12x5（PoE2 没有公开 API）──
+      // 读取器 = stash_tool/app/PoE2ItemReader.ps1（独立 CLI，见其 docs/reader_api.md）。
+      // 单页手动扫描阶段：只读当前画面那一页；页面布局优先用手动标定的 reader_layouts.json。
+      const reader = await this.readPoe2Items({
+        target: 'both',
+        page: typeof opts.tab === 'string' && opts.tab.trim() ? opts.tab.trim() : undefined
+      });
+      const warnings: string[] = [];
+      const rarityEn = (r: string | undefined): string => {
+        const t = String(r ?? '').trim();
+        if (!t) return 'normal';
+        if (/传奇|暗金|unique/i.test(t)) return 'unique';
+        if (/稀有|rare/i.test(t)) return 'rare';
+        if (/魔法|magic/i.test(t)) return 'magic';
+        return 'normal';
+      };
+      const toLayoutItem = (
+        it: Poe2ReaderItem,
+        kind: 'stash' | 'inventory',
+        tabName: string | null,
+        tabIndex: number | null
+      ): StashLayoutItem => {
+        // 名字里可能带插件追加的行情标注（如「瓦尔虹吸者[0.27E]」）→ 清掉再展示
+        const cleanName = (s: string): string => s.replace(/\s*\[[^\]]*\]\s*$/u, '').trim();
+        const name = cleanName(String(it.name ?? ''));
+        const base = cleanName(String(it.base ?? '')) || name;
+        const mods = Array.isArray(it.mods) ? it.mods.filter((m) => typeof m === 'string' && m.length > 0) : [];
+        const itemKey = `poe2live|${kind}|${tabName ?? ''}|${it.row},${it.col}|${name}|${base}|${it.ilvl ?? 0}|${mods.join(';').slice(0, 120)}`;
+        return {
+          itemKey,
+          locationKind: kind,
+          slot: null,
+          tabIndex,
+          tabName,
+          x: it.col,
+          y: it.row,
+          w: 1,
+          h: 1,
+          icon: null,
+          rarity: rarityEn(it.rarity),
+          name: name || base,
+          typeLine: base || name,
+          ilvl: it.ilvl ?? null,
+          corrupted: false,
+          links: null,
+          sockets: null,
+          stackSize: 1,
+          modsText: mods,
+          locationText:
+            kind === 'stash'
+              ? `仓库「${tabName ?? '?'}」 行${it.row + 1} 列${it.col + 1}`
+              : `背包 行${it.row + 1} 列${it.col + 1}`
+        };
+      };
+
+      const liveStash = reader.stash && !reader.stash.error ? reader.stash : null;
+      const liveInv = reader.inventory ?? null;
+      const stashPage =
+        String(liveStash?.page ?? '').trim() || (typeof opts.tab === 'string' ? opts.tab : '') || '当前页';
+      // 多格物品：同一件物品在它占用的每个格子里会复制到同一段文本 → 按「文本相同 + 四邻接」合并成带 w/h 的整件物品
+      // （例：2x4 的双手剑 = 8 格同文本 → 合并为 1 件 w=2,h=4；没有合并的格子仍是 1x1）
+      const mergeCellItems = (items: StashLayoutItem[]): StashLayoutItem[] => {
+        const keyOf = (it: StashLayoutItem): string =>
+          `${it.rarity}|${it.name}|${it.typeLine}|${it.modsText.join('\u0001')}`;
+        const groups = new Map<string, Set<StashLayoutItem>>();
+        for (const it of items) {
+          const k = keyOf(it);
+          const set = groups.get(k);
+          if (set) set.add(it);
+          else groups.set(k, new Set([it]));
+        }
+        const out: StashLayoutItem[] = [];
+        for (const set of groups.values()) {
+          while (set.size > 0) {
+            const first = set.values().next().value as StashLayoutItem;
+            set.delete(first);
+            const comp: StashLayoutItem[] = [first];
+            const stack: StashLayoutItem[] = [first];
+            while (stack.length > 0) {
+              const cur = stack.pop() as StashLayoutItem;
+              for (const other of Array.from(set)) {
+                if (Math.abs(other.x - cur.x) + Math.abs(other.y - cur.y) === 1) {
+                  set.delete(other);
+                  comp.push(other);
+                  stack.push(other);
+                }
+              }
+            }
+            const minX = Math.min(...comp.map((c) => c.x));
+            const minY = Math.min(...comp.map((c) => c.y));
+            const maxX = Math.max(...comp.map((c) => c.x));
+            const maxY = Math.max(...comp.map((c) => c.y));
+            const anchor = comp.find((c) => c.x === minX && c.y === minY) ?? comp[0];
+            out.push({ ...anchor, x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 });
+          }
+        }
+        return out;
+      };
+      const stashItems: StashLayoutItem[] = mergeCellItems(
+        (liveStash?.items ?? []).map((it) => toLayoutItem(it, 'stash', stashPage, 0))
+      );
+      const invItems: StashLayoutItem[] = mergeCellItems(
+        (liveInv?.items ?? []).map((it) => toLayoutItem(it, 'inventory', null, null))
+      );
+      const tabRows = Math.max(1, Number(liveStash?.rows ?? 12) || 12);
+      const tabCols = Math.max(1, Number(liveStash?.cols ?? 12) || 12);
+      const hasStash =
+        stashItems.length > 0 || Number(liveStash?.detected ?? 0) > 0 || Number(liveStash?.scanned ?? 0) > 0;
+      const tabMeta: StashTabMeta | null = hasStash
+        ? {
+            index: 0,
+            name: stashPage,
+            type: 'normal',
+            colourHex: null,
+            quad: tabCols > 12 || tabRows > 12,
+            rows: tabRows,
+            cols: tabCols,
+            layoutType: 'grid',
+            itemCount: stashItems.length
+          }
+        : null;
+      const activeTab: StashTabGrid | null = tabMeta
+        ? { ...tabMeta, bounds: { rows: tabRows, cols: tabCols }, items: stashItems }
+        : null;
+      if (!reader.ok) {
+        warnings.push(`PoE2 实时读取失败：${(reader.errors ?? []).join('; ') || '未知错误'}`);
+      } else {
+        warnings.push(
+          `PoE2 仓库/背包为实时屏幕读取：仅当前打开的那一页仓库（${stashPage}）+ 12×5 背包，不翻页。`
+        );
+        if (!liveStash) {
+          warnings.push('未读到仓库页：请先在游戏里打开目标仓库页并手动标定（PoE2ItemReader.ps1 -Calibrate -Page "<页名>"）。');
+        } else if (liveStash.calibrated) {
+          warnings.push(`仓库页布局来自手动标定（${String(liveStash.layout ?? '')}）。`);
+        }
+      }
+
       return {
         game: 'poe2',
         snapshotId: snap.snapshotId,
         generatedAt: snap.generatedAt,
-        tabsMeta: [],
-        activeTab: null,
-        inventory: { rows: 5, cols: 12, gold: null, items: [] },
+        tabsMeta: tabMeta ? [tabMeta] : [],
+        activeTab,
+        inventory: { rows: 5, cols: 12, gold: null, items: invItems },
         equipment,
         annotations: {},
         counts: {
-          tabs: 0,
-          stashItems: 0,
-          inventoryItems: 0,
+          tabs: tabMeta ? 1 : 0,
+          stashItems: stashItems.length,
+          inventoryItems: invItems.length,
           equipment: equipment.length,
           annotated: { high_price: 0, useful: 0, useless: 0 }
         },
-        warnings: ['PoE2 无公开仓库/背包 API，当前 1:1 视图仅展示已穿戴人物装备。']
+        warnings:
+          warnings.length > 0 ? warnings : ['PoE2 无公开仓库/背包 API，当前 1:1 视图仅展示已穿戴人物装备。']
       };
     }
 

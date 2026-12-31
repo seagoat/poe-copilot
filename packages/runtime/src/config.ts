@@ -18,6 +18,8 @@ export interface ServerConfig {
   upstreamTimeoutMs: number;
   /** PoE1 CN pipeline root (holds session.txt + config.json); optional. */
   pipelineRoot?: string;
+  /** PoE2 live item reader (stash page + inventory 12x5) PowerShell script; optional. */
+  poe2ReaderScript?: string;
 }
 
 function parseArgValue(argv: string[], flag: string): string | null {
@@ -77,6 +79,8 @@ export function loadServerConfig(argv: string[] = process.argv.slice(2)): Server
   const timeout = Number(process.env.POE_UPSTREAM_TIMEOUT_MS || 120000);
 
   let pipelineRoot: string | undefined = process.env.POE_PIPELINE_ROOT || undefined;
+  let poe2ReaderScript: string | undefined =
+    process.env.POE2_ITEM_READER_SCRIPT || process.env.POE2_READER_SCRIPT || undefined;
   if (!pipelineRoot) {
     try {
       const home = process.env.POE_COPILOT_HOME || path.join(os.homedir(), '.poe-copilot');
@@ -87,6 +91,21 @@ export function loadServerConfig(argv: string[] = process.argv.slice(2)): Server
     } catch {
       // optional
     }
+  }
+  if (!poe2ReaderScript) {
+    try {
+      const home = process.env.POE_COPILOT_HOME || path.join(os.homedir(), '.poe-copilot');
+      const homeCfg = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')) as Record<string, unknown>;
+      if (typeof homeCfg.poe2ReaderScript === 'string' && homeCfg.poe2ReaderScript.trim()) {
+        poe2ReaderScript = path.resolve(homeCfg.poe2ReaderScript.trim());
+      }
+    } catch {
+      // optional
+    }
+  }
+  if (!poe2ReaderScript) {
+    const def = 'E:/worksrc/PathOfBuildingCommunity/_bdanalysis/stash_tool/app/PoE2ItemReader.ps1';
+    if (fs.existsSync(def)) poe2ReaderScript = def;
   }
 
   return {
@@ -103,6 +122,7 @@ export function loadServerConfig(argv: string[] = process.argv.slice(2)): Server
     nodeExecutable: process.execPath,
     tradeMinIntervalMs: Number.isFinite(minInterval) && minInterval >= 0 ? minInterval : 1800,
     upstreamTimeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 120000,
-    pipelineRoot
+    pipelineRoot,
+    poe2ReaderScript
   };
 }

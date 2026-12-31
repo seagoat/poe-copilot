@@ -28,7 +28,7 @@ function collectTools(): Map<string, Collected> {
 
 test('tool table registers every copilot tool exactly once', () => {
   const tools = collectTools();
-  assert.equal(tools.size, 96, `expected 96 tools, got ${tools.size}`);
+  assert.equal(tools.size, 97, `expected 97 tools, got ${tools.size}`);
 
   for (const [name, tool] of tools) {
     assert.ok(tool.definition.description, `${name} has no description`);
@@ -46,6 +46,7 @@ test('tool table keeps the entrypoints each host depends on', () => {
     'manage_todo',
     'search_trade',
     'appraise_item',
+    'poe2_read_items',
     'app_get_pob_catalog',
     'app_load_state',
     'app_benchmark_list',
