@@ -23,6 +23,9 @@ export interface LayoutViewProps {
   canUpdateContext: boolean;
   onSelectTab: (tabIndex: number) => void;
   onReloadLayout: () => void;
+  /** PoE2 专属：主动触发实时屏幕扫描（current=单页+背包, all_pages=自动翻页全量普通页） */
+  onScanPoe2?: (mode: 'current' | 'all_pages') => void;
+  poe2ScanBusy?: 'current' | 'all_pages' | null;
   onAnnotate: (input: {
     itemKey: string;
     status: ItemEvalStatus;
@@ -226,6 +229,8 @@ export function LayoutView(props: LayoutViewProps) {
     canUpdateContext,
     onSelectTab,
     onReloadLayout,
+    onScanPoe2,
+    poe2ScanBusy,
     onAnnotate,
     onAppraise,
     onSearchTrade,
@@ -473,7 +478,11 @@ export function LayoutView(props: LayoutViewProps) {
             <button
               className={`btn btn-xs ${effectiveSurface === 'stash' ? 'btn-primary' : ''}`}
               onClick={() => setSurface('stash')}
-              title="当前打开的仓库页（PoE2 为实时屏幕读取，单页）"
+              title={
+                game === 'poe2'
+                  ? 'PoE2 多页实时仓本地缓存（支持左侧切页与跨页搜索）'
+                  : '角色仓库页'
+              }
             >
               仓库 ({layout.counts.stashItems})
             </button>
@@ -491,6 +500,28 @@ export function LayoutView(props: LayoutViewProps) {
             </button>
           </div>
           <div className="actions-row">
+            {game === 'poe2' && onScanPoe2 && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  disabled={loading || Boolean(poe2ScanBusy)}
+                  onClick={() => onScanPoe2('current')}
+                  title="实时屏幕读取游戏当前打开的仓库页 + 12×5 背包（约 10–15 秒，需游戏在前台且勿移动鼠标）"
+                >
+                  {poe2ScanBusy === 'current' ? '读取中...' : '📷 读当前页'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-xs btn-primary"
+                  disabled={loading || Boolean(poe2ScanBusy)}
+                  onClick={() => onScanPoe2('all_pages')}
+                  title="自动翻页读取全部普通 12×12 仓库页并写入本地多页缓存（键鼠/手柄双模式自动适配，约 30–60 秒）"
+                >
+                  {poe2ScanBusy === 'all_pages' ? '全量扫描中...' : '📚 全量扫多页'}
+                </button>
+              </>
+            )}
             <button
               className={`btn btn-xs ${viewMode === 'heatmap' ? 'btn-primary' : ''}`}
               onClick={() => setViewMode((m) => (m === 'overlay' ? 'heatmap' : 'overlay'))}
@@ -505,11 +536,24 @@ export function LayoutView(props: LayoutViewProps) {
             >
               {showUnevalCorner ? '? 标显' : '? 标隐'}
             </button>
-            <button className="btn btn-xs" disabled={loading} onClick={onReloadLayout}>
-              {loading ? '...' : '刷新'}
+            <button
+              className="btn btn-xs"
+              disabled={loading || Boolean(poe2ScanBusy)}
+              onClick={onReloadLayout}
+              title={game === 'poe2' ? '重新读取本地多页缓存（不抢鼠标）' : '重新加载布局'}
+            >
+              {loading && !poe2ScanBusy ? '...' : '刷新'}
             </button>
           </div>
         </div>
+
+        {game === 'poe2' && poe2ScanBusy && (
+          <div className="banner info" style={{ marginTop: 6 }}>
+            {poe2ScanBusy === 'all_pages'
+              ? '⏳ 正在自动翻页扫描 PoE2 全部普通仓库页（约 30–60 秒），请保持游戏窗口前台且暂时勿动鼠标...'
+              : '⏳ 正在实时读取 PoE2 当前仓库页与 12×5 背包（约 10–15 秒），请保持游戏窗口前台且暂时勿动鼠标...'}
+          </div>
+        )}
 
         {/* 4-State Filter & Symbol Legend */}
         <div className="form-row" style={{ alignItems: 'center' }}>

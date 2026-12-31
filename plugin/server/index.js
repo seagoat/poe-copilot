@@ -35396,6 +35396,165 @@ import fs13 from "node:fs";
 import path14 from "node:path";
 var DEFAULT_POE2_READER_SCRIPT = "E:/worksrc/PathOfBuildingCommunity/_bdanalysis/stash_tool/app/PoE2ItemReader.ps1";
 var DEFAULT_POE2_READER_TASK = "PoE2ItemReaderTask";
+function resolvePoe2StashCachePath(dataDir) {
+  return path14.join(dataDir, "poe2-stash-cache.json");
+}
+function isLikelyGarbageTabName(name) {
+  const s = name.trim();
+  if (!s)
+    return true;
+  if (/[%％+：:()（）,，。/\\#\[\]]/.test(s))
+    return true;
+  if (/^0+$/.test(s))
+    return true;
+  if (/^\d+$/.test(s) && Number(s) > 20)
+    return true;
+  if (/^0[\u4e00-\u9fff]$/.test(s))
+    return true;
+  return false;
+}
+function mergePoe2ReaderResultIntoCache(existing, res, mode) {
+  const now = res.generatedAt || (/* @__PURE__ */ new Date()).toISOString();
+  const next = existing ? {
+    version: 1,
+    updatedAt: now,
+    profile: res.profile ?? existing.profile ?? null,
+    lastMode: mode,
+    pages: { ...existing.pages },
+    skippedPages: [...existing.skippedPages ?? []],
+    inventory: existing.inventory ? { ...existing.inventory } : null
+  } : {
+    version: 1,
+    updatedAt: now,
+    profile: res.profile ?? null,
+    lastMode: mode,
+    pages: {},
+    skippedPages: [],
+    inventory: null
+  };
+  const pagesArr = Array.isArray(res.pages) ? res.pages : [];
+  if (pagesArr.length > 0) {
+    const skipped = [];
+    const seenSkipped = /* @__PURE__ */ new Set();
+    for (const p of pagesArr) {
+      const name = String(p?.name ?? "").trim();
+      if (!name)
+        continue;
+      if (p.skipped) {
+        if (!seenSkipped.has(name) && !isLikelyGarbageTabName(name)) {
+          seenSkipped.add(name);
+          skipped.push({ name, reason: String(p.reason ?? "special/folder") });
+        }
+        continue;
+      }
+      if (p.error)
+        continue;
+      const items = Array.isArray(p.items) ? p.items : [];
+      next.pages[name] = {
+        name,
+        kind: p.kind === "special" ? "special" : "normal",
+        cols: Math.max(1, Number(p.cols ?? 12) || 12),
+        rows: Math.max(1, Number(p.rows ?? 12) || 12),
+        detected: Number(p.detected ?? items.length) || 0,
+        scanned: Number(p.scanned ?? items.length) || 0,
+        missed: Number(p.missed ?? 0) || 0,
+        items,
+        updatedAt: now
+      };
+    }
+    next.skippedPages = skipped;
+  }
+  if (res.stash && !res.stash.error) {
+    const pageName = String(res.stash.page ?? "").trim() || "\u5F53\u524D\u9875";
+    const items = Array.isArray(res.stash.items) ? res.stash.items : [];
+    const hasData = items.length > 0 || Number(res.stash.detected ?? 0) > 0 || Number(res.stash.scanned ?? 0) > 0;
+    if (hasData) {
+      next.pages[pageName] = {
+        name: pageName,
+        kind: "normal",
+        cols: Math.max(1, Number(res.stash.cols ?? 12) || 12),
+        rows: Math.max(1, Number(res.stash.rows ?? 12) || 12),
+        detected: Number(res.stash.detected ?? items.length) || 0,
+        scanned: Number(res.stash.scanned ?? items.length) || 0,
+        missed: Number(res.stash.missed ?? 0) || 0,
+        items,
+        updatedAt: now
+      };
+    }
+  }
+  if (res.inventory && !res.inventory.error) {
+    const items = Array.isArray(res.inventory.items) ? res.inventory.items : [];
+    const wasScanned = items.length > 0 || res.inventory.scanned !== void 0 || res.inventory.detected !== void 0;
+    if (wasScanned) {
+      next.inventory = {
+        cols: Math.max(1, Number(res.inventory.cols ?? 12) || 12),
+        rows: Math.max(1, Number(res.inventory.rows ?? 5) || 5),
+        detected: Number(res.inventory.detected ?? items.length) || 0,
+        items,
+        updatedAt: now
+      };
+    }
+  }
+  return next;
+}
+function savePoe2StashCache(dataDir, cache) {
+  try {
+    fs13.mkdirSync(dataDir, { recursive: true });
+    const file = resolvePoe2StashCachePath(dataDir);
+    const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+    fs13.writeFileSync(tmp, JSON.stringify(cache, null, 2), "utf8");
+    fs13.renameSync(tmp, file);
+  } catch {
+  }
+}
+function loadPoe2StashCache(dataDir, scriptPath) {
+  const file = resolvePoe2StashCachePath(dataDir);
+  let cache = null;
+  let cacheMtimeMs = 0;
+  try {
+    if (fs13.existsSync(file)) {
+      const stat = fs13.statSync(file);
+      cacheMtimeMs = stat.mtimeMs;
+      const parsed = JSON.parse(fs13.readFileSync(file, "utf8"));
+      if (parsed && parsed.version === 1 && parsed.pages && typeof parsed.pages === "object") {
+        cache = parsed;
+      }
+    }
+  } catch {
+    cache = null;
+  }
+  const resolvedScript = scriptPath || process.env.POE2_ITEM_READER_SCRIPT || process.env.POE2_READER_SCRIPT || DEFAULT_POE2_READER_SCRIPT;
+  try {
+    const externalResult = path14.join(path14.dirname(resolvedScript), "..", "data", "reader_result.json");
+    if (fs13.existsSync(externalResult)) {
+      const extStat = fs13.statSync(externalResult);
+      if (!cache || extStat.mtimeMs > cacheMtimeMs + 1e3) {
+        const raw = JSON.parse(fs13.readFileSync(externalResult, "utf8"));
+        const hasUseful = Boolean(raw?.ok) && (Array.isArray(raw.pages) && raw.pages.some((p) => !p.skipped && !p.error) || Boolean(raw.stash && !raw.stash.error && (raw.stash.items?.length ?? 0) > 0) || Boolean(raw.inventory && !raw.inventory.error && (raw.inventory.items?.length ?? 0) > 0));
+        if (hasUseful) {
+          const merged = mergePoe2ReaderResultIntoCache(cache, raw, "imported");
+          savePoe2StashCache(dataDir, merged);
+          cache = merged;
+        }
+      }
+    }
+  } catch {
+  }
+  return cache;
+}
+function sortPoe2CachedPages(pages) {
+  return [...pages].sort((a, b) => {
+    const aNum = /^\d+$/.test(a.name) ? Number(a.name) : null;
+    const bNum = /^\d+$/.test(b.name) ? Number(b.name) : null;
+    if (aNum != null && bNum != null)
+      return aNum - bNum;
+    if (aNum != null)
+      return -1;
+    if (bNum != null)
+      return 1;
+    return a.name.localeCompare(b.name, "zh-CN");
+  });
+}
 function execP(cmd, args, timeoutMs, maxBuffer = 8 * 1024 * 1024) {
   return new Promise((resolve) => {
     try {
@@ -35436,7 +35595,14 @@ async function readViaTask(script, opts, taskName) {
     maxCells: opts.maxCells,
     hoverMs: opts.hoverMs,
     dryRun: Boolean(opts.dryRun),
-    image: opts.image
+    image: opts.image,
+    allPages: Boolean(opts.allPages),
+    listPages: Boolean(opts.listPages),
+    maxPages: opts.maxPages ?? 0,
+    wheelSteps: opts.wheelSteps ?? 0,
+    clickRow: opts.clickRow ?? -1,
+    listSubpages: Boolean(opts.listSubpages),
+    clickSubpage: opts.clickSubpage ?? ""
   };
   try {
     fs13.writeFileSync(reqFile + ".tmp", JSON.stringify(req), "utf8");
@@ -35487,6 +35653,20 @@ function readDirect(script, opts) {
     args.push("-HoverMs", String(opts.hoverMs));
   if (opts.dryRun)
     args.push("-DryRun");
+  if (opts.allPages)
+    args.push("-AllPages");
+  if (opts.listPages)
+    args.push("-ListPages");
+  if (opts.maxPages)
+    args.push("-MaxPages", String(opts.maxPages));
+  if (opts.wheelSteps)
+    args.push("-WheelSteps", String(opts.wheelSteps));
+  if (opts.clickRow !== void 0 && opts.clickRow >= 0)
+    args.push("-ClickRow", String(opts.clickRow));
+  if (opts.listSubpages)
+    args.push("-ListSubpages");
+  if (opts.clickSubpage)
+    args.push("-ClickSubpage", opts.clickSubpage);
   return new Promise((resolve) => {
     try {
       execFile("powershell.exe", args, { encoding: "utf8", timeout: opts.timeoutMs ?? 3e5, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
@@ -35734,9 +35914,19 @@ var UpstreamMcpHub = class {
       args.snapshot = snapshot;
     return this.callRaw(this.character, "passive_tree_map", args, 6e4);
   }
-  /** PoE2: live screen-read of the open stash page + 12x5 inventory (PoE2ItemReader.ps1). */
+  /** PoE2: live screen-read of stash page(s) + 12x5 inventory (PoE2ItemReader.ps1). */
   async readPoe2Items(opts = {}) {
-    return readPoe2Items({ ...opts, scriptPath: opts.scriptPath ?? this.cfg.poe2ReaderScript });
+    const scriptPath = opts.scriptPath ?? this.cfg.poe2ReaderScript;
+    const res = await readPoe2Items({ ...opts, scriptPath });
+    if (res.ok && !opts.dryRun && !opts.image && !opts.listPages && !opts.listSubpages) {
+      const hasContent = Array.isArray(res.pages) && res.pages.some((p) => !p.skipped && !p.error) || Boolean(res.stash && !res.stash.error) || Boolean(res.inventory && !res.inventory.error);
+      if (hasContent) {
+        const prev = loadPoe2StashCache(this.cfg.dataDir, scriptPath);
+        const merged = mergePoe2ReaderResultIntoCache(prev, res, opts.allPages ? "all_pages" : "current");
+        savePoe2StashCache(this.cfg.dataDir, merged);
+      }
+    }
+    return res;
   }
   async getStashLayout(opts = {}) {
     const game = opts.game ?? "poe1";
@@ -35764,11 +35954,38 @@ var UpstreamMcpHub = class {
         modsText: it.modsText,
         locationText: `\u88C5\u5907\u680F\u4F4D ${it.slot ?? "?"}`
       }));
-      const reader = await this.readPoe2Items({
-        target: "both",
-        page: typeof opts.tab === "string" && opts.tab.trim() ? opts.tab.trim() : void 0
-      });
+      const scanMode = opts.scanMode ?? "cached";
       const warnings = [];
+      let liveError = null;
+      let justScannedLabel = null;
+      if (scanMode === "current") {
+        const reader = await this.readPoe2Items({
+          target: "both",
+          page: typeof opts.tab === "string" && opts.tab.trim() ? opts.tab.trim() : void 0
+        });
+        if (!reader.ok) {
+          liveError = (reader.errors ?? []).join("; ") || "\u672A\u77E5\u9519\u8BEF";
+        } else {
+          justScannedLabel = `\u5B9E\u65F6\u5355\u9875\u8BFB\u53D6\u5B8C\u6210\uFF08${Math.round((reader.elapsedMs ?? 0) / 1e3)}s\uFF09`;
+        }
+      } else if (scanMode === "all_pages") {
+        const reader = await this.readPoe2Items({
+          target: "stash",
+          allPages: true,
+          timeoutMs: 9e5
+        });
+        if (!reader.ok) {
+          liveError = (reader.errors ?? []).join("; ") || "\u672A\u77E5\u9519\u8BEF";
+        } else {
+          const okCount = (reader.pages ?? []).filter((p) => !p.skipped && !p.error).length;
+          justScannedLabel = `\u5168\u91CF\u591A\u9875\u626B\u63CF\u5B8C\u6210\uFF08${okCount} \u9875\uFF0C${Math.round((reader.elapsedMs ?? 0) / 1e3)}s\uFF09`;
+          const afterAll = loadPoe2StashCache(this.cfg.dataDir, this.cfg.poe2ReaderScript);
+          if (!afterAll?.inventory) {
+            await this.readPoe2Items({ target: "inventory", timeoutMs: 12e4 }).catch(() => null);
+          }
+        }
+      }
+      const cache = loadPoe2StashCache(this.cfg.dataDir, this.cfg.poe2ReaderScript);
       const rarityEn = (r) => {
         const t = String(r ?? "").trim();
         if (!t)
@@ -35810,9 +36027,6 @@ var UpstreamMcpHub = class {
           locationText: kind === "stash" ? `\u4ED3\u5E93\u300C${tabName ?? "?"}\u300D \u884C${it.row + 1} \u5217${it.col + 1}` : `\u80CC\u5305 \u884C${it.row + 1} \u5217${it.col + 1}`
         };
       };
-      const liveStash = reader.stash && !reader.stash.error ? reader.stash : null;
-      const liveInv = reader.inventory ?? null;
-      const stashPage = String(liveStash?.page ?? "").trim() || (typeof opts.tab === "string" ? opts.tab : "") || "\u5F53\u524D\u9875";
       const mergeCellItems = (items) => {
         const keyOf = (it) => `${it.rarity}|${it.name}|${it.typeLine}|${it.modsText.join("")}`;
         const groups = /* @__PURE__ */ new Map();
@@ -35851,50 +36065,71 @@ var UpstreamMcpHub = class {
         }
         return out;
       };
-      const stashItems = mergeCellItems((liveStash?.items ?? []).map((it) => toLayoutItem(it, "stash", stashPage, 0)));
-      const invItems2 = mergeCellItems((liveInv?.items ?? []).map((it) => toLayoutItem(it, "inventory", null, null)));
-      const tabRows = Math.max(1, Number(liveStash?.rows ?? 12) || 12);
-      const tabCols = Math.max(1, Number(liveStash?.cols ?? 12) || 12);
-      const hasStash = stashItems.length > 0 || Number(liveStash?.detected ?? 0) > 0 || Number(liveStash?.scanned ?? 0) > 0;
-      const tabMeta = hasStash ? {
-        index: 0,
-        name: stashPage,
-        type: "normal",
-        colourHex: null,
-        quad: tabCols > 12 || tabRows > 12,
-        rows: tabRows,
-        cols: tabCols,
-        layoutType: "grid",
-        itemCount: stashItems.length
-      } : null;
-      const activeTab2 = tabMeta ? { ...tabMeta, bounds: { rows: tabRows, cols: tabCols }, items: stashItems } : null;
-      if (!reader.ok) {
-        warnings.push(`PoE2 \u5B9E\u65F6\u8BFB\u53D6\u5931\u8D25\uFF1A${(reader.errors ?? []).join("; ") || "\u672A\u77E5\u9519\u8BEF"}`);
-      } else {
-        warnings.push(`PoE2 \u4ED3\u5E93/\u80CC\u5305\u4E3A\u5B9E\u65F6\u5C4F\u5E55\u8BFB\u53D6\uFF1A\u4EC5\u5F53\u524D\u6253\u5F00\u7684\u90A3\u4E00\u9875\u4ED3\u5E93\uFF08${stashPage}\uFF09+ 12\xD75 \u80CC\u5305\uFF0C\u4E0D\u7FFB\u9875\u3002`);
-        if (!liveStash) {
-          warnings.push('\u672A\u8BFB\u5230\u4ED3\u5E93\u9875\uFF1A\u8BF7\u5148\u5728\u6E38\u620F\u91CC\u6253\u5F00\u76EE\u6807\u4ED3\u5E93\u9875\u5E76\u624B\u52A8\u6807\u5B9A\uFF08PoE2ItemReader.ps1 -Calibrate -Page "<\u9875\u540D>"\uFF09\u3002');
-        } else if (liveStash.calibrated) {
-          warnings.push(`\u4ED3\u5E93\u9875\u5E03\u5C40\u6765\u81EA\u624B\u52A8\u6807\u5B9A\uFF08${String(liveStash.layout ?? "")}\uFF09\u3002`);
+      const sortedPages = cache ? sortPoe2CachedPages(Object.values(cache.pages)) : [];
+      const allTabs2 = sortedPages.map((pg, idx) => {
+        const items = mergeCellItems(pg.items.map((it) => toLayoutItem(it, "stash", pg.name, idx)));
+        const tabRows = Math.max(1, pg.rows || 12);
+        const tabCols = Math.max(1, pg.cols || 12);
+        return {
+          index: idx,
+          name: pg.name,
+          type: pg.kind,
+          colourHex: null,
+          quad: tabCols > 12 || tabRows > 12,
+          rows: tabRows,
+          cols: tabCols,
+          layoutType: "grid",
+          itemCount: items.length,
+          bounds: { rows: tabRows, cols: tabCols },
+          items
+        };
+      });
+      const tabsMeta2 = allTabs2.map(({ bounds: _b, items: _i, ...meta }) => meta);
+      let activeTab2 = null;
+      if (allTabs2.length > 0) {
+        if (typeof opts.tab === "number") {
+          activeTab2 = allTabs2.find((t) => t.index === opts.tab) ?? allTabs2[0];
+        } else if (typeof opts.tab === "string" && opts.tab.trim()) {
+          const q = opts.tab.trim().toLowerCase();
+          activeTab2 = allTabs2.find((t) => (t.name ?? "").toLowerCase() === q) ?? allTabs2.find((t) => (t.name ?? "").toLowerCase().includes(q)) ?? allTabs2[0];
+        } else {
+          activeTab2 = allTabs2.find((t) => t.itemCount > 0) ?? allTabs2[0];
         }
+      }
+      const invItems2 = mergeCellItems((cache?.inventory?.items ?? []).map((it) => toLayoutItem(it, "inventory", null, null)));
+      const totalStashItems = allTabs2.reduce((acc, g) => acc + g.items.length, 0);
+      if (liveError) {
+        warnings.push(`PoE2 \u5B9E\u65F6\u8BFB\u53D6\u5931\u8D25\uFF1A${liveError}`);
+      }
+      if (justScannedLabel) {
+        warnings.push(justScannedLabel);
+      }
+      if (cache && (allTabs2.length > 0 || invItems2.length > 0)) {
+        const profLabel = cache.profile?.name ? `\u754C\u9762\u6A21\u5F0F\uFF1A${cache.profile.name} \xB7 ` : "";
+        const tsShort = cache.updatedAt ? cache.updatedAt.replace("T", " ").slice(0, 19) : "\u672A\u77E5\u65F6\u95F4";
+        const skipNote = cache.skippedPages.length > 0 ? `\uFF08\u53E6\u8DF3\u8FC7 ${cache.skippedPages.length} \u4E2A\u7279\u6B8A/\u6587\u4EF6\u5939\u9875\uFF09` : "";
+        warnings.push(`PoE2 \u5B9E\u65F6\u4ED3\u672C\u5730\u7F13\u5B58\uFF1A${profLabel}\u5DF2\u7F13\u5B58 ${allTabs2.length} \u9875\u5171 ${totalStashItems} \u4EF6 + \u80CC\u5305 ${invItems2.length} \u4EF6\uFF0C\u66F4\u65B0\u4E8E ${tsShort}${skipNote}\u3002\u70B9\u9876\u90E8\u300C\u8BFB\u5F53\u524D\u9875\u300D\u6216\u300C\u5168\u91CF\u626B\u591A\u9875\u300D\u53EF\u4E3B\u52A8\u5237\u65B0\u3002`);
+      } else if (!liveError) {
+        warnings.push("\u5C1A\u65E0 PoE2 \u4ED3\u5E93\u7F13\u5B58\uFF1A\u8BF7\u5148\u5728\u6E38\u620F\u5185\u6253\u5F00\u4ED3\u5E93\uFF0C\u70B9\u9876\u90E8\u300C\u{1F4F7} \u8BFB\u5F53\u524D\u9875\u300D\u6216\u300C\u{1F4DA} \u5168\u91CF\u626B\u591A\u9875\u300D\u5B9E\u65F6\u6293\u53D6\uFF08\u9ED8\u8BA4\u4E0D\u81EA\u52A8\u62A2\u9F20\u6807\uFF09\u3002");
       }
       return {
         game: "poe2",
         snapshotId: snap.snapshotId,
-        generatedAt: snap.generatedAt,
-        tabsMeta: tabMeta ? [tabMeta] : [],
+        generatedAt: cache?.updatedAt ?? snap.generatedAt,
+        tabsMeta: tabsMeta2,
         activeTab: activeTab2,
+        ...opts.allTabs ? { allTabs: allTabs2 } : {},
         inventory: { rows: 5, cols: 12, gold: null, items: invItems2 },
         equipment,
         annotations: {},
         counts: {
-          tabs: tabMeta ? 1 : 0,
-          stashItems: stashItems.length,
+          tabs: tabsMeta2.length,
+          stashItems: totalStashItems,
           inventoryItems: invItems2.length,
           equipment: equipment.length,
           annotated: { high_price: 0, useful: 0, useless: 0 }
         },
-        warnings: warnings.length > 0 ? warnings : ["PoE2 \u65E0\u516C\u5F00\u4ED3\u5E93/\u80CC\u5305 API\uFF0C\u5F53\u524D 1:1 \u89C6\u56FE\u4EC5\u5C55\u793A\u5DF2\u7A7F\u6234\u4EBA\u7269\u88C5\u5907\u3002"]
+        warnings
       };
     }
     const tabsArgs = { game: "poe1" };
@@ -41376,7 +41611,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
       game: gameEnum,
       snapshot: external_exports.string().optional(),
       tab: external_exports.union([external_exports.string(), external_exports.number()]).optional().describe("Stash tab index or name substring"),
-      includeEmpty: external_exports.boolean().optional()
+      includeEmpty: external_exports.boolean().optional(),
+      scanMode: external_exports.enum(["cached", "current", "all_pages"]).optional().describe("PoE2 only: cached(\u9ED8\u8BA4\u8BFB\u672C\u5730\u591A\u9875\u7F13\u5B58,\u4E0D\u62A2\u9F20\u6807) | current(\u5B9E\u65F6\u8BFB\u5F53\u524D\u9875+\u80CC\u5305) | all_pages(\u81EA\u52A8\u7FFB\u9875\u5168\u91CF\u626B\u63CF)")
     }
   }, async (args) => {
     try {
@@ -41393,15 +41629,20 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
     }
   });
   registrar.registerTool("poe2_read_items", {
-    title: "PoE2 live read: current stash page + 12x5 inventory (screen)",
-    description: "PoE2 \u6CA1\u6709\u516C\u5F00\u4ED3\u5E93/\u80CC\u5305 API\uFF1A\u7528\u672C\u5730\u5C4F\u5E55\u8BFB\u53D6\u5668(PoE2ItemReader.ps1)\u5B9E\u65F6\u8BFB\u53D6\u3010\u5F53\u524D\u753B\u9762\u6253\u5F00\u7684\u90A3\u4E00\u9875\u4ED3\u5E93\u3011+\u301012x5 \u80CC\u5305\u3011\u7269\u54C1\u3002\u9700\u6E38\u620F\u7A97\u53E3\u5728\u524D\u53F0\uFF08\u4F1A\u79FB\u52A8\u9F20\u6807\u9010\u683C Ctrl+C\uFF09\uFF1B\u53EA\u8BFB\u5F53\u524D\u9875\uFF0C\u4E0D\u7FFB\u9875\u3002\u4ED3\u5E93\u5E03\u5C40\u6765\u81EA data\\reader_layouts.json \u7684\u624B\u52A8\u6807\u5B9A\uFF08PoE2ItemReader.ps1 -Calibrate\uFF09\uFF0C\u672A\u6807\u5B9A\u65F6\u8FD4\u56DE no_layout\u3002\u652F\u6301 dryRun\uFF08\u53EA\u68C0\u6D4B\u683C\u5B50\uFF0C\u4E0D\u52A8\u9F20\u6807\uFF09\u4E0E image\uFF08\u79BB\u7EBF\u622A\u56FE\u6D4B\u8BD5\uFF09\u3002",
+    title: "PoE2 live read: stash page(s), folder subpages & 12x5 inventory (screen)",
+    description: "PoE2 \u6CA1\u6709\u516C\u5F00\u4ED3\u5E93/\u80CC\u5305 API\uFF1A\u901A\u8FC7\u672C\u5730\u63D0\u6743\u5C4F\u5E55\u8BFB\u53D6\u5668\uFF08PoE2ItemReader.ps1\uFF0C\u652F\u6301\u952E\u9F20/\u624B\u67C4\u53CC\u6A21\u5F0F\u6307\u7EB9\u81EA\u52A8\u8BC6\u522B\uFF09\u8BFB\u53D6\u6E38\u620F\u5185\u4ED3\u5E93\u4E0E 12x5 \u80CC\u5305\u7269\u54C1\u3002\u652F\u6301\u5355\u9875\u8BFB\u53D6\u3001\u591A\u9875\u81EA\u52A8\u7FFB\u9875\uFF08allPages\uFF09\u3001\u4EC5\u5217\u9875\u8868\uFF08listPages\uFF09\u3001\u4EE5\u53CA\u6587\u4EF6\u5939\u5B50\u9875\u5217\u4E3E/\u70B9\u51FB\u8BFB\u53D6\uFF08listSubpages / clickSubpage\uFF09\u3002\u5B9E\u626B\u7ED3\u679C\u4F1A\u81EA\u52A8\u5408\u5E76\u5199\u5165\u672C\u5730\u591A\u9875\u7F13\u5B58\uFF0C\u4F9B\u300C\u88C5\u5907\u4E0E\u5E03\u5C40\u300D\u9762\u677F\u79D2\u5F00\u5207\u6362\u3002\u652F\u6301 dryRun\uFF08\u4E0D\u52A8\u9F20\u6807\uFF09\u4E0E image\uFF08\u79BB\u7EBF\u622A\u56FE\u6D4B\u8BD5\uFF09\u3002",
     inputSchema: {
       target: external_exports.enum(["inventory", "stash", "both"]).optional().describe("inventory | stash | both\uFF08\u9ED8\u8BA4 both\uFF09"),
-      page: external_exports.string().optional().describe("\u5F53\u524D\u4ED3\u5E93\u9875\u540D\uFF08\u5339\u914D reader_layouts.json \u7684\u952E\uFF1B\u4E0D\u4F20\u5219\u7528 default \u6807\u5B9A\u5E03\u5C40\uFF09"),
+      page: external_exports.string().optional().describe("\u5F53\u524D\u4ED3\u5E93\u9875\u540D\uFF08\u5339\u914D reader_layouts.json \u7684\u952E\uFF1B\u4E0D\u4F20\u5219\u81EA\u52A8\u8BC6\u522B\u6216\u7528 profile\uFF09"),
       layout: external_exports.string().optional().describe("\u76F4\u63A5\u6307\u5B9A\u5E03\u5C40\u540D"),
       maxCells: external_exports.number().int().min(1).max(200).optional(),
       dryRun: external_exports.boolean().optional().describe("\u4EC5\u68C0\u6D4B\u683C\u5B50\uFF08\u4E0D\u52A8\u9F20\u6807\uFF09"),
-      image: external_exports.string().optional().describe("\u79BB\u7EBF\uFF1A\u7528\u5DF2\u6709\u622A\u56FE\u4EE3\u66FF\u5B9E\u65F6\u6293\u56FE\uFF08\u6D4B\u8BD5\uFF09")
+      image: external_exports.string().optional().describe("\u79BB\u7EBF\uFF1A\u7528\u5DF2\u6709\u622A\u56FE\u4EE3\u66FF\u5B9E\u65F6\u6293\u56FE\uFF08\u6D4B\u8BD5\uFF09"),
+      allPages: external_exports.boolean().optional().describe("\u591A\u9875\uFF1A\u81EA\u52A8\u7FFB\u9875\u8BFB\u53D6\u6240\u6709\u666E\u901A(12x12)\u9875\uFF08\u952E\u9F20 V \u5217\u8868/\u624B\u67C4\u6EDA\u8F6E\uFF09\uFF0C\u7279\u6B8A\u9875\u8DF3\u8FC7"),
+      listPages: external_exports.boolean().optional().describe("\u53EA\u5217\u6807\u7B7E\uFF1AOCR \u540D\u5B57 + \u884C\u5750\u6807 + \u5F53\u524D\u9009\u4E2D\u884C"),
+      maxPages: external_exports.number().int().min(1).max(50).optional().describe("allPages \u6700\u591A\u626B\u51E0\u9875"),
+      listSubpages: external_exports.boolean().optional().describe("\u6587\u4EF6\u5939\u9875\uFF1A\u4EC5 OCR \u5B50\u9875\u9762\u5361\u7247\uFF08\u540D\u5B57\u4E0E\u5750\u6807\uFF09"),
+      clickSubpage: external_exports.string().optional().describe('\u6587\u4EF6\u5939\u9875\uFF1A\u70B9\u51FB\u6307\u5B9A\u5B50\u9875\uFF08\u540D\u5B57\u5982 "24" \u6216\u5750\u6807 "x,y"\uFF09\u540E\u518D\u8BFB\u53D6')
     }
   }, async (args) => {
     try {
@@ -41412,10 +41653,18 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
         maxCells: args.maxCells,
         dryRun: args.dryRun,
         image: args.image,
-        timeoutMs: 3e5
+        allPages: args.allPages,
+        listPages: args.listPages,
+        maxPages: args.maxPages,
+        listSubpages: args.listSubpages,
+        clickSubpage: args.clickSubpage,
+        timeoutMs: args.allPages ? 9e5 : 3e5
       });
       const lines = [];
       lines.push(res.ok ? "PoE2 \u5B9E\u65F6\u8BFB\u53D6\u5B8C\u6210" : `PoE2 \u5B9E\u65F6\u8BFB\u53D6\u5931\u8D25\uFF1A${(res.errors ?? []).join("; ")}`);
+      if (res.profile?.name) {
+        lines.push(`\u754C\u9762\u6A21\u5F0F\uFF1A${res.profile.name}${res.profile.dist != null ? ` (fp dist=${res.profile.dist})` : ""}`);
+      }
       if (res.stash) {
         const st = res.stash;
         lines.push(`\u4ED3\u5E93\u9875\u300C${st.page || st.layout || "?"}\u300D \u5E03\u5C40 ${st.layout ?? "?"} (${st.cols ?? "?"}\xD7${st.rows ?? "?"})\uFF1A\u68C0\u51FA ${st.detected ?? 0} \u683C\uFF0C\u8BFB\u5230 ${st.items?.length ?? 0} \u4EF6${st.error ? `\uFF08${st.error}\uFF09` : ""}`);
@@ -41424,11 +41673,35 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
         const inv = res.inventory;
         lines.push(`\u80CC\u5305 12\xD75\uFF1A\u68C0\u51FA ${inv.detected ?? 0} \u683C\uFF0C\u8BFB\u5230 ${inv.items?.length ?? 0} \u4EF6`);
       }
+      if (args.listPages && res.tablist && typeof res.tablist === "object") {
+        const rows = Array.isArray(res.tablist.rows) ? res.tablist.rows : [];
+        lines.push(`\u9875\u8868\u5217\u8868\uFF08${rows.length} \u884C\uFF09\uFF1A${rows.map((r) => `${r.i ?? ""}:${r.name ?? ""}`).join("\u3001")}`);
+      }
+      if (args.listSubpages && Array.isArray(res.subpages)) {
+        lines.push(`\u6587\u4EF6\u5939\u5B50\u9875\uFF08${res.subpages.length} \u4E2A\uFF09\uFF1A${res.subpages.map((s) => `${s.name}(${s.x},${s.y})`).join("\u3001")}`);
+      }
+      const pages = Array.isArray(res.pages) ? res.pages : [];
+      if (pages.length > 0) {
+        const okPages = pages.filter((p) => !p.skipped && !p.error);
+        const skipPages = pages.filter((p) => p.skipped);
+        const errPages = pages.filter((p) => p.error);
+        lines.push(`\u591A\u9875\u626B\u63CF\uFF1A\u6210\u529F ${okPages.length} \u9875 / \u8DF3\u8FC7 ${skipPages.length} \u9875${errPages.length ? ` / \u5931\u8D25 ${errPages.length} \u9875` : ""}`);
+        for (const p of okPages) {
+          const pitems = Array.isArray(p.items) ? p.items.length : 0;
+          lines.push(`  \xB7 [\u666E\u901A\u9875] ${p.name}\uFF1A\u68C0\u51FA ${p.detected ?? 0} \u683C\uFF0C\u8BFB\u5230 ${pitems} \u4EF6`);
+        }
+        for (const p of errPages) {
+          lines.push(`  \xB7 [\u5931\u8D25] ${p.name}\uFF08${p.error}${p.detail ? `: ${p.detail}` : ""}\uFF09`);
+        }
+        if (skipPages.length > 0) {
+          lines.push(`  \xB7 [\u8DF3\u8FC7\u7279\u6B8A/\u6587\u4EF6\u5939\u9875] ${skipPages.map((p) => p.name).join("\u3001")}`);
+        }
+      }
       const sample = [...res.stash?.items ?? [], ...res.inventory?.items ?? []].slice(0, 12);
       for (const it of sample) {
         lines.push(`  \xB7 ${it.rarity ?? ""} ${it.name ?? ""} / ${it.base ?? ""} ilvl ${it.ilvl ?? "?"} @ r${it.row} c${it.col}`);
       }
-      if (sample.length === 0 && res.ok && !args.dryRun) {
+      if (sample.length === 0 && pages.length === 0 && !args.listPages && !args.listSubpages && res.ok && !args.dryRun) {
         lines.push("\uFF08\u6CA1\u6709\u8BFB\u5230\u7269\u54C1\u6587\u672C\uFF1B\u786E\u8BA4\u6E38\u620F\u7A97\u53E3\u5728\u524D\u53F0\u3001\u4ED3\u5E93\u9875\u5DF2\u6253\u5F00\u4E14\u5E03\u5C40\u5DF2\u6807\u5B9A\uFF09");
       }
       return okResult(lines.join("\n"), res);
@@ -42260,7 +42533,8 @@ ${summarizeDashboardForModel(state)}`, { capture, dashboard: state, milestoneSyn
       snapshot: external_exports.string().optional(),
       tab: external_exports.union([external_exports.string(), external_exports.number()]).optional(),
       includeEmpty: external_exports.boolean().optional(),
-      allTabs: external_exports.boolean().optional().describe("\u540C\u65F6\u8FD4\u56DE\u6240\u6709\u4ED3\u5E93\u9875\u7684\u7269\u54C1\uFF08\u7528\u4E8E\u8DE8\u9875\u5217\u8868\u4E0E\u8DF3\u8F6C\uFF09")
+      allTabs: external_exports.boolean().optional().describe("\u540C\u65F6\u8FD4\u56DE\u6240\u6709\u4ED3\u5E93\u9875\u7684\u7269\u54C1\uFF08\u7528\u4E8E\u8DE8\u9875\u5217\u8868\u4E0E\u8DF3\u8F6C\uFF09"),
+      scanMode: external_exports.enum(["cached", "current", "all_pages"]).optional().describe("PoE2 only: cached(\u9ED8\u8BA4\u8BFB\u672C\u5730\u591A\u9875\u7F13\u5B58,\u4E0D\u62A2\u9F20\u6807) | current(\u5B9E\u65F6\u8BFB\u5F53\u524D\u9875+\u80CC\u5305) | all_pages(\u81EA\u52A8\u7FFB\u9875\u5168\u91CF\u626B\u63CF)")
     },
     _meta: APP_ONLY_META
   }, async (args) => {

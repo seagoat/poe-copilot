@@ -161,6 +161,7 @@ export function AppView() {
   const [appraisingSeconds, setAppraisingSeconds] = useState(0);
   const [stashLayout, setStashLayout] = useState<StashLayoutPayload | null>(null);
   const [layoutLoading, setLayoutLoading] = useState(false);
+  const [poe2ScanBusy, setPoe2ScanBusy] = useState<'current' | 'all_pages' | null>(null);
   const [activeStashTab, setActiveStashTab] = useState<number | undefined>(undefined);
   const [annotations, setAnnotations] = useState<Record<string, ItemAnnotation>>({});
 
@@ -847,25 +848,46 @@ export function AppView() {
   };
 
   const loadStashLayout = useCallback(
-    async (game: GameId, tabIndex?: number, snapshotId?: string) => {
+    async (
+      game: GameId,
+      tabIndex?: number,
+      snapshotId?: string,
+      scanMode?: 'cached' | 'current' | 'all_pages'
+    ) => {
       setLayoutLoading(true);
+      if (game === 'poe2' && (scanMode === 'current' || scanMode === 'all_pages')) {
+        setPoe2ScanBusy(scanMode);
+      }
       setErrorMsg(null);
       try {
         const snap = snapshotId ?? stateRef.current?.snapshot.snapshotId;
         const args: Record<string, unknown> = { game, allTabs: true };
         if (snap) args.snapshot = snap;
         if (tabIndex !== undefined) args.tab = tabIndex;
+        if (game === 'poe2') {
+          args.scanMode = scanMode ?? 'cached';
+        }
         const res = await callServer<StashLayoutPayload>('app_load_stash_layout', args);
         setStashLayout(res);
         setAnnotations((prev) => ({ ...prev, ...(res.annotations ?? {}) }));
         if (res.activeTab) setActiveStashTab(res.activeTab.index);
+        if (game === 'poe2' && scanMode === 'all_pages') {
+          showToast(
+            `PoE2 全量扫多页完成：共 ${res.counts.tabs} 页 / ${res.counts.stashItems} 件 + 背包 ${res.counts.inventoryItems} 件`
+          );
+        } else if (game === 'poe2' && scanMode === 'current') {
+          showToast(
+            `PoE2 当前页读取完成：已缓存 ${res.counts.tabs} 页 / ${res.counts.stashItems} 件 + 背包 ${res.counts.inventoryItems} 件`
+          );
+        }
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : String(err));
       } finally {
         setLayoutLoading(false);
+        setPoe2ScanBusy(null);
       }
     },
-    [callServer]
+    [callServer, showToast]
   );
 
   // 左侧 1:1 布局常驻在「装备与布局」tab，所以该 tab 一出现就要有布局数据
@@ -2793,6 +2815,8 @@ export function AppView() {
                   void loadStashLayout(state.game, tabIndex);
                 }}
                 onReloadLayout={() => void loadStashLayout(state.game, activeStashTab)}
+                onScanPoe2={(mode) => void loadStashLayout('poe2', activeStashTab, undefined, mode)}
+                poe2ScanBusy={poe2ScanBusy}
                 onAnnotate={handleAnnotateItem}
                 onAppraise={handleAppraiseItem}
                 onSearchTrade={(hint) => void runTradeSearch(hint)}

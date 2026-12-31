@@ -694,7 +694,11 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         game: gameEnum,
         snapshot: z.string().optional(),
         tab: z.union([z.string(), z.number()]).optional().describe('Stash tab index or name substring'),
-        includeEmpty: z.boolean().optional()
+        includeEmpty: z.boolean().optional(),
+        scanMode: z
+          .enum(['cached', 'current', 'all_pages'])
+          .optional()
+          .describe('PoE2 only: cached(默认读本地多页缓存,不抢鼠标) | current(实时读当前页+背包) | all_pages(自动翻页全量扫描)')
       }
     },
     async (args) => {
@@ -719,19 +723,23 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
   registrar.registerTool(
     'poe2_read_items',
     {
-      title: 'PoE2 live read: current stash page + 12x5 inventory (screen)',
+      title: 'PoE2 live read: stash page(s), folder subpages & 12x5 inventory (screen)',
       description:
-        'PoE2 没有公开仓库/背包 API：用本地屏幕读取器(PoE2ItemReader.ps1)实时读取【当前画面打开的那一页仓库】+【12x5 背包】物品。' +
-        '需游戏窗口在前台（会移动鼠标逐格 Ctrl+C）；只读当前页，不翻页。' +
-        '仓库布局来自 data\\reader_layouts.json 的手动标定（PoE2ItemReader.ps1 -Calibrate），未标定时返回 no_layout。' +
-        '支持 dryRun（只检测格子，不动鼠标）与 image（离线截图测试）。',
+        'PoE2 没有公开仓库/背包 API：通过本地提权屏幕读取器（PoE2ItemReader.ps1，支持键鼠/手柄双模式指纹自动识别）读取游戏内仓库与 12x5 背包物品。' +
+        '支持单页读取、多页自动翻页（allPages）、仅列页表（listPages）、以及文件夹子页列举/点击读取（listSubpages / clickSubpage）。' +
+        '实扫结果会自动合并写入本地多页缓存，供「装备与布局」面板秒开切换。支持 dryRun（不动鼠标）与 image（离线截图测试）。',
       inputSchema: {
         target: z.enum(['inventory', 'stash', 'both']).optional().describe('inventory | stash | both（默认 both）'),
-        page: z.string().optional().describe('当前仓库页名（匹配 reader_layouts.json 的键；不传则用 default 标定布局）'),
+        page: z.string().optional().describe('当前仓库页名（匹配 reader_layouts.json 的键；不传则自动识别或用 profile）'),
         layout: z.string().optional().describe('直接指定布局名'),
         maxCells: z.number().int().min(1).max(200).optional(),
         dryRun: z.boolean().optional().describe('仅检测格子（不动鼠标）'),
-        image: z.string().optional().describe('离线：用已有截图代替实时抓图（测试）')
+        image: z.string().optional().describe('离线：用已有截图代替实时抓图（测试）'),
+        allPages: z.boolean().optional().describe('多页：自动翻页读取所有普通(12x12)页（键鼠 V 列表/手柄滚轮），特殊页跳过'),
+        listPages: z.boolean().optional().describe('只列标签：OCR 名字 + 行坐标 + 当前选中行'),
+        maxPages: z.number().int().min(1).max(50).optional().describe('allPages 最多扫几页'),
+        listSubpages: z.boolean().optional().describe('文件夹页：仅 OCR 子页面卡片（名字与坐标）'),
+        clickSubpage: z.string().optional().describe('文件夹页：点击指定子页（名字如 "24" 或坐标 "x,y"）后再读取')
       }
     },
     async (args) => {
@@ -743,10 +751,20 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           maxCells: args.maxCells,
           dryRun: args.dryRun,
           image: args.image,
-          timeoutMs: 300000
+          allPages: args.allPages,
+          listPages: args.listPages,
+          maxPages: args.maxPages,
+          listSubpages: args.listSubpages,
+          clickSubpage: args.clickSubpage,
+          timeoutMs: args.allPages ? 900000 : 300000
         });
         const lines: string[] = [];
         lines.push(res.ok ? 'PoE2 实时读取完成' : `PoE2 实时读取失败：${(res.errors ?? []).join('; ')}`);
+        if (res.profile?.name) {
+          lines.push(
+            `界面模式：${res.profile.name}${res.profile.dist != null ? ` (fp dist=${res.profile.dist})` : ''}`
+          );
+        }
         if (res.stash) {
           const st = res.stash;
           lines.push(
@@ -759,13 +777,48 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
           const inv = res.inventory;
           lines.push(`背包 12×5：检出 ${inv.detected ?? 0} 格，读到 ${inv.items?.length ?? 0} 件`);
         }
+        if (args.listPages && res.tablist && typeof res.tablist === 'object') {
+          const rows = Array.isArray((res.tablist as { rows?: unknown[] }).rows)
+            ? ((res.tablist as { rows: Array<{ i?: number; name?: string }> }).rows)
+            : [];
+          lines.push(`页表列表（${rows.length} 行）：${rows.map((r) => `${r.i ?? ''}:${r.name ?? ''}`).join('、')}`);
+        }
+        if (args.listSubpages && Array.isArray(res.subpages)) {
+          lines.push(
+            `文件夹子页（${res.subpages.length} 个）：${res.subpages.map((s) => `${s.name}(${s.x},${s.y})`).join('、')}`
+          );
+        }
+        const pages = Array.isArray(res.pages) ? res.pages : [];
+        if (pages.length > 0) {
+          const okPages = pages.filter((p) => !p.skipped && !p.error);
+          const skipPages = pages.filter((p) => p.skipped);
+          const errPages = pages.filter((p) => p.error);
+          lines.push(`多页扫描：成功 ${okPages.length} 页 / 跳过 ${skipPages.length} 页${errPages.length ? ` / 失败 ${errPages.length} 页` : ''}`);
+          for (const p of okPages) {
+            const pitems = Array.isArray(p.items) ? p.items.length : 0;
+            lines.push(`  · [普通页] ${p.name}：检出 ${p.detected ?? 0} 格，读到 ${pitems} 件`);
+          }
+          for (const p of errPages) {
+            lines.push(`  · [失败] ${p.name}（${p.error}${p.detail ? `: ${p.detail}` : ''}）`);
+          }
+          if (skipPages.length > 0) {
+            lines.push(`  · [跳过特殊/文件夹页] ${skipPages.map((p) => p.name).join('、')}`);
+          }
+        }
         const sample = [...(res.stash?.items ?? []), ...(res.inventory?.items ?? [])].slice(0, 12);
         for (const it of sample) {
           lines.push(
             `  · ${it.rarity ?? ''} ${it.name ?? ''} / ${it.base ?? ''} ilvl ${it.ilvl ?? '?'} @ r${it.row} c${it.col}`
           );
         }
-        if (sample.length === 0 && res.ok && !args.dryRun) {
+        if (
+          sample.length === 0 &&
+          pages.length === 0 &&
+          !args.listPages &&
+          !args.listSubpages &&
+          res.ok &&
+          !args.dryRun
+        ) {
           lines.push('（没有读到物品文本；确认游戏窗口在前台、仓库页已打开且布局已标定）');
         }
         return okResult(lines.join('\n'), res as unknown as Record<string, unknown>);
@@ -1847,7 +1900,11 @@ export function defineCopilotTools(registrar: ToolRegistrar, runtime: CopilotRun
         snapshot: z.string().optional(),
         tab: z.union([z.string(), z.number()]).optional(),
         includeEmpty: z.boolean().optional(),
-        allTabs: z.boolean().optional().describe('同时返回所有仓库页的物品（用于跨页列表与跳转）')
+        allTabs: z.boolean().optional().describe('同时返回所有仓库页的物品（用于跨页列表与跳转）'),
+        scanMode: z
+          .enum(['cached', 'current', 'all_pages'])
+          .optional()
+          .describe('PoE2 only: cached(默认读本地多页缓存,不抢鼠标) | current(实时读当前页+背包) | all_pages(自动翻页全量扫描)')
       },
       _meta: APP_ONLY_META
     },

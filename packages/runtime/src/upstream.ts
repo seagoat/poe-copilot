@@ -45,7 +45,17 @@ import {
 } from '@poe-copilot/core';
 import type { ServerConfig } from './config.js';
 import { SerialMarketQueue } from './rate-limit.js';
-import { readPoe2Items, type Poe2ReaderItem, type ReadPoe2ItemsOpts, type Poe2ReaderResult } from './poe2-reader.js';
+import {
+  loadPoe2StashCache,
+  mergePoe2ReaderResultIntoCache,
+  readPoe2Items,
+  savePoe2StashCache,
+  sortPoe2CachedPages,
+  type Poe2ReaderItem,
+  type Poe2ReaderResult,
+  type Poe2StashScanMode,
+  type ReadPoe2ItemsOpts
+} from './poe2-reader.js';
 
 export class UpstreamToolError extends Error {
   readonly detail: UpstreamErrorDetail;
@@ -305,9 +315,23 @@ export class UpstreamMcpHub {
     return this.callRaw<PassiveTreeMapPayload>(this.character, 'passive_tree_map', args, 60000);
   }
 
-  /** PoE2: live screen-read of the open stash page + 12x5 inventory (PoE2ItemReader.ps1). */
+  /** PoE2: live screen-read of stash page(s) + 12x5 inventory (PoE2ItemReader.ps1). */
   async readPoe2Items(opts: ReadPoe2ItemsOpts = {}): Promise<Poe2ReaderResult> {
-    return readPoe2Items({ ...opts, scriptPath: opts.scriptPath ?? this.cfg.poe2ReaderScript });
+    const scriptPath = opts.scriptPath ?? this.cfg.poe2ReaderScript;
+    const res = await readPoe2Items({ ...opts, scriptPath });
+    // Persist real (non-dryRun, non-offline-image) scans to local cache so UI opens instantaneously
+    if (res.ok && !opts.dryRun && !opts.image && !opts.listPages && !opts.listSubpages) {
+      const hasContent =
+        (Array.isArray(res.pages) && res.pages.some((p) => !p.skipped && !p.error)) ||
+        Boolean(res.stash && !res.stash.error) ||
+        Boolean(res.inventory && !res.inventory.error);
+      if (hasContent) {
+        const prev = loadPoe2StashCache(this.cfg.dataDir, scriptPath);
+        const merged = mergePoe2ReaderResultIntoCache(prev, res, opts.allPages ? 'all_pages' : 'current');
+        savePoe2StashCache(this.cfg.dataDir, merged);
+      }
+    }
+    return res;
   }
 
   async getStashLayout(opts: {
@@ -316,6 +340,7 @@ export class UpstreamMcpHub {
     tab?: string | number;
     includeEmpty?: boolean;
     allTabs?: boolean;
+    scanMode?: Poe2StashScanMode;
   } = {}): Promise<StashLayoutPayload> {
     const game: GameId = opts.game ?? 'poe1';
 
@@ -344,14 +369,42 @@ export class UpstreamMcpHub {
         locationText: `装备栏位 ${it.slot ?? '?'}`
       }));
 
-      // ── 实时屏幕读取：当前打开的仓库页 + 背包 12x5（PoE2 没有公开 API）──
-      // 读取器 = stash_tool/app/PoE2ItemReader.ps1（独立 CLI，见其 docs/reader_api.md）。
-      // 单页手动扫描阶段：只读当前画面那一页；页面布局优先用手动标定的 reader_layouts.json。
-      const reader = await this.readPoe2Items({
-        target: 'both',
-        page: typeof opts.tab === 'string' && opts.tab.trim() ? opts.tab.trim() : undefined
-      });
+      // ── PoE2 仓库/背包：支持多页本地缓存（默认秒开不抢鼠标）+ 按需实时单页/全量扫多页 ──
+      const scanMode: Poe2StashScanMode = opts.scanMode ?? 'cached';
       const warnings: string[] = [];
+      let liveError: string | null = null;
+      let justScannedLabel: string | null = null;
+
+      if (scanMode === 'current') {
+        const reader = await this.readPoe2Items({
+          target: 'both',
+          page: typeof opts.tab === 'string' && opts.tab.trim() ? opts.tab.trim() : undefined
+        });
+        if (!reader.ok) {
+          liveError = (reader.errors ?? []).join('; ') || '未知错误';
+        } else {
+          justScannedLabel = `实时单页读取完成（${Math.round((reader.elapsedMs ?? 0) / 1000)}s）`;
+        }
+      } else if (scanMode === 'all_pages') {
+        const reader = await this.readPoe2Items({
+          target: 'stash',
+          allPages: true,
+          timeoutMs: 900000
+        });
+        if (!reader.ok) {
+          liveError = (reader.errors ?? []).join('; ') || '未知错误';
+        } else {
+          const okCount = (reader.pages ?? []).filter((p) => !p.skipped && !p.error).length;
+          justScannedLabel = `全量多页扫描完成（${okCount} 页，${Math.round((reader.elapsedMs ?? 0) / 1000)}s）`;
+          // If inventory has never been cached yet, grab a quick 12x5 inventory read once
+          const afterAll = loadPoe2StashCache(this.cfg.dataDir, this.cfg.poe2ReaderScript);
+          if (!afterAll?.inventory) {
+            await this.readPoe2Items({ target: 'inventory', timeoutMs: 120000 }).catch(() => null);
+          }
+        }
+      }
+
+      const cache = loadPoe2StashCache(this.cfg.dataDir, this.cfg.poe2ReaderScript);
       const rarityEn = (r: string | undefined): string => {
         const t = String(r ?? '').trim();
         if (!t) return 'normal';
@@ -399,12 +452,7 @@ export class UpstreamMcpHub {
         };
       };
 
-      const liveStash = reader.stash && !reader.stash.error ? reader.stash : null;
-      const liveInv = reader.inventory ?? null;
-      const stashPage =
-        String(liveStash?.page ?? '').trim() || (typeof opts.tab === 'string' ? opts.tab : '') || '当前页';
       // 多格物品：同一件物品在它占用的每个格子里会复制到同一段文本 → 按「文本相同 + 四邻接」合并成带 w/h 的整件物品
-      // （例：2x4 的双手剑 = 8 格同文本 → 合并为 1 件 w=2,h=4；没有合并的格子仍是 1x1）
       const mergeCellItems = (items: StashLayoutItem[]): StashLayoutItem[] => {
         const keyOf = (it: StashLayoutItem): string =>
           `${it.rarity}|${it.name}|${it.typeLine}|${it.modsText.join('\u0001')}`;
@@ -442,63 +490,86 @@ export class UpstreamMcpHub {
         }
         return out;
       };
-      const stashItems: StashLayoutItem[] = mergeCellItems(
-        (liveStash?.items ?? []).map((it) => toLayoutItem(it, 'stash', stashPage, 0))
-      );
-      const invItems: StashLayoutItem[] = mergeCellItems(
-        (liveInv?.items ?? []).map((it) => toLayoutItem(it, 'inventory', null, null))
-      );
-      const tabRows = Math.max(1, Number(liveStash?.rows ?? 12) || 12);
-      const tabCols = Math.max(1, Number(liveStash?.cols ?? 12) || 12);
-      const hasStash =
-        stashItems.length > 0 || Number(liveStash?.detected ?? 0) > 0 || Number(liveStash?.scanned ?? 0) > 0;
-      const tabMeta: StashTabMeta | null = hasStash
-        ? {
-            index: 0,
-            name: stashPage,
-            type: 'normal',
-            colourHex: null,
-            quad: tabCols > 12 || tabRows > 12,
-            rows: tabRows,
-            cols: tabCols,
-            layoutType: 'grid',
-            itemCount: stashItems.length
-          }
-        : null;
-      const activeTab: StashTabGrid | null = tabMeta
-        ? { ...tabMeta, bounds: { rows: tabRows, cols: tabCols }, items: stashItems }
-        : null;
-      if (!reader.ok) {
-        warnings.push(`PoE2 实时读取失败：${(reader.errors ?? []).join('; ') || '未知错误'}`);
-      } else {
-        warnings.push(
-          `PoE2 仓库/背包为实时屏幕读取：仅当前打开的那一页仓库（${stashPage}）+ 12×5 背包，不翻页。`
-        );
-        if (!liveStash) {
-          warnings.push('未读到仓库页：请先在游戏里打开目标仓库页并手动标定（PoE2ItemReader.ps1 -Calibrate -Page "<页名>"）。');
-        } else if (liveStash.calibrated) {
-          warnings.push(`仓库页布局来自手动标定（${String(liveStash.layout ?? '')}）。`);
+
+      const sortedPages = cache ? sortPoe2CachedPages(Object.values(cache.pages)) : [];
+      const allTabs: StashTabGrid[] = sortedPages.map((pg, idx) => {
+        const items = mergeCellItems(pg.items.map((it) => toLayoutItem(it, 'stash', pg.name, idx)));
+        const tabRows = Math.max(1, pg.rows || 12);
+        const tabCols = Math.max(1, pg.cols || 12);
+        return {
+          index: idx,
+          name: pg.name,
+          type: pg.kind,
+          colourHex: null,
+          quad: tabCols > 12 || tabRows > 12,
+          rows: tabRows,
+          cols: tabCols,
+          layoutType: 'grid',
+          itemCount: items.length,
+          bounds: { rows: tabRows, cols: tabCols },
+          items
+        };
+      });
+      const tabsMeta: StashTabMeta[] = allTabs.map(({ bounds: _b, items: _i, ...meta }) => meta);
+
+      let activeTab: StashTabGrid | null = null;
+      if (allTabs.length > 0) {
+        if (typeof opts.tab === 'number') {
+          activeTab = allTabs.find((t) => t.index === opts.tab) ?? allTabs[0];
+        } else if (typeof opts.tab === 'string' && opts.tab.trim()) {
+          const q = opts.tab.trim().toLowerCase();
+          activeTab =
+            allTabs.find((t) => (t.name ?? '').toLowerCase() === q) ??
+            allTabs.find((t) => (t.name ?? '').toLowerCase().includes(q)) ??
+            allTabs[0];
+        } else {
+          activeTab = allTabs.find((t) => t.itemCount > 0) ?? allTabs[0];
         }
+      }
+
+      const invItems: StashLayoutItem[] = mergeCellItems(
+        (cache?.inventory?.items ?? []).map((it) => toLayoutItem(it, 'inventory', null, null))
+      );
+      const totalStashItems = allTabs.reduce((acc, g) => acc + g.items.length, 0);
+
+      if (liveError) {
+        warnings.push(`PoE2 实时读取失败：${liveError}`);
+      }
+      if (justScannedLabel) {
+        warnings.push(justScannedLabel);
+      }
+      if (cache && (allTabs.length > 0 || invItems.length > 0)) {
+        const profLabel = cache.profile?.name ? `界面模式：${cache.profile.name} · ` : '';
+        const tsShort = cache.updatedAt ? cache.updatedAt.replace('T', ' ').slice(0, 19) : '未知时间';
+        const skipNote =
+          cache.skippedPages.length > 0 ? `（另跳过 ${cache.skippedPages.length} 个特殊/文件夹页）` : '';
+        warnings.push(
+          `PoE2 实时仓本地缓存：${profLabel}已缓存 ${allTabs.length} 页共 ${totalStashItems} 件 + 背包 ${invItems.length} 件，更新于 ${tsShort}${skipNote}。点顶部「读当前页」或「全量扫多页」可主动刷新。`
+        );
+      } else if (!liveError) {
+        warnings.push(
+          '尚无 PoE2 仓库缓存：请先在游戏内打开仓库，点顶部「📷 读当前页」或「📚 全量扫多页」实时抓取（默认不自动抢鼠标）。'
+        );
       }
 
       return {
         game: 'poe2',
         snapshotId: snap.snapshotId,
-        generatedAt: snap.generatedAt,
-        tabsMeta: tabMeta ? [tabMeta] : [],
+        generatedAt: cache?.updatedAt ?? snap.generatedAt,
+        tabsMeta,
         activeTab,
+        ...(opts.allTabs ? { allTabs } : {}),
         inventory: { rows: 5, cols: 12, gold: null, items: invItems },
         equipment,
         annotations: {},
         counts: {
-          tabs: tabMeta ? 1 : 0,
-          stashItems: stashItems.length,
+          tabs: tabsMeta.length,
+          stashItems: totalStashItems,
           inventoryItems: invItems.length,
           equipment: equipment.length,
           annotated: { high_price: 0, useful: 0, useless: 0 }
         },
-        warnings:
-          warnings.length > 0 ? warnings : ['PoE2 无公开仓库/背包 API，当前 1:1 视图仅展示已穿戴人物装备。']
+        warnings
       };
     }
 

@@ -131,3 +131,9 @@
 - **AC-018.1（`pob-calc-mcp` 宝石试算）**：新增 `simulate_gem` LuaJIT worker RPC 与 `pob_simulate_gem` 工具，并在 `buildSummary` 输出 `mainSkillGems`，实现零污染模拟主技能组宝石等级、品质、开关及替换辅助宝石。
 - **AC-018.2（`PobWorkbench` 三模式试改沙盒）**：升级「🧪 PoB 试改沙盒」支持「① 加词缀 / ② 多件换装联调（含预计总价 D 与 ΔDPS%/D、ΔEHP%/D）/ ③ 宝石调级与换辅石」，统一用 4 列 `属性 | 修改前 | 试改后 | 变化` 表展示，未算项以 `—` 区分真实 `0`。
 - **AC-018.3（顶栏「🧰 工具箱」与三宿主同步）**：顶栏新增独立 `🧰 工具箱` Tab（`ToolkitView.tsx`）承接多方案 EV 排雷、里程碑过滤器生成+1/2代校验、离线 SQLite FTS5 知识库检索；同步注册 `app_pob_simulate_gem` / `app_pob_diff_bundle` / `app_search_gamedata` / `app_validate_loot_filter`（总计 96 工具）与 DSH `NATIVE_TOOLS`，并全量重建 Antigravity `plugin/`、DSH `release/dsh-bundle/` 与 Standalone Web。
+
+### F-019：PoE2 实时仓库读取器多页缓存、子页支持、OCR 噪声过滤与三宿主联动 ✅ 已完成（2026-12-31）
+- **US-019**：作为 PoE2 玩家，我希望「装备与布局」能直接秒开展示多页实时扫描缓存（键鼠/手柄双模式自动适配），切换页签不抢鼠标，并提供醒目的「读当前页 / 全量扫多页」按钮与文件夹子页工具透传。
+- **AC-019.1（`PoE2ItemReader.ps1` 键鼠列表噪声过滤）**：`Get-KbmTabList` 增加悬浮提示/堆叠数字正则过滤及 `35px` 行距等距链筛选，剔除聊天与悬浮提示叠字噪声。
+- **AC-019.2（本地多页缓存与自动导入 · `packages/runtime/src/poe2-reader.ts`）**：新增 `poe2-stash-cache.json` 持久化合并器（多页合并、保留背包、自动导入更新的 `reader_result.json`、自然页号排序），并补齐 `profile / pages / subpages / listSubpages / clickSubpage` 完整透传与单测。
+- **AC-019.3（1:1 布局多页切换与显式扫描控制 · `upstream.ts` / `tools.ts` / `LayoutView.tsx` / `App.tsx`）**：`get_stash_layout` / `app_load_stash_layout` 支持 `scanMode: 'cached' | 'current' | 'all_pages'`（PoE2 默认 `'cached'` 0ms 秒开展示全量 `tabsMeta` + `allTabs`），UI 顶部提供「📷 读当前页」与「📚 全量扫多页」显式触发按钮与进度提示，并同步重建 Antigravity、DSH、Standalone Web 三宿主产物与市场索引。

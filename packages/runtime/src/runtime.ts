@@ -71,6 +71,7 @@ import {
 } from '@poe-copilot/core';
 import type { ServerConfig } from './config.js';
 import { getPobCatalog } from './pob-catalog.js';
+import type { Poe2StashScanMode } from './poe2-reader.js';
 import { UpstreamMcpHub, UpstreamToolError } from './upstream.js';
 
 /** Build-intent main skill used for the latest PoB export, persisted per snapshot.
@@ -2121,6 +2122,7 @@ export class CopilotRuntime {
     tab?: string | number;
     includeEmpty?: boolean;
     allTabs?: boolean;
+    scanMode?: Poe2StashScanMode;
   } = {}): Promise<StashLayoutPayload> {
     const game: GameId = opts.game ?? 'poe1';
     const layout = await this.upstream.getStashLayout(opts);
